@@ -39,7 +39,7 @@ Context、Anchors、Skills 正交，同一条规则只应维护在一处：
 
 `anchors.json`（规则集）、`anchors-lib.sh`（分层加载与 Ratchet 合并）、`gate-core.sh`（决策核心）构成拦截内核；两端适配器（zcode bash hooks、DSH `gate.js`）只做协议转换，决策一律集中在 `gate-core.sh`，不得在适配器里复刻判定。
 
-规则分三层，改哪层就动哪个文件：全局 `~/.agents/anchors.json` 放跨工作区通用约束（sudo、交互式命令限制、敏感信息模式）；项目级 `<root>/.agents/anchors.json` 放仓库专属规则（`frozen_commands`、`frozen_paths`、`redirect_conventions`、`path_hints`）；内核硬编规则在 `gate-core.sh`（`rm` 破坏性防护、Git 写操作防护、`~/.config`/`~/.local`/`~/.agents` 部署目录只读保护）。
+规则分三层，改哪层就动哪个文件：全局 `~/.agents/anchors.json` 放跨工作区通用约束（sudo、`frozen_command_args` 参数级规则、敏感信息模式）；项目级 `<root>/.agents/anchors.json` 放仓库专属规则（`frozen_commands`、`frozen_paths`、`redirect_conventions`、`path_hints`）；内核硬编规则在 `gate-core.sh`（命令位置切分与容器前缀旁路、Git 写操作防护、`~/.config`/`~/.local`/`~/.agents` 部署目录只读保护）。判断某条该放哪层：**命令名本身就危险**的进 `frozen_commands`；**危险只在参数里**的（rm 的递归目标、pip 的系统安装、dd 的 `of=`、npm 的 `-g`）进 `frozen_command_args`。
 
 **改内核的约束**：`gate-core.sh` 与 `anchors-lib.sh` 是两端共用的安全边界，CLI、环境变量、`/run/agent-gate.off` 路径与 stdout 行协议一律不变。改判定逻辑前先建用例语料覆盖 `docs/scripts/agents/gate-core.md` 的每一条不变量（命中与未命中都要有），新旧版本在临时 `HOME` 下逐条对比输出一致才算完成，方法见 `docs/scripts/repo/CONVENTIONS.md` §7。
 

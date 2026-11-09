@@ -64,12 +64,14 @@ find_git_root() {
 
 # ─── anchors.json 分层收集与合并 ─────────────────────────────────────────────
 
-# 收集项目级（近→根），含 git 根后停止。
+# 收集项目级（近→根），含 git 根后停止。`$HOME/.agents/anchors.json` 已作为
+# 全局层在 load_merged_anchors 里单独加载，这里跳过——否则 cwd 在 $HOME 下
+# 时同一份文件会被当作项目层再加一遍（部署副本是旧的，等于旧规则复活）。
 _find_anchors_files_near_to_root() {
-	local d parent i
+	local d parent i global="$HOME/.agents/anchors.json"
 	d="$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")"
 	for ((i = 0; i < 64; i++)); do
-		if [[ -f "$d/.agents/anchors.json" ]]; then
+		if [[ -f "$d/.agents/anchors.json" && "$d/.agents/anchors.json" != "$global" ]]; then
 			printf '%s\n' "$d/.agents/anchors.json"
 		fi
 		if [[ -d "$d/.git" ]]; then break; fi
@@ -85,11 +87,12 @@ _find_anchors_files_near_to_root() {
 # shellcheck disable=SC2016 # jq 程序文本，非 shell 待展开串
 _ANCHORS_MERGE_JQ='
 reduce .[] as $raw (
-  { "frozen_commands": ["sudo"], "frozen_paths": [], "frozen_globs": [],
+  { "frozen_commands": ["sudo"], "frozen_command_args": {}, "frozen_paths": [], "frozen_globs": [],
     "interactive_commands": [], "bare_repl_commands": [], "sensitive_patterns": [],
     "redirect_conventions": {}, "rewrite": {}, "path_hints": {},
     "builtin_rewrite": true, "human_only_actions": [], "anchor_measurements": [] };
   .frozen_commands        = ((.frozen_commands   + ($raw.frozen_commands   // [])) | unique)
+  | .frozen_command_args  = (.frozen_command_args * ($raw.frozen_command_args // {}))
   | .frozen_paths         = ((.frozen_paths      + ($raw.frozen_paths      // [])) | unique)
   | .frozen_globs         = ((.frozen_globs      + ($raw.frozen_globs      // [])) | unique)
   | .interactive_commands = ((.interactive_commands + ($raw.interactive_commands // [])) | unique)
@@ -110,7 +113,7 @@ load_merged_anchors() {
 	local start_dir="${1:-$PWD}"
 	local global="$HOME/.agents/anchors.json"
 	# shellcheck disable=SC2016 # JSON 字面量
-	local default_json='{"frozen_commands":["sudo"],"frozen_paths":[],"frozen_globs":[],"interactive_commands":[],"bare_repl_commands":[],"sensitive_patterns":[],"redirect_conventions":{},"rewrite":{},"path_hints":{},"builtin_rewrite":true,"human_only_actions":[],"anchor_measurements":[]}'
+	local default_json='{"frozen_commands":["sudo"],"frozen_command_args":{},"frozen_paths":[],"frozen_globs":[],"interactive_commands":[],"bare_repl_commands":[],"sensitive_patterns":[],"redirect_conventions":{},"rewrite":{},"path_hints":{},"builtin_rewrite":true,"human_only_actions":[],"anchor_measurements":[]}'
 
 	# 进程替换而非管道——管道右侧在子 shell，mapfile 赋值会丢失
 	local proj_files=()

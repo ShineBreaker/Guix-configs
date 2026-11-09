@@ -7,6 +7,8 @@
 
 判定核是三端共享的唯一真相源：CLI、行协议、环境变量与安全不变量全部定义在 `gate-core.sh`，适配器只做协议转换。`anchors-lib.sh` 只做「读 + 合并」，不含任何判定语义。**改匹配逻辑前先通读 §设计决策与不变量**——每条不变量在实现处都有一行注释指回该节。
 
+**判定目标只有两条**：(1) 拦杀伤力大、不可逆的操作；(2) 拦会破坏声明式可复现性的操作（绕过 Guix 往系统装包、改系统状态）。日常开发反复使用且破坏面可恢复的命令不设闸——rm 只在危险目标上拦，patch/git apply 一类不拦，项目内 uv/venv 不拦，容器前缀命令整条放行。具体规则集（冻结清单、参数级正则、豁免条件）在 `anchors.json`，判定逻辑只在这里。
+
 ## 用法
 
 ```bash
@@ -53,7 +55,8 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 | #   | 阶段                         | 命中即                                                  |
 | --- | ---------------------------- | ------------------------------------------------------- |
 | 0   | 人工总开关                   | 存在即零输出返回                                        |
-| 1   | `check_frozen_commands`      | 冻结命令命中发 `BLOCK`；另有 `guix system` 宽匹配       |
+| 0b  | 容器前缀旁路                 | 首词是 podman/docker/distrobox 等时整条放行             |
+| 1   | `check_frozen_commands`      | 命令名冻结 + `frozen_command_args` 参数级 + `guix system` 双条件，命中发 `BLOCK` |
 | 2   | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                         |
 | 3   | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下） |
 | 4   | `check_readonly_whitelist`   | 白名单命中发 `AUTO_ALLOW`                               |
@@ -78,23 +81,23 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 以下每条不变量在实现处都有一行注释指回本节，是历史绕过教训的清单——改动前先读。
 
-**1. 冻结命令按命令位置的词序列匹配。** `_cmd_segments` 先按命令边界（`;` `&` `|` `(` `)` 反引号、`--`、换行）切片并剥掉引号与反斜杠，再由 `_match_frozen_in_segments` 匹配片段的首词序列（词间允许插入任意完整词）。参数、字符串、heredoc 正文里的冻结词因此不再命中——误报主源是 commit message 与文档字符串。剥引号是代价也是堵点：`git commit -m "a; sudo x"` 里引号内的 `;` 同样成为边界，这是可接受的保守方向（字符串宁可误拦不可漏拦）。
+**1. 冻结命令按命令位置的词序列匹配，引号感知。** `_cmd_segments` 逐字符扫描，只在引号外的命令边界（`;` `&` `|` `(` `)` 反引号、换行；`--` 不再切分）切片；引号内的分隔符与内容原样保留，引号状态跨行延续（多行 `sh -c '…'` 是一条命令）。匹配时主模式看**去引号片段**（引号内容抹成空格），再执行通道的段内子串仍看完整片段：`git config filter.lfs.clean "git-lfs clean -- %f"`、`grep 'a|sudo|b'`、commit message 里的冻结词都不再命中，而 `sh -c 'sudo x'` 照样拦。2026-11-10 翻转了旧取舍：剥引号全量匹配「宁可误拦」在 165 次实测拦截里产生 97% 误报，引号感知后降到 4%。
 
 **2. 两项归一化堵完整路径与 env 前缀绕过。** 片段首词取 basename 后再判，`/run/current-system/profile/bin/sudo` 与 `~/bin/sudo` 同判；`FOO=/x sudo …` 的 env 赋值前缀循环剥离后再判首词。
 
 **3. 再执行通道的段内子串兜底。** 片段首词属于 `sh`/`bash`/`dash`/`ash`/`env`/`nohup`/`xargs`/`ssh`/`parallel`/`find`/`exec` 时，除首词锚定外再跑一遍词边界子串匹配，堵引号包裹的间接执行：`sh -c 'sudo x'`、`xargs sudo`、`find . -exec sudo {} \;` 均命中。
 
-**4. heredoc 正文按消费者分流。** 消费者是解释器（`sh`/`bash`/`zsh`/`dash`/`ash`/`fish`/`python*`/`node*`/`deno`/`guile*`/`perl`/`ruby`/`tclsh`）时正文会被执行，保留进片段流参与匹配；数据消费者（`cat` 等）的正文是纯数据，剔除。`cat <<E | bash` 视为交解释器执行，正文保留。
+**4. heredoc 正文只对 shell 解释器保留。** 消费者是 `sh`/`bash`/`zsh`/`dash`/`ash`/`fish` 时正文会被执行，保留进片段流参与匹配；python/node/deno/guile/perl/ruby 等解释器与数据消费者的正文都是数据，整体剔除——python 代码里的 `man = v.get(...)`、`r"Traceback \(most recent call last\)"` 不再被当成交互式命令。`cat <<E | bash` 视为交 shell 执行，正文保留。
 
-**5. `guix system` 走子串级宽匹配。** 词序列之外还有一条防线：豁免片段剔除后命令文本含 `guix` 且匹配 `system (reconfigure|init)` 即拦，专为 `guix time-machine -- … -- system reconfigure` 这类包装形态（`--` 把 `system reconfigure` 切成独立片段，词序列够不到 `guix`）。副作用是 `echo guix system reconfigure` 也会被拦，属可接受的保守方向。
+**5. `guix system` 用「段首词 + 段内正则」双条件。** 同一片段必须首词为 `guix` 且段内含 `system (reconfigure|init)`；命令里分别出现 `guix` 与 `system reconfigure` 但不在同段（`echo guix system reconfigure`、`grep 'guix system reconfigure'`）不再命中。`--` 不再作为切分边界，`guix time-machine --channels=x -- system reconfigure` 整段首词是 `guix`，仍被拦。
 
 **6. 明确放弃的极端 case，不要「修复」。** `$(printf %s su)do` 这类运行时才存在的命令替换拼接，以及解释器代码内部的动态拼接（`os.system("sudo …")`），追进去就等于全文子串匹配、误报无界，属对抗性构造而非 agent 自然行为。大小写 `SUDO` 不命中（冻结词按 anchors 原文匹配）。冻结词不在命令位置时不拦，如 `watch sudo x`。`zsh`/`fish` 不在再执行通道名单内，`zsh -c 'sudo x'` 不拦——扩充名单须先评估通道误报面。
 
 **7. 预演豁免是片段级的。** 只剔除「首词是 `blue` 且片段含 `--dry-run`」或「首词是 `just` 且片段含非空 `dry=`」的片段，其余片段照常检查：`blue --dry-run rebuild; sudo x` 的 sudo 片段不被连带豁免；`sudo … --dry-run` 不豁免（首词不是 blue/just）；`just dry= rebuild`（空值）不豁免。
 
-**8. 白名单在全部硬拦截之后，且只对单条命令生效。** `check_readonly_whitelist` 位于链尾，不构成绕过；命令文本含 `;`、`&`、`|`、反引号或 `$(` 时整个白名单跳过（搭车形态回落默认确认流），因此多行命令 `ls` + 换行 + `cat x` 只要首词在白名单里仍会拿到 `AUTO_ALLOW`——是否拦截取决于前三级冻结检查。白名单按首词 basename 匹配，`git` 仅在命令里不含写操作子命令时放行，`guix` 仅放行 `describe`/`show`/`search`/`hash`/`lint`/`size`/`graph`/`weather`。
+**8. 白名单在全部硬拦截之后，且只对单条命令生效。** `check_readonly_whitelist` 位于链尾，不构成绕过；命令文本含 `;`、`&`、`|`、反引号、`$(` 或**真正的输出重定向**（正则 `(^|[^0-9&])>`）时整个白名单跳过，`echo x > /etc/hosts` 因此不再拿到 `AUTO_ALLOW`（`2>`、`&>` 这类 fd 重定向不算）。白名单按首词 basename 匹配，`git` 仅在命令里不含写操作子命令时放行，`guix` 仅放行 `describe`/`show`/`search`/`hash`/`lint`/`size`/`graph`/`weather`。
 
-**9. 词法类检查只匹配原始命令文本，不做归一化。** 交互式命令、裸 REPL、git 规则、只读白名单都对 `$CMD` 原文跑 ERE，命令边界前缀固定为 `(^|[;&|()$]|&&|\|\|)[[:space:]]*`。不归一化是为了避免 `echo "vim tips"` 这类字符串内容被误拦——`vim` 前是引号，不在边界字符集里。注意白名单的连接符门控用的是另一条正则 `[;&|`]|\$\(`，两者字符集不同（`$` 只在词法前缀里，反引号只在白名单门控里）。`git add -p`、`git rebase -i`的`-p`/`-i` 是词边界短选项匹配，`--patch`/`--interactive` 长选项不命中，属已知行为。
+**9. 词法类检查也按片段流的首词判定。** 交互式命令、裸 REPL、git 规则都吃同一份片段流，不再对整条命令跑 ERE——`grep -iE 'ai-tone|less-ai'` 里的 `less`、`man = …` 里的 `man` 都不再误拦。`interactive_commands` 默认清空，只留 `bare_repl_commands`（裸 REPL 会真挂起）；实测 `man`/`less`/`more`/`vi` 在非 tty 下自动降级退出，不构成挂起风险。`git add -p` 限定命令位置，且管道喂答案（`printf … | git add -p`）视为非交互放行。
 
 **10. 人工总开关只认固定路径。** `/run/agent-gate.off` 存在即静默放行且不输出任何内容——暂停态对 agent 不可见，与护栏不存在时表现一致。agent 可写的位置放同名文件一律无效，该文件只能人工 sudo 创建或删除。各适配器同样硬编此路径。
 
@@ -108,6 +111,12 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 **15. `_meta_frozen` 三态。** 只在目标 basename 为 `anchors.json` 时判：逻辑路径等于 `~/.agents/anchors.json` 的逻辑解即全局规则源，直接拦；文件存在且 `_meta_frozen == true` 即人工锁定的项目规则源，拦；`_meta_frozen` 是对象且声明了 `unless_inside` 而 cwd 不在范围内时拦。对象形式未声明 `unless_inside` 时不拦。
 
+**16. 容器前缀整条放行。** 命令首词是 `podman`/`docker`/`distrobox`/`toolbox`/`nixos-container`/`systemd-nspawn` 时直接放行：容器内状态不在声明式管辖范围（容器里也没有部署 gate），宿主侧文件写入仍由 edit 判定与 `frozen_paths` 兜底。`distrobox enter dev -- rm -rf /` 因此不拦。
+
+**17. 参数级规则与提示防抖。** `frozen_command_args` 在片段首词命中 key 后对整段跑 ERE，`unless` 命中即豁免——「命令本身无害、危险只在参数里」的形态都走这里：rm 的递归目标、pip 的系统安装（`.venv/` 豁免）、cargo/go/gem install、dd 的 `of=`、fdisk 族的 `/dev/`（`-l` 豁免）、npm/pnpm 的 `-g`/`link`（`ls`/`view` 豁免）。key 允许版本后缀（`python3` 覆盖 `python3.11`）。软提示用 `emit_throttled` 防抖：同一 key 30 分钟内只发一次，状态落 `$XDG_STATE_HOME/agent-gate/hint.<key>`；项目内 uv/venv 允许，只提示长期归宿是 `guix shell`。
+
+**18. 全局层只加载一次。** `_find_anchors_files_near_to_root` 跳过 `$HOME/.agents/anchors.json`：它已作为全局层单独加载，cwd 在 `$HOME` 下时若再当项目层加载一遍，部署副本的旧规则会覆盖源侧改动。
+
 ## 部署形态约束
 
 `anchors-lib.sh` 的定位顺序是 `$HOME/.agents/anchors-lib.sh` 优先、`dirname $0` 同目录兜底。原因是 home-dotfiles 把每个文件复制成**独立** store 项，`gate-core.sh` 与 `anchors-lib.sh` 不落在同一个 store 目录，同目录查找在部署形态下必然落空；同目录兜底只在源码树或直链场景生效。
@@ -118,15 +127,15 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 三层规则源，代码底层在 `anchors-lib.sh` 的 merge 程序里，各层按由远到近的顺序叠加：
 
-1. **代码底层 DEFAULT**：`frozen_commands` 恒含 `sudo`，其余字段空，`builtin_rewrite: true`。没有任何 `anchors.json` 时返回的就是它。
+1. **代码底层 DEFAULT**：`frozen_commands` 恒含 `sudo`，`frozen_command_args` 与其余字段空，`builtin_rewrite: true`。没有任何 `anchors.json` 时返回的就是它。
 2. **全局** `~/.agents/anchors.json`：跨工作区通用约束（冻结命令、交互式命令、敏感模式等），meta-frozen 人工维护。
-3. **项目级** `<root>/.agents/anchors.json`：从起点向上逐层收集，**含 git 根后停止**（`_find_anchors_files_near_to_root` 最多上溯 64 层，到根目录也停）。
+3. **项目级** `<root>/.agents/anchors.json`：从起点向上逐层收集，**含 git 根后停止**（`_find_anchors_files_near_to_root` 最多上溯 64 层，到根目录也停）。收集时跳过 `$HOME/.agents/anchors.json`——它已作为全局层单独加载，cwd 在 `$HOME` 下时若当项目层再加一遍，部署副本的旧规则会覆盖源侧改动。
 
 | 字段类型                                              | 合并规则                                                             |
 | ----------------------------------------------------- | -------------------------------------------------------------------- |
 | 数组（`frozen_commands` 等 7 个）                     | `unique` 并集                                                        |
 | `sensitive_patterns`                                  | 按 `.pattern` 做 `unique_by` 并集，同 pattern 重复时**远层条目保留** |
-| 映射（`redirect_conventions`/`rewrite`/`path_hints`） | jq `*` 浅合并，近层覆盖远层                                          |
+| 映射（`redirect_conventions`/`rewrite`/`path_hints`/`frozen_command_args`） | jq `*` 浅合并，近层覆盖远层 |
 | `builtin_rewrite`                                     | 布尔值由显式给出该字段的层覆盖，未给出的层不影响                     |
 
 **只加不减**：项目层无法移除全局或代码底层的条目，近层要削弱某条只能加 `unless_inside` 条件豁免。任一层损坏或 jq 合并失败 → 回退 DEFAULT 并向 `~/.agents/.load-errors.log` 追加一行（`log_gate_error`，时间戳 + 扩展标签 + 位置 + 原因，标签沿用历史值 `crush-gate`），防静默吞错。

@@ -1,19 +1,19 @@
 {
-  "_comment": "项目级 gate（Guix-configs 专属）。由 pi-gate 从 ctx.cwd 向上遍历加载，相对路径按本仓库根目录解析。ratchet 模型：只能在全局规则之上加码，无法移除全局/代码底层（sudo 等）。_meta_frozen 支持 {\"unless_inside\": \"<dir>\"}：cwd 位于该目录内时 agent 可维护本文件（本仓库是决策核源仓库，仓库内会话即人工在场场景）；仓库外的会话仍禁止修改。决策核路径（dotfiles 下 gate/hooks/pi-gate 目录）的冻结职责已移交全局 anchors.json 的 unless_inside 条目：仅在本仓库外拦截。",
-  "_meta_frozen": { "unless_inside": "~/Projects/dotfiles/guix/Guix-configs" },
+  "_comment": "项目级 gate（Guix-configs 专属）。由 pi-gate 从 ctx.cwd 向上遍历加载，相对路径按本仓库根目录解析。ratchet 模型：只能在全局规则之上加码，无法移除全局/代码底层（sudo 等）。_meta_frozen 支持 {\"unless_inside\": \"<dir>\"}：cwd 位于该目录内时 agent 可维护本文件（本仓库是决策核源仓库，仓库内会话即人工在场场景）；仓库外的会话仍禁止修改。决策核路径（dotfiles 下 gate/hooks/pi-gate 目录）的冻结职责已移交全局 anchors.json 的 unless_inside 条目：仅在本仓库外拦截。npm/pnpm 全局安装的命令名级条目已移除——全局 anchors 改用参数级规则，只读查询（ls/list/root/prefix/view）不再被拦。",
+  "_meta_frozen": {
+    "unless_inside": "~/Projects/dotfiles/guix/Guix-configs"
+  },
   "frozen_commands": [
     "blue rebuild",
     "blue init",
     "blue clean",
     "guix system reconfigure",
-    "guix system init",
-    "pnpm -g",
-    "pnpm --global",
-    "npm -g",
-    "npm --global",
-    "npm link"
+    "guix system init"
   ],
-  "frozen_paths": ["tmp/", "channel.lock"],
+  "frozen_paths": [
+    "tmp/",
+    "channel.lock"
+  ],
   "frozen_globs": [],
   "redirect_conventions": {
     "guix home reconfigure": "建议改用 blue home（锁定频道版本 + 括号检查，保证可复现）",
@@ -24,7 +24,6 @@
     "source/": "修改 source/ 配置后，务必先用 blue --dry-run rebuild 验证，再提醒用户手动 blue rebuild 固化"
   },
   "rewrite": {},
-  "builtin_rewrite": true,
   "human_only_actions": [
     "blue rebuild（Guix System reconfigure，需 sudo）",
     "blue init（装机到 /mnt，需 sudo）",

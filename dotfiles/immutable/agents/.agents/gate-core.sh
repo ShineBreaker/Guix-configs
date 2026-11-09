@@ -22,7 +22,7 @@ set -uo pipefail
 SELF="$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")"
 LIB_DIR="$(dirname "$SELF")"
 # shellcheck disable=SC2016 # JSON 字面量
-DEFAULT_MERGED='{"frozen_commands":["sudo"],"frozen_paths":[],"frozen_globs":[],"interactive_commands":[],"bare_repl_commands":[],"sensitive_patterns":[],"redirect_conventions":{},"rewrite":{},"path_hints":{},"builtin_rewrite":true,"human_only_actions":[],"anchor_measurements":[]}'
+DEFAULT_MERGED='{"frozen_commands":["sudo"],"frozen_command_args":{},"frozen_paths":[],"frozen_globs":[],"interactive_commands":[],"bare_repl_commands":[],"sensitive_patterns":[],"redirect_conventions":{},"rewrite":{},"path_hints":{},"builtin_rewrite":true,"human_only_actions":[],"anchor_measurements":[]}'
 
 # lib 定位：部署位置优先——home-dotfiles 把各文件复制成独立 store 项，
 # 同目录查找在部署形态必然落空（不变量见 gate-core.md §部署形态约束）。
@@ -52,6 +52,22 @@ emit() {
 	printf '%s\t%s\n' "$1" "$payload"
 }
 
+# 软提示防抖：同一 key 在 TTL 秒内只发一次。偏好类提示（guix shell 推荐
+# 一类）高频出现时，逐条提示会把有用信息淹没，故用状态文件节流。
+# 状态目录随 XDG_STATE_HOME / HOME 走，测试用临时 HOME 即天然隔离；
+# 写失败时照常发提示（宁可多提示，不可吞掉）。
+GATE_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/agent-gate"
+emit_throttled() { # $1=key $2=payload $3=ttl(秒，默认 1800)
+	local key="$1" payload="$2" ttl="${3:-1800}"
+	local f="$GATE_STATE_DIR/hint.$key" now last
+	now="$(date +%s 2>/dev/null || printf 0)"
+	last="$(cat "$f" 2>/dev/null || printf 0)"
+	[[ "$last" =~ ^[0-9]+$ ]] || last=0
+	((now - last < ttl)) && return 0
+	mkdir -p "$GATE_STATE_DIR" 2>/dev/null && printf '%s' "$now" >"$f" 2>/dev/null
+	emit REDIRECT "$payload"
+}
+
 # ─── 词法工具 ────────────────────────────────────────────────────────────────
 
 # shellcheck disable=SC2016 # sed 程序文本含 $，须单引号防展开
@@ -65,21 +81,49 @@ trim() {
 	printf '%s' "$s"
 }
 
-# 片段流切分：按命令边界（; & | ( ) `、` -- `、换行）切片，剥引号/反斜杠
-# 并压缩空白；解释器 heredoc（bash <<EOF、`cmd | sh <<E` 等）正文视为
-# 可执行内容保留，数据消费者（cat 等）正文剔除（gate-core.md）。
+# 片段流切分：按命令边界（; & | ( ) `、独立的 ` -- `、换行）切片并压缩空白。
+# 引号感知：引号内的分隔符不切分、内容原样保留——参数与字符串里的冻结词
+# 因此不再成为片段首词（gate-core.md 不变量 1）。
+# heredoc 按消费者分流：只有 shell 解释器（sh/bash/zsh/dash/ash/fish）的正文
+# 会被执行，保留进片段流；python/node 等其它解释器的正文是数据，剔除
+# （不变量 4）。
 _cmd_segments() {
 	awk '
+    function emit(s) {
+      gsub(/[[:space:]][[:space:]]*/, " ", s)
+      sub(/^[[:space:]]+/, "", s)
+      sub(/[[:space:]]+$/, "", s)
+      if (s != "") out[++nout] = s
+    }
+    # 引号状态跨行持续：多行引号（`guile -c '…\n…'`）内的分隔符不切分
+    function split_line(line,   i, c, n) {
+      n = length(line)
+      for (i = 1; i <= n; i++) {
+        c = substr(line, i, 1)
+        if (gq != "") {
+          gbuf = gbuf c
+          if (c == gq) gq = ""
+          continue
+        }
+        if (c == "\047" || c == "\"") { gq = c; gbuf = gbuf c; continue }
+        if (c == "\\") { gbuf = gbuf c substr(line, i+1, 1); i++; continue }
+        if (c ~ /[;&|()`]/) { emit(gbuf); gbuf = ""; continue }
+        gbuf = gbuf c
+      }
+      # 引号未闭合时把本行并入下一行，末尾补空格保持词边界
+      if (gq != "") { gbuf = gbuf " "; return }
+      emit(gbuf); gbuf = ""
+    }
     indelim != "" {
       if ($0 ~ "^[[:space:]]*" indelim "[[:space:]]*$") { indelim = ""; hdrcmd = ""; next }
-      if (hdrcmd ~ /^(sh|bash|zsh|dash|ash|fish|python[0-9.]*|node[0-9.]*|deno|guile[0-9.]*|perl|ruby|tclsh)$/) print
+      if (hdrcmd ~ /^(sh|bash|zsh|dash|ash|fish)$/) split_line($0)
       next
     }
     {
-      if (match($0, /<<-?[[:space:]]*("[^"]+"|\x27[^\x27]+\x27|[A-Za-z_][A-Za-z0-9_]*)/)) {
+      if (match($0, /<<-?[[:space:]]*("[^"]+"|\047[^\047]+\047|[A-Za-z_][A-Za-z0-9_]*)/)) {
         d = substr($0, RSTART, RLENGTH)
         sub(/^<<-?[[:space:]]*/, "", d)
-        gsub(/^["\x27]|["\x27]$/, "", d)
+        gsub(/^["\047]|["\047]$/, "", d)
         indelim = d
         # 消费者取 `<<` 前最后一个非标志词
         hdrcmd = substr($0, 1, RSTART - 1)
@@ -90,24 +134,37 @@ _cmd_segments() {
           if (toks[k] !~ /^-/) { hdrcmd = toks[k]; break }
         }
         sub(/.*\//, "", hdrcmd)
-        # `cat <<X | bash`：正文经管道交解释器执行，同样保留
+        # `cat <<X | bash`：正文经管道交 shell 执行，同样保留
         htail = substr($0, RSTART + RLENGTH)
-        if (htail ~ /^[[:space:]]*[|;&][[:space:]]*(sh|bash|zsh|dash|ash|fish|python[0-9.]*|node[0-9.]*|deno|guile[0-9.]*|perl|ruby|tclsh)([[:space:]]|$)/)
+        if (htail ~ /^[[:space:]]*[|;&][[:space:]]*(sh|bash|zsh|dash|ash|fish)([[:space:]]|$)/)
           hdrcmd = "bash"
       }
-      print
+      split_line($0)
     }
-  ' | sed -e "s/'//g" -e 's/"//g' -e 's/\\//g' \
-		-e 's/[[:space:]][[:space:]]*/ /g' -e 's/^[[:space:]]*//' \
-		-e 's/&&/\n/g' -e 's/||/\n/g' -e 's/ -- /\n/g' -e 's/[;&|()`]/\n/g' \
-		-e 's/\n[[:space:]]*/\n/g' -e '/^[[:space:]]*$/d'
+    END { for (i = 1; i <= nout; i++) print out[i] }
+  '
 }
 
 # 冻结匹配：主规则=片段行首词序列命中（命令位置限定）；首词 basename
 # 归一化堵完整路径绕过；再执行通道首词退回段内子串匹配堵引号包裹的
-# 间接执行（逐项不变量见 gate-core.md）。输出命中的 frozen 项，无命中输出空。
-_match_frozen_in_segments() { # $1=片段流 $2=frozen 列表(换行分隔)
-	printf '%s\n' "$1" | awk -v frozen="$2" '
+# 间接执行；参数级规则（frozen_command_args）按归一化首词命中后再对整段
+# 跑 ERE，并支持 unless 反向豁免——「命令本身无害、危险在参数里」的
+# rm/pip 一类靠它表达（逐项不变量见 gate-core.md）。输出命中的冻结项，
+# 无命中输出空；参数级命中输出 `ARGS:<命令>`。
+_match_frozen_in_segments() { # $1=片段流 $2=frozen 列表 $3=参数级规则(换行分隔)
+	printf '%s\n' "$1" | awk -v frozen="$2" -v argrules="${3:-}" '
+    # 引号内容抹成空格：词序列主模式看 bare（引号内文本不参与命令位置
+    # 判定），再执行通道的段内子串看 norm（`sh -c "sudo x"` 仍命中）。
+    function strip_quoted(s,   i, c, q, out, n) {
+      out = ""; q = ""; n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q != "") { if (c == q) q = ""; out = out " "; continue }
+        if (c == "\047" || c == "\"") { q = c; out = out " "; continue }
+        out = out c
+      }
+      return out
+    }
     BEGIN {
       n = split(frozen, arr, "\n")
       for (i = 1; i <= n; i++) {
@@ -127,8 +184,19 @@ _match_frozen_in_segments() { # $1=片段流 $2=frozen 列表(换行分隔)
         pats[m] = pats[m] "([[:space:]]|$)"
         subpat[m] = subpat[m] "([^A-Za-z0-9_-]|$)"
       }
+      # 参数级规则：<首词>\t<ERE>\t<unless-ERE>
+      na = split(argrules, aline, "\n")
+      for (i = 1; i <= na; i++) {
+        if (aline[i] == "") continue
+        nf = split(aline[i], af, "\t")
+        if (nf < 2 || af[1] == "") continue
+        acmd[++ma] = af[1]
+        areg[ma] = af[2]
+        aunl[ma] = (nf >= 3) ? af[3] : ""
+      }
     }
     {
+      raw = $0
       norm = $0
       # 循环剥 env 赋值前缀（FOO=/x sudo … → sudo …）
       while (match(norm, /^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+/))
@@ -140,9 +208,17 @@ _match_frozen_in_segments() { # $1=片段流 $2=frozen 列表(换行分隔)
         norm = w rest
       }
       channel = (norm ~ /^(sh|bash|dash|ash|env|nohup|xargs|ssh|parallel|find|exec)([[:space:]]|$)/) ? 1 : 0
+      bare = strip_quoted(norm)
       for (j = 1; j <= m; j++) {
-        if (norm ~ pats[j]) { print orig[j]; exit }
+        if (bare ~ pats[j]) { print orig[j]; exit }
         if (channel && norm ~ subpat[j]) { print orig[j]; exit }
+      }
+      # 参数级：unless 对原始片段（含完整路径）判定，支持 venv 路径豁免；
+      # key 允许版本后缀（python3 覆盖 python3.11）
+      for (k = 1; k <= ma; k++) {
+        if (w != acmd[k] && w !~ ("^" acmd[k] "[0-9][0-9.]*$")) continue
+        if (aunl[k] != "" && raw ~ aunl[k]) continue
+        if (norm ~ areg[k]) { print "ARGS:" acmd[k]; exit }
       }
     }
   '
@@ -191,46 +267,58 @@ PREFIX='(^|[;&|()$]|&&|\|\|)[[:space:]]*'
 
 # 1a 冻结命令 + guix system 宽匹配。预演豁免是片段级的：仅剔除
 # 「blue + --dry-run」「just + 非空 dry=」片段（gate-core.md）。
-check_frozen_commands() {
-	local frozen_list segments hit check_cmd
+check_frozen_commands() { # $1=片段流
+	local raw_segments="$1" frozen_list args_list segments hit
 	frozen_list="$(jq -r '.frozen_commands[]?' <<<"$MERGED" 2>/dev/null)"
-	segments="$(printf '%s\n' "$CMD" | _cmd_segments |
+	args_list="$(jq -r '.frozen_command_args? // {} | to_entries[]
+		| "\(.key)\t\(.value.pattern)\t\(.value.unless // "")"' <<<"$MERGED" 2>/dev/null)"
+	segments="$(printf '%s\n' "$raw_segments" |
 		awk '{ split($0, w, " "); c = w[1]; sub(/.*\//, "", c)
-		       if ((c == "blue" && $0 ~ /--dry-run/) ||
+		       if ((c == "blue" && ($0 ~ /--dry-run/ || $0 ~ /^[^[:space:]]*blue[[:space:]]+help([[:space:]]|$)/)) ||
 		           (c == "just" && $0 ~ /(^|[[:space:]])dry=[^[:space:]]/)) next; print }')"
-	check_cmd="$(printf '%s\n' "$segments" | tr '\n' ' ')"
-	if [[ -n "${frozen_list//$'\n']/}" && -n "$segments" ]]; then
-		hit="$(_match_frozen_in_segments "$segments" "$frozen_list")"
+	if [[ -n "$segments" ]] &&
+		{ [[ -n "${frozen_list//$'\n']/}" ]] || [[ -n "${args_list//$'\n']/}" ]]; }; then
+		hit="$(_match_frozen_in_segments "$segments" "$frozen_list" "$args_list")"
 		if [[ -n "$hit" ]]; then
-			if [[ "$hit" == "rm" ]]; then
-				emit BLOCK "rm 已冻结：agent 一律不直接删除文件。请改用 trash-put <path> / gio trash <path>，或 mv <path> /tmp/ 保留可恢复副本；确需永久删除请提醒用户手动执行。"
+			local name="${hit#ARGS:}" ALT=""
+			ALT="$(jq -r --arg k "$name" '.redirect_conventions[$k] // empty' <<<"$MERGED" 2>/dev/null)"
+			if [[ "$name" == "rm" ]]; then
+				emit BLOCK "rm 递归删除已冻结：目标落在根、家目录或系统目录。临时目录（/tmp、/run/user）与仓库内构建产物不受限，照常 rm -rf。"
+			elif [[ -n "$ALT" && "$NO_WRITE_TOOLS" != "1" ]]; then
+				emit BLOCK "${ALT}"
+			elif [[ "$hit" == ARGS:* ]]; then
+				local REASON
+				REASON="$(jq -r --arg k "$name" '.frozen_command_args[$k].reason // empty' <<<"$MERGED" 2>/dev/null)"
+				emit BLOCK "${REASON:-冻结命令「${name}」的危险参数形态禁止由 agent 执行（会污染声明式状态或不可逆）。如确需执行请提醒用户手动运行。}"
 			else
-				# redirect_conventions 命中的冻结词附替代方案；无写工具会话回落通用理由
-				local ALT
-				ALT="$(jq -r --arg k "$hit" '.redirect_conventions[$k] // empty' <<<"$MERGED" 2>/dev/null)"
-				if [[ -n "$ALT" && "$NO_WRITE_TOOLS" != "1" ]]; then
-					emit BLOCK "${ALT}"
-				else
-					emit BLOCK "冻结命令「${hit}」禁止由 agent 执行。如确需执行请提醒用户手动运行。"
-				fi
+				emit BLOCK "冻结命令「${name}」禁止由 agent 执行。如确需执行请提醒用户手动运行。"
 			fi
 			return 0
 		fi
 	fi
-	if [[ "$check_cmd" == *guix* ]] && printf '%s' "$check_cmd" | grep -qE '\bsystem[[:space:]]+(reconfigure|init)\b'; then
+	# guix system 宽匹配改为片段级：需同时存在「首词为 guix 的片段」与
+	# 「首词为 system 且第二词 reconfigure/init 的片段」。堵住 time-machine
+	# 的 `--` 包装，同时放过 echo/grep 一类文本命中（gate-core.md 不变量 5）。
+	if printf '%s\n' "$segments" | awk '
+		{ split($0, w, " "); c = w[1]; sub(/.*\//, "", c)
+		  if (c == "guix" && $0 ~ /(^|[[:space:]])system[[:space:]]+(reconfigure|init)([[:space:]]|$)/) hit = 1 }
+		END { exit hit ? 0 : 1 }'; then
 		emit BLOCK "禁止 guix system reconfigure/init（含 time-machine 包装，需 sudo）。验证请用 \`just dry=1 rebuild\`；固化请提醒用户手动运行。"
 		return 0
 	fi
 	return 1
 }
 
-# 1b 交互式命令——词法匹配原始命令（不做归一化，防字符串内容误拦）。
-check_interactive_commands() {
-	local name esc
+# 1b 交互式命令——按片段流判定（命令位置），不匹配参数/引号内文本。
+# 片段流已做引号感知切分，`grep 'a|less|b'` 与 python 里的 `man = …`
+# 都不会再被当成命令（gate-core.md 不变量 9）。
+check_interactive_commands() { # $1=片段流
+	local segs="$1" name
 	while IFS= read -r name; do
 		[[ -z "$name" ]] && continue
-		esc="$(sed_escape_re "$name")"
-		if printf '%s' "$CMD" | grep -qE "${PREFIX}${esc}\b"; then
+		if printf '%s\n' "$segs" | awk -v n="$name" '
+			{ w = $1; if (w == "") next; sub(/.*\//, "", w); if (w == n) hit = 1 }
+			END { exit hit ? 0 : 1 }'; then
 			# 无写工具会话不引导「请使用对应工具」——该模式通常没有对应工具可调
 			if [[ "$NO_WRITE_TOOLS" == "1" ]]; then
 				emit BLOCK "禁止交互式命令 ${name}（无 TTY 会挂起）"
@@ -243,8 +331,9 @@ check_interactive_commands() {
 	# 裸 REPL 仅无参数调用时禁
 	while IFS= read -r name; do
 		[[ -z "$name" ]] && continue
-		esc="$(sed_escape_re "$name")"
-		if printf '%s' "$CMD" | grep -qE "${PREFIX}${esc}[[:space:]]*$"; then
+		if printf '%s\n' "$segs" | awk -v n="$name" '
+			{ w = $1; if (w == "") next; sub(/.*\//, "", w); if (w == n && NF == 1) hit = 1 }
+			END { exit hit ? 0 : 1 }'; then
 			emit BLOCK "禁止裸 REPL ${name}，请使用 ${name} -c '...' 或脚本"
 			return 0
 		fi
@@ -252,23 +341,37 @@ check_interactive_commands() {
 	return 1
 }
 
-# 1c Git 限制
-check_git_rules() {
-	if printf '%s' "$CMD" | grep -qE "${PREFIX}git[[:space:]]+add[[:space:]].*-p\b"; then
+# 1c Git 限制——同样按片段流判定，避免 commit message 里的
+# `git add -p` 字样把整条提交拦掉。
+check_git_rules() { # $1=片段流
+	local segs="$1" piped_add=0
+	# 管道喂答案的非交互用法（printf 输出接 git add -p）不算交互式
+	if printf '%s' "$CMD" | grep -qE '(printf|echo|yes|cat|seq)[^|]*\|[^|]*git[[:space:]]+add([[:space:]]|$)'; then
+		piped_add=1
+	fi
+	if [[ "$piped_add" -eq 0 ]] && printf '%s\n' "$segs" | awk '
+		{ w = $1; sub(/.*\//, "", w)
+		  if (w == "git" && $0 ~ /[[:space:]]add[[:space:]]/ && $0 ~ /(^|[[:space:]])-[a-z]*p[a-z]*([[:space:]]|$)/) hit = 1 }
+		END { exit hit ? 0 : 1 }'; then
 		emit BLOCK "禁止 git add -p（交互式）"
 		return 0
 	fi
-	if printf '%s' "$CMD" | grep -qE "${PREFIX}git[[:space:]]+rebase[[:space:]].*-i\b"; then
+	if printf '%s\n' "$segs" | awk '
+		{ w = $1; sub(/.*\//, "", w)
+		  if (w == "git" && $0 ~ /[[:space:]]rebase[[:space:]]/ && $0 ~ /(^|[[:space:]])-[a-z]*i[a-z]*([[:space:]]|$)/) hit = 1 }
+		END { exit hit ? 0 : 1 }'; then
 		emit BLOCK "禁止 git rebase -i（交互式）"
 		return 0
 	fi
 	return 1
 }
 
-# 2 只读白名单——必须位于全部硬拦截之后（不构成绕过）；仅对无连接符的
-# 单条命令发 AUTO_ALLOW，搭车形态回落默认确认流。
+# 2 只读白名单——必须位于全部硬拦截之后（不构成绕过）；仅对无连接符、
+# 无输出重定向的单条命令发 AUTO_ALLOW，搭车形态回落默认确认流。
+# 重定向门控排除 `2>`/`&>` 一类纯 stderr/fd 重定向，只拦真正的写文件重定向
+# （`echo x > /etc/hosts` 不再拿到 AUTO_ALLOW，见 gate-core.md 不变量 8）。
 check_readonly_whitelist() {
-	if printf '%s' "$CMD" | grep -qE '[;&|`]|\$\('; then :; else
+	if printf '%s' "$CMD" | grep -qE '[;&|`]|\$\(|(^|[^0-9&])>'; then :; else
 		case "$BASE" in
 		cat | head | tail | bat | echo | printf | seq | date | uptime)
 			emit AUTO_ALLOW ""
@@ -374,6 +477,14 @@ apply_rewrites_and_hints() {
 		fi
 	done < <(jq -r '.redirect_conventions | to_entries[] | "\(.key)\t\(.value)"' <<<"$MERGED" 2>/dev/null)
 	[[ -n "$REDIRECT_MSG" && "$NO_WRITE_TOOLS" != "1" ]] && emit REDIRECT "$REDIRECT_MSG"
+
+	# 项目内环境（uv / .venv）放行，只做一条防抖的长期归宿提示：
+	# 用户明确「项目内用 uv 可以，安装到系统不行」，故不拦只提示，
+	# 且 30 分钟内只提示一次（gate-core.md 不变量 17）。
+	if [[ "$NO_WRITE_TOOLS" != "1" ]] &&
+		printf '%s' "$CMD" | grep -qE '(^|[|&;[:space:]])(uv[[:space:]]|\.venv/|/venv/bin/|\.tox/)'; then
+		emit_throttled guix-shell "项目内自建环境（uv/venv）允许；本机长期归宿是 guix shell（声明式、可复现）。系统级包请改 source/config.org 后 blue rebuild。" 1800
+	fi
 	return 0
 }
 
@@ -384,14 +495,26 @@ gate_bash() {
 	if [[ -f "$GATE_PAUSE_FILE" ]]; then
 		return 0
 	fi
-	local FIRST BASE
+	local FIRST BASE SEGMENTS
 	FIRST="$(trim "$CMD")"
 	FIRST="${FIRST%%[[:space:]]*}"
 	BASE="$(basename "${FIRST:-cmd}" 2>/dev/null || printf '%s' "${FIRST:-cmd}")"
 
-	if check_frozen_commands; then return 0; fi
-	if check_interactive_commands; then return 0; fi
-	if check_git_rules; then return 0; fi
+	# 0b 容器前缀旁路：容器内状态本就不在声明式管辖范围（容器里也没有
+	# 部署 gate），整条命令放行。宿主侧的文件写入仍由 edit 判定与
+	# frozen_paths 兜底（gate-core.md 不变量 16）。
+	case "$BASE" in
+	podman | docker | distrobox | toolbox | nixos-container | systemd-nspawn)
+		return 0
+		;;
+	esac
+
+	# 片段流只算一次，三个命令位置检查共用（gate-core.md 不变量 1/9）
+	SEGMENTS="$(printf '%s\n' "$CMD" | _cmd_segments)"
+
+	if check_frozen_commands "$SEGMENTS"; then return 0; fi
+	if check_interactive_commands "$SEGMENTS"; then return 0; fi
+	if check_git_rules "$SEGMENTS"; then return 0; fi
 	if check_readonly_whitelist; then return 0; fi
 	apply_rewrites_and_hints
 	return 0
