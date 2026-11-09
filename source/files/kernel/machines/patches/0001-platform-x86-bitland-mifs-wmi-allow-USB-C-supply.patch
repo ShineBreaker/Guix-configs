@@ -1,50 +1,69 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: BrokenShine <xchai404@gmail.com>
-Date: Sun, 9 Nov 2026 11:20:00 +0800
-Subject: [PATCH] platform/x86: bitland-mifs-wmi: accept USB-C as a valid
- supply for performance modes
+Date: Sun, 9 Nov 2026 12:45:00 +0800
+Subject: [PATCH] platform/x86: bitland-mifs-wmi: do not gate performance modes
+ on the EC supply-type probe
 
-TM2309 (Redmi Book Pro 16 2024) has no barrel jack; it is charged over
-USB-C only.  The EC reports WMI_SYSTEM_AC_TYPEC in that case, so the
-existing check against WMI_SYSTEM_AC_CIRCULARHOLE rejects both
-balanced-performance and performance on this machine unconditionally,
-while platform_profile_choices still advertises all four profiles.
+TM2309 (Redmi Book Pro 16 2024) has no barrel jack and is charged over
+USB-C only.  Its EC does not implement WMI_FN_SYSTEM_AC_TYPE, and
+bitland_mifs_wmi_call() copies the firmware reply without checking the
+return code, so the probe yields a value that matches neither
+WMI_SYSTEM_AC_TYPEC nor WMI_SYSTEM_AC_CIRCULARHOLE.  The supply-type
+check therefore rejected balanced-performance and performance
+unconditionally, while platform_profile_choices kept advertising all
+four profiles.
 
-Accept either supply type.  The battery check is kept, so the profiles
+Gate on AC presence only and drop the supply-type probe.  The profiles
 remain unavailable on battery power.
 
+Link: https://lore.kernel.org/all/?q=bitland-mifs-wmi
 Signed-off-by: BrokenShine <xchai404@gmail.com>
 ---
- drivers/platform/x86/bitland-mifs-wmi.c | 13 ++++++++-----
- 1 file changed, 8 insertions(+), 5 deletions(-)
+ drivers/platform/x86/bitland-mifs-wmi.c | 21 ++++++---------------
+ 1 file changed, 8 insertions(+), 13 deletions(-)
 
 diff --git a/drivers/platform/x86/bitland-mifs-wmi.c b/drivers/platform/x86/bitland-mifs-wmi.c
 --- a/drivers/platform/x86/bitland-mifs-wmi.c
 +++ b/drivers/platform/x86/bitland-mifs-wmi.c
-@@ -229,7 +229,12 @@
- 	struct bitland_mifs_output output;
- 	int ret;
+@@ -222,24 +222,23 @@
  
+ static int bitland_check_performance_capability(struct bitland_mifs_wmi_data *data)
+ {
+-	struct bitland_mifs_input input = {
+-		.operation = WMI_METHOD_GET,
+-		.function = WMI_FN_SYSTEM_AC_TYPE,
+-	};
+-	struct bitland_mifs_output output;
+-	int ret;
+-
 -	/* Full-speed/performance mode requires DC power (not USB-C) */
 +	/*
-+	 * Full-speed/performance mode requires DC power.  Machines such as
-+	 * the TM2309 (Redmi Book Pro 16 2024) have no barrel jack and are
-+	 * charged over USB-C only, so USB-C has to be accepted as well
-+	 * instead of being rejected outright.
++	 * Full-speed/performance mode requires DC power.  The supply-type
++	 * probe cannot be used to decide this: it is not implemented by
++	 * the EC on every machine, and bitland_mifs_wmi_call() copies
++	 * whatever the firmware returned without checking the return
++	 * code, so an unimplemented probe yields a value that matches
++	 * neither WMI_SYSTEM_AC_TYPEC nor WMI_SYSTEM_AC_CIRCULARHOLE.
++	 *
++	 * TM2309 (Redmi Book Pro 16 2024) is such a machine: it has no
++	 * barrel jack and is charged over USB-C only, and the bogus probe
++	 * result made both performance profiles permanently unavailable
++	 * while platform_profile_choices kept advertising them.  Gate on
++	 * AC presence only.
 +	 */
  	if (!power_supply_is_system_supplied())
  		return -EOPNOTSUPP;
  
-@@ -237,7 +242,8 @@
- 	if (ret)
- 		return ret;
- 
+-	ret = bitland_mifs_wmi_call(data, &input, &output);
+-	if (ret)
+-		return ret;
+-
 -	if (output.data[0] != WMI_SYSTEM_AC_CIRCULARHOLE)
-+	if (output.data[0] != WMI_SYSTEM_AC_CIRCULARHOLE &&
-+	    output.data[0] != WMI_SYSTEM_AC_TYPEC)
- 		return -EOPNOTSUPP;
- 
+-		return -EOPNOTSUPP;
+-
  	return 0;
+ }
+ 
 -- 
 2.43.0
 
