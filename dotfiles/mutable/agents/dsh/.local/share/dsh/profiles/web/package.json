@@ -21,7 +21,15 @@
         "dsh-free-search",
         "@local/dsh-process-guard",
         "dsh-dream-skin",
-        "@michengai/dsh-automation"
+        "@michengai/dsh-automation",
+        "@deepseek-ai/dsh-experimental-terminal-bundle",
+        "@deepseek-ai/dsh-experimental-session-titles-bundle",
+        "@deepseek-ai/dsh-experimental-session-search",
+        "@deepseek-ai/dsh-experimental-forge-bundle",
+        "@deepseek-ai/dsh-personalized-recommendations",
+        "@deepseek-ai/dsh-experimental-tool-worktree",
+        "@deepseek-ai/dsh-experimental-plugin-market-bundle",
+        "@deepseek-ai/dsh-experimental-ralph-bundle"
       ],
       "patchReload": "live"
     }
@@ -31,7 +39,7 @@
     "@local/dsh-process-guard": "link:/home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-process-guard",
     "@mengyuly/dsh-ponytail": "0.4.3",
     "@michengai/dsh-automation": "1.0.20",
-    "@xmanrui/dsh-im": "github:ShineBreaker/dsh-im#ac559821f08694dce1227ebd00600d521c2eb3e8",
+    "@xmanrui/dsh-im": "github:ShineBreaker/dsh-im#e310446a86cafa45355003e87a6a7fab8312e9ed",
     "cc-safety-net": "2.7.6",
     "ds-harness-remote": "0.6.4",
     "dsh-agenote": "https://github.com/ShineBreaker/agenote/releases/download/dsh-agenote-v0.1.4/dsh-agenote-0.1.4.tgz",

@@ -21,8 +21,8 @@ importers:
         specifier: 1.0.20
         version: 1.0.20(@deepseek-ai/dsh-tools@0.2.2-rc.1)(@deepseek-ai/schemastery@3.19.0)
       '@xmanrui/dsh-im':
-        specifier: github:ShineBreaker/dsh-im#ac559821f08694dce1227ebd00600d521c2eb3e8
-        version: https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/ac559821f08694dce1227ebd00600d521c2eb3e8(@types/node@16.9.1)(debug@4.4.3)
+        specifier: github:ShineBreaker/dsh-im#e310446a86cafa45355003e87a6a7fab8312e9ed
+        version: https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/e310446a86cafa45355003e87a6a7fab8312e9ed(@types/node@16.9.1)(debug@4.4.3)
       cc-safety-net:
         specifier: 2.7.6
         version: 2.7.6
@@ -220,6 +220,7 @@ packages:
     resolution: {integrity: sha512-Y3dgX/6lE2QhQb+Gxy0WZxfg9MEm/JBjamZpS2IklP7xIQoKN4hzAm7KcMVGtaVDt3neE9OKBC7vAfonA/Lr1A==}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-arm@1.3.4':
     resolution: {integrity: sha512-LmRtTsOHuvM2+wlO2Db37dx5MiZhB0FvSunciw48YjdOkZz9KAiRbm8ujeMOA1INqmei5NapFxYEK1D1ZSidmw==}
@@ -237,6 +238,7 @@ packages:
     resolution: {integrity: sha512-aHkkIEHPRdQEegJN20MLmGtxYD9R2wQr3Cwpddnu5+YKMt6Uzax7S9h5gpZTo8wyrGuZSlfQ63OevL5mTyOC7Q==}
     cpu: [riscv64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-s390x@1.3.4':
     resolution: {integrity: sha512-ra/mB6MikESDUO7Yg+Mi95bFBb9GsObURuhnOv3OqknjGe9sZrG8tCe9q0xSIGrtLgvgw0gKnFWcK4blSgQOuQ==}
@@ -248,11 +250,13 @@ packages:
     resolution: {integrity: sha512-GJ//SSXbnwSDes02umB3nDJLFcQzw8a18V8fyhqr6tV515tOEMdImjjxj1AoafMRz56F3PHgftnj1QEKSU1zkw==}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linuxmusl-arm64@1.3.4':
     resolution: {integrity: sha512-hvulFwtjUcagsis6BBxHwGFwWoNZjgYmULGVrZcyfNbjA8hKILbRxGg15/7w5HDyXHXUos/j6baAWqnCyQ2DWA==}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@img/sharp-libvips-linuxmusl-x64@1.3.4':
     resolution: {integrity: sha512-6zXKeE/p39I1AmA3cJG35eyBGNqNddLnUXjhwBnsGjFPWqf5VKkDBEqaEkPDoTEtkxwi2vv8Tcr2mDyP4So7Fg==}
@@ -265,18 +269,21 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-arm@0.35.5':
     resolution: {integrity: sha512-LEaXK2WdXVK5ykcw0buWyPMsmLLL2vpHLD6yrNSW+JGEL3BZPA4tpKN6iaMc4AxTTAoaX/sU1rOL51lcIz48ZQ==}
     engines: {node: '>=20.9.0'}
     cpu: [arm]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-ppc64@0.35.5':
     resolution: {integrity: sha512-QVxAAq8evVRI9ia2vqgwrmWucn5Dfv+JdWzj75pD8omHLPSP7f8p20O8jxzjCcuCEQEOtYOZUmX1hkiZ0kdevA==}
     engines: {node: '>=20.9.0'}
     cpu: [ppc64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-riscv64@0.35.5':
     resolution: {integrity: sha512-LtdreXguaavKODPIfzJ4kffx7UNt1omwtK0rch4EBbbSTXPnxWmYSayXdLJw0fJzQ97kHt1gL/yh4tvU+nCyRQ==}
@@ -311,6 +318,7 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@img/sharp-wasm32@0.35.5':
     resolution: {integrity: sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==}
@@ -644,8 +652,8 @@ packages:
   '@wecom/aibot-node-sdk@1.0.7':
     resolution: {integrity: sha512-51w+sTqunry6GD3HFvmuh0gArMSJDFE418vyvR1wMJHj1N6DaFuGD3HuaY2fazZs3mb9FWeQFX3+vU5t0Qhwmw==}
 
-  '@xmanrui/dsh-im@https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/ac559821f08694dce1227ebd00600d521c2eb3e8':
-    resolution: {gitHosted: true, integrity: sha512-6JUP2Pgq4PlLj/LWicLUOoElb1A61GjJuGQB+DDwfi1Npw+iE+cs6sqfB1/All6rdMv0iqWI7S2UW9ybUaL+iQ==, tarball: https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/ac559821f08694dce1227ebd00600d521c2eb3e8}
+  '@xmanrui/dsh-im@https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/e310446a86cafa45355003e87a6a7fab8312e9ed':
+    resolution: {gitHosted: true, integrity: sha512-Nf+pxGBluN7UqjJCTm1oGJAh04nG3cApx4iIruckp+/bu17cnmvSOVb0Rf2tbJhaUnTdULE94VqmtSK30whrRQ==, tarball: https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/e310446a86cafa45355003e87a6a7fab8312e9ed}
     version: 5.10.0
     engines: {node: '>=22.19'}
     hasBin: true
@@ -2250,7 +2258,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@xmanrui/dsh-im@https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/ac559821f08694dce1227ebd00600d521c2eb3e8(@types/node@16.9.1)(debug@4.4.3)':
+  '@xmanrui/dsh-im@https://codeload.github.com/ShineBreaker/dsh-im/tar.gz/e310446a86cafa45355003e87a6a7fab8312e9ed(@types/node@16.9.1)(debug@4.4.3)':
     dependencies:
       '@matrix-org/olm': 3.2.15
       '@tencent-connect/qqbot-connector': 1.2.0
