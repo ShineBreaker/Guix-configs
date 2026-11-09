@@ -102,6 +102,7 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `mihomo-run`                                        | 解密订阅、渲染模板并 exec mihomo                                                |
 | `nm-dispatcher-trusted-connection`                  | NetworkManager dispatcher：可信 WiFi 接口进出 nftables 集合                     |
 | `tuned-services`                                    | tuned 服务与 tuned-ppd 档位映射（profile 在 `source/files/tuned/`，无内嵌脚本） |
+| `ppd-profile-switch-services`                       | 电源事件驱动 PPD 档位：udev 规则与开机初始化调 `powerprofilesctl set`            |
 | `usb-power-services`                                | USB autosuspend udev 规则（600s 空闲挂起 + VID:PID 白名单）                     |
 | `root-services`                                     | `beesd-run` 启动包装                                                            |
 | `50-hibernate.rules`                                | polkit 休眠授权规则（JavaScript）                                               |
