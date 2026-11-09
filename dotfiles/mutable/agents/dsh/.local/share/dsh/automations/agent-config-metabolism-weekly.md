@@ -17,7 +17,7 @@
    - 输出含 `"sent": true` → 报告末尾写一行「已投递 QQ」。
    - 输出含 `"reason": "no-target"` → 报告末尾写一行「未投递：QQ 投递目标未配置」。
    - 其它失败 → 报告末尾照实写「投递失败：<原因>」，最多重试一次。
-3. 最后把报告正文作为最终回复输出：第一行就是正文，不要客套、不要汇报执行过程。
+3. 最终回复保持简短：3-5 行以内，只写结论、关键数字和需要用户拍板的事项。完整内容已经在报告文件里（长报告会自动转成图片投递），不要复述全文，不要汇报执行过程。
 
 ## 任务书（审计对象：agenote 知识库与 DSH 自动化体系）
 
@@ -53,7 +53,7 @@
    读 `/home/brokenshine/.local/share/dsh/storages/dsh_automation.json`（python3 解析 `tables.runs`，按 `automationName` 分组），统计最近 7 天：
    - 各任务 success / failed / interrupted 计数；`host_interrupted`（宿主重启打断）单列，不计入任务自身失败
    - 同一任务连续失败 ≥ 2 → RED，逐条附错误码与消息
-   - 注册表 `tables.definitions` 里 7 个任务全部 `status: active`；`ls /home/brokenshine/.local/share/dsh/automations/*.md` 确认任务书文件齐全
+   - 注册表 `tables.definitions` 里全部任务均为 `status: active`（数量以注册表实际条目为准，不写死）；`ls /home/brokenshine/.local/share/dsh/automations/*.md` 确认任务书齐全。注意有任务用内联 prompt（不落 `.md`），逐条按定义里引用的文件核对，别按 `.md` 数量反推任务数
    - 任务书引用的关键资源存在性：`qq-deliver.py`、`scripts/` 下的脚本、`automation-state/` 可写
 
 3. **分析 RED 项**（cross-validation）

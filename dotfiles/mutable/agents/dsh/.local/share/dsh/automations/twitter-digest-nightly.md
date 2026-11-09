@@ -22,7 +22,7 @@
    - 目录不存在先 `mkdir -p`。
 2. 报告落盘到 `/home/brokenshine/Projects/agents/workspace/twitter-digest/reports/twitter-digest-nightly/<YYYY-MM-DD>.md`，内容含：三个源各自抓到多少条、jev 打分结果、成稿条数、PNG 路径与像素尺寸、失败项。**报告正文里不要堆日报全文**，日报在 `daily/<date>.md`。
 3. **不投递**：投递是 08:00 那个任务的职责，本任务只负责生产。
-4. 最后把报告正文作为最终回复输出：第一行就是正文，不要客套、不要汇报执行过程。
+4. 最终回复保持简短：3-5 行以内，只写抓取条数、成稿条数和失败项。完整内容在报告文件里，不要复述全文，不要汇报执行过程。
 
 ## 任务书（迁移自 hermes cron `twitter-digest-nightly`，判据、阈值与铁则一律照旧）
 

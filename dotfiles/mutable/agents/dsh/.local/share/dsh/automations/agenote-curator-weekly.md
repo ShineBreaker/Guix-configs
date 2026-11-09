@@ -17,7 +17,7 @@
    - 输出含 `"sent": true` → 报告末尾写一行「已投递 QQ」。
    - 输出含 `"reason": "no-target"` → 报告末尾写一行「未投递：QQ 投递目标未配置」。
    - 其它失败 → 报告末尾照实写「投递失败：<原因>」，最多重试一次。
-3. 最后把报告正文作为最终回复输出：第一行就是正文，不要客套、不要汇报执行过程。
+3. 最终回复保持简短：3-5 行以内，只写结论、关键数字和需要用户拍板的事项。完整内容已经在报告文件里（长报告会自动转成图片投递），不要复述全文，不要汇报执行过程。
 
 ## 任务书（迁移自 hermes cron `agenote-curator-weekly`，判据、阈值与铁则一律照旧）
 
@@ -57,7 +57,26 @@ Jev 全量判定约 470 张卡片约 20 分钟、约 610K input tokens。**单 t
 4. Step 4 去重：`agenote deduplicate` + 已知的确定性候选（见下节确定性候选），逐对 `agenote get` 核实后 `agenote merge <primary> <secondary> --desc "合并原因"`
 5. Step 7 reconcile + dream（仅当过审后确认为空缺才写卡）
 6. **Step 7.5 distill + Step 4.5 晋升提案（B 节，见下）**
-7. Step 9 `agenote reindex` + `agenote lint --fix` + `agenote commit --no-gpg-sign -m "策展: ..."`
+7. **孤立卡补出链（每周上限 8 张）**：孤立率的主因是新增快于接线（2026-11-09 实测：>60 天老卡仅 4% 孤立，近月卡 53–64%）。候选用下面这段现算（无 `[[file:`/`[[id:` 出链的活跃卡，最老优先）：
+
+   ```bash
+   cd ~/Documents/Org/agenote/experiences && python3 - <<'PY'
+   import pathlib, re, datetime
+   today = datetime.date.today(); rows = []
+   for f in pathlib.Path('.').rglob('*.org'):
+       t = f.read_text(encoding='utf-8', errors='ignore')
+       if '[[file:' in t or '[[id:' in t: continue
+       if not re.search(r':STATUS:\s+(done|stable)', t): continue
+       m = re.search(r':CREATED:\s+\[(\d{4}-\d{2}-\d{2})', t)
+       if m: rows.append(((today - datetime.date.fromisoformat(m.group(1))).days, str(f)))
+   rows.sort(reverse=True)
+   print(len(rows), '张候选')
+   for age, p in rows[:20]: print(f"{age:4d}d  {p}")
+   PY
+   ```
+
+   逐张读卡后用 `agenote connect <a> <b> --desc "<一句话关系>"` 补 1–2 条链接（双向由 CLI 完成，不手改正文）。**说不清与哪张卡同源/同决策的不补**——宁可少补也不硬凑；一次性环境坑（机器的临时状态、已退役工具）优先不补，直接进归档候选。报告里写：候选 N 张 / 本周补链 M 张 / 补前补后孤立率。
+8. Step 9 `agenote reindex` + `agenote lint --fix` + `agenote commit --no-gpg-sign -m "策展: ..."`
 
 **确定性合并候选**由 `/home/brokenshine/.local/share/dsh/automations/scripts/curation/merge_candidates.py` 现算（按标题相似度 + 共享实词 + 同 tech 域预筛，每次跑可能不同）。**候选不是合并令**：仍需逐对 `agenote get` 判真伪——主题是否同一、信息是否互补，读卡结论为准。
 
