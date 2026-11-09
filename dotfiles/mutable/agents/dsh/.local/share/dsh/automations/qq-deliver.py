@@ -8,7 +8,9 @@
     {"botId": "...", "targetId": "...", "baseUrl": "http://127.0.0.1:3080",
      "imageThreshold": 300}
     imageThreshold：正文超过这么多字符就转图片；0 或缺失默认 300，负数关闭。
-用法：python3 qq-deliver.py <report.md>
+用法：python3 qq-deliver.py [--dry-run] <report.md>
+    --dry-run：只做配置检查与渲染，不发起任何投递请求。排查投递链路一律用它。
+               真实目标就是用户的聊天窗口，探针发出去收不回。
 输出：一行 JSON。exit 0=已投递，2=未配置目标，1=失败。
 """
 import json
@@ -231,7 +233,12 @@ def render_images(text: str, outdir: pathlib.Path) -> tuple[list[pathlib.Path], 
     return images, omitted
 
 
-def post(base: str, path: str, payload: dict, timeout: int = 60) -> dict:
+def post(base: str, path: str, payload: dict, timeout: int = 60,
+         dry: bool = False) -> dict:
+    if dry:
+        return {"sent": True, "dryRun": True, "endpoint": path,
+                "path": payload.get("path"),
+                "text": (payload.get("text") or "")[:60]}
     req = urllib.request.Request(
         base + path,
         data=json.dumps(payload).encode(),
@@ -243,10 +250,14 @@ def post(base: str, path: str, payload: dict, timeout: int = 60) -> dict:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(json.dumps({"sent": False, "reason": "usage: qq-deliver.py <report.md>"}))
+    flags = {arg for arg in sys.argv[1:] if arg.startswith("--")}
+    reports = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    if flags - {"--dry-run"} or len(reports) != 1:
+        print(json.dumps({"sent": False,
+                          "reason": "usage: qq-deliver.py [--dry-run] <report.md>"}))
         return 1
-    report = pathlib.Path(sys.argv[1])
+    dry = "--dry-run" in flags
+    report = pathlib.Path(reports[0])
     if not report.is_file():
         print(json.dumps({"sent": False, "reason": "report-not-found", "path": str(report)}))
         return 1
@@ -283,10 +294,12 @@ def main() -> int:
                 sent = 0
                 try:
                     for index, image in enumerate(images):
-                        payload = {**target, "path": str(image)}
+                        # 服务端按自身 cwd 解析 path，相对路径会 400：一律传绝对路径
+                        payload = {**target, "path": str(image.resolve())}
                         if index == 0:
                             payload["text"] = notice + "。"
-                        out = post(base, "/api/dsh-im/delivery/media", payload)
+                        out = post(base, "/api/dsh-im/delivery/media", payload,
+                                   dry=dry)
                         if out.get("sent") is not True:
                             break
                         sent += 1
@@ -295,7 +308,8 @@ def main() -> int:
                                       "detail": str(exc), "images": sent}))
                     return 1
                 if sent == len(images):
-                    print(json.dumps({"sent": True, "images": sent}))
+                    print(json.dumps({"sent": True, "images": sent,
+                                      **({"dryRun": True} if dry else {})}))
                     return 0
                 if sent > 0:
                     print(json.dumps({"sent": True, "images": sent, "partial": True}))
@@ -304,6 +318,10 @@ def main() -> int:
         finally:
             shutil.rmtree(outdir, ignore_errors=True)
 
+    if dry:
+        print(json.dumps({"sent": True, "dryRun": True, "chars": len(text),
+                          "endpoint": "/api/dsh-im/delivery/messages"}))
+        return 0
     payload = json.dumps({
         "botId": cfg["botId"],
         "targetId": cfg["targetId"],
