@@ -1494,7 +1494,7 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
 | *声卡省电（ =snd_hda_intel= ）* | =0= （零延迟，消除爆音）                 | =10= （10 秒空闲挂起）                     |
 | *KSM 同页内存合并*              | 开启（ ~run=1~ ，每次扫 200 页 / 50 ms） | 关闭（ ~run=0~ ）                          |
 
-=tuned-ppd= 的 =sysfs-acpi-monitor= （Fn 键改 EC 档时反向同步 PPD 档）保持关闭：它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险，且该特性上游标注 experimental。另注： =balanced-performance= / =performance= 两档原本被上游驱动的 EC 供电类型探测拦下——驱动要求 EC 回报 =CIRCULARHOLE= 而本机只有 Type-C，且 7.3 的驱动不校验 EC 返回码，探测结果落在白名单外。=machines/patches/= 的内核补丁改为只判断是否插电后，=performance= 档恢复可用，由 =redmibook-ac-performance= 承担；=balanced-performance= 没有对应的 PPD 档位，不单独映射。
+=tuned-ppd= 的 =sysfs-acpi-monitor= （Fn 键改 EC 档时反向同步 PPD 档）保持关闭：它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险，且该特性上游标注 experimental。另注： =balanced-performance= / =performance= 两档原本被上游驱动的 EC 供电类型探测拦下——驱动要求 EC 回报 =CIRCULARHOLE= 而本机只有 Type-C，且 7.3 的驱动不校验 EC 返回码，探测结果落在白名单外。=machines/patches/= 的内核补丁改为只判断是否插电后，=performance= 档恢复可用，由 =redmibook-ac-performance= 承担；=balanced-performance= 没有对应的 PPD 档位，不单独映射。另注：tuned-ppd 要求 AC 与 DC 两套映射各自单射，同一电源状态下三个 PPD 档位必须指向三个不同的 TuneD profile，否则启动时抛 =Duplicate profile mapping= 并退出。电池侧因此另设 =redmibook-battery-powersave= 承担 =power-saver=，与 =redmibook-battery= 的差别仅是 CPU 频率下限。
 
 #+NAME: tuned-services
 #+begin_src scheme
@@ -1512,13 +1512,17 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
                                     #:recursive? #t))
                   (list "redmibook-battery"
                         (local-file "../source/files/tuned/redmibook-battery"
+                                    #:recursive? #t))
+                  (list "redmibook-battery-powersave"
+                        (local-file "../source/files/tuned/redmibook-battery-powersave"
                                     #:recursive? #t))))
            (ppd-settings
             (tuned-ppd-settings
              (profiles '(("power-saver" . "redmibook-battery")
                          ("balanced" . "redmibook-ac")
                          ("performance" . "redmibook-ac-performance")))
-             (battery '(("balanced" . "redmibook-battery")))
+             (battery '(("power-saver" . "redmibook-battery-powersave")
+                        ("balanced" . "redmibook-battery")))
              (sysfs-acpi-monitor? #f))))))
 #+end_src
 
