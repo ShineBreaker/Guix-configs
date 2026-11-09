@@ -43,22 +43,25 @@ valid_name() {
 }
 
 # 加载并启动目录中的全部服务。已注册的只 start，不重复 load。
+#
+# 两阶段：先注册全部定义，再逐个启动。单阶段（load 完立即 start）下，被依赖的
+# 服务若文件名排序靠后，依赖方启动时它还不在 shepherd 注册表里，shepherd 的
+# lookup-service* 会抛 missing-service 让依赖方直接启动失败——#:requirement 就
+# 成了假依赖。两阶段与文件名顺序无关。
 reload() {
     [ -d "$dir" ] || return 0
     for f in "$dir"/*.scm; do
         [ -f "$f" ] || continue
         name=$(basename "$f" .scm)
-        if "$herd" status "$name" >/dev/null 2>&1; then
-            "$herd" start "$name" >/dev/null 2>&1 ||
-                printf 'adhoc-services: 启动失败：%s\n' "$name" >&2
-        else
-            "$herd" load root "$f" >/dev/null 2>&1 || {
-                printf 'adhoc-services: 加载失败：%s\n' "$name" >&2
-                continue
-            }
-            "$herd" start "$name" >/dev/null 2>&1 ||
-                printf 'adhoc-services: 启动失败：%s\n' "$name" >&2
-        fi
+        "$herd" status "$name" >/dev/null 2>&1 && continue
+        "$herd" load root "$f" >/dev/null 2>&1 ||
+            printf 'adhoc-services: 加载失败：%s\n' "$name" >&2
+    done
+    for f in "$dir"/*.scm; do
+        [ -f "$f" ] || continue
+        name=$(basename "$f" .scm)
+        "$herd" start "$name" >/dev/null 2>&1 ||
+            printf 'adhoc-services: 启动失败：%s\n' "$name" >&2
     done
 }
 

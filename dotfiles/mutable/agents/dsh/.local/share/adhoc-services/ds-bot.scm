@@ -10,6 +10,17 @@
 ;; 把 loopback 端口上的 web server 显示到窗口。所以容器内不需要 X/Wayland，
 ;; 起 host.mjs 就是完整的服务，浏览器/手机端连同一个端口即可。
 ;;
+;; 容器由 my-distrobox 服务负责拉起（tools/adhoc-services 包的
+;; my-distrobox.scm），本服务用 #:requirement 依赖它：shepherd 启动 ds-bot
+;; 前会先同步启动容器，容器在不在跑不再由这里操心。
+;; 不在这里自己 podman start：容器生命周期归容器服务，两处都管会让依赖关系
+;; 形同虚设，也掩盖「容器服务没加载」这类配置错误。
+;;
+;; 2026-11-09 事故（本服务加依赖之前）：宿主重启后容器是 exited，服务直接
+;; podman exec 报 can only create exec sessions on running containers:
+;; container state improper，连续失败 5 次后被 shepherd 标记为禁用、之后不再
+;; 自起，3081 全程无监听。
+;;
 ;; 启动命令分三层，前两层与 hermes-gateway 同源（容器与宿主的环境错位）：
 ;;
 ;; 1. 外层等宿主 /etc/resolv.conf 就位。该文件由 tailscale 动态重建，开机先删
@@ -67,4 +78,5 @@
                             "/home/brokenshine/.local/state/dsh/ds-bot.log")
                            args))
                 #:stop (make-kill-destructor)
+                #:requirement '(my-distrobox)
                 #:respawn? #t)))
