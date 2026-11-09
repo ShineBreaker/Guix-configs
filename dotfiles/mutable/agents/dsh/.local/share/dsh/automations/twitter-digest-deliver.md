@@ -27,27 +27,43 @@
 
 ```bash
 STATE="$HOME/Projects/agents/workspace/twitter-digest/state"
-cat "$STATE/last_image"    # 成品 PNG 绝对路径，可能为空
+cat "$STATE/last_image"    # 成品 PNG 路径清单，每行一个；可能为空
 cat "$STATE/last_date"     # YYYY-MM-DD
 ```
 
 2. **校验**：
    - `last_date` 必须是**今天**（`date +%F`）。不是今天说明凌晨任务没跑或跨了天，按铁则 4 处理。
-   - `last_image` 非空，文件真实存在，`ls -l` 看字节数，小于 10 KB 视为渲染失败。
+   - `last_image` 逐行校验：每个文件真实存在，`ls -l` 看字节数，小于 10 KB 视为渲染失败，该图不投。
+   - 多行说明当天的图被切成多张（图高超过 QQ 的 29000px 上限时凌晨任务自动切分）。行序即发送顺序，不要漏发、不要合并、不要重排。
+
+   收集可用图清单：
+
+```bash
+STATE="$HOME/Projects/agents/workspace/twitter-digest/state"
+IMAGES=()
+while IFS= read -r p; do
+  [[ -n "$p" && -f "$p" ]] || continue
+  [[ $(stat -c %s "$p") -ge 10240 ]] || continue
+  IMAGES+=("$p")
+done < <(awk 'NF {print $1}' "$STATE/last_image" 2>/dev/null)
+echo "可用图 ${#IMAGES[@]} 张"; printf '%s\n' "${IMAGES[@]}"
+```
 
 3. **决定投递内容（图片优先）**：
-   - `last_image` 校验通过 → **发长图**，这是手机上的主体验。
-   - 长图不可用但 `daily/<last_date>.md` 存在且非空 → 改发文本日报。
+   - 至少一张图校验通过 → **按序发这些图**，这是手机上的主体验。
+   - 一张图都不可用但 `daily/<last_date>.md` 存在且非空 → 改发文本日报。
    - 两者都不可用 → 按铁则 3 / 4 发失败说明。
 
 4. **投递命令**：
 
-   发图（主通道）：调用 `dsh_im_push_media` 工具，参数固定为
+   发图（主通道）：对可用图清单里的每张依次调用 `dsh_im_push_media` 工具，参数固定为
 
    - `botId`: `qq_22a2f1c6ed31326c0db05084`
    - `targetId`: `tgt_7fac8f78eeeae510`
-   - `path`: `<last_image 的绝对路径>`
-   - `text`: `X 日报 · <last_date>`
+   - `path`: 该张图的绝对路径
+   - `text`: 只有一张时 `X 日报 · <last_date>`；多张时带序号 `X 日报 · <last_date> (1/3)`、`(2/3)`、`(3/3)`
+
+   某张失败不影响后续：记下错误码，继续发下一张。全部图都失败才走文本回退。
 
    工具返回 `sent=true` 即成功；报错时把错误码（如 `bot-not-connected`、`unknown-target`）记进报告，再走文本回退。若当前会话没有该工具，等价 HTTP 兜底：`POST http://127.0.0.1:3080/api/dsh-im/delivery/media`，body 为 `{"botId","targetId","path","text"}`。
 
@@ -63,7 +79,7 @@ cat "$STATE/last_date"     # YYYY-MM-DD
 
 1. **路径原样使用**：不要改名、不要复制、不要转相对路径。
 2. **不要自己重跑抓取或渲染**。你的职责只有投递；管道问题交给凌晨的任务。
-3. **图不存在或过小**：投递一行说明 `[日报投递失败] <原因>（期望路径：<path>）`，不要交白卷，也不要拿旧图顶上。
+3. **图不存在或过小**：该图跳过；一张可用图都没有时才投递一行说明 `[日报投递失败] <原因>（期望路径：<path>）`，不要交白卷，也不要拿旧图顶上。
 4. **状态文件不存在或 last_date 不是今天**：投递 `[日报投递失败] 状态文件缺失或日期不符（last_date=<值>），凌晨抓取任务可能未执行`。
 5. **日报正文与长图不一致时如实写**：报告里分别列出两者状态，不要用一方掩盖另一方。
 6. **投递内容里不要混入执行过程**：不要把 `cat`、`ls` 的输出或调试信息写进要发出的 md。

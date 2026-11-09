@@ -16,7 +16,7 @@
 ## 交付（每次运行收尾必做）
 
 1. **写跨任务状态**（早上 8 点的投递任务靠它）：状态目录 `/home/brokenshine/Projects/agents/workspace/twitter-digest/state/`
-   - `last_image` ← 成品 PNG 绝对路径
+   - `last_image` ← 成品 PNG 路径清单，**每行一个绝对路径**（当天一张图就一行；图超 29000px 被切成多张时多行，顺序即发送顺序）
    - `last_date` ← `$(date +%F)`
    - `daily/<date>.md` ← 第 3 步写好的日报 markdown 原文
    - 目录不存在先 `mkdir -p`。
@@ -173,14 +173,15 @@ mkdir -p "$HOME/Projects/agents/workspace/twitter-digest/state/daily"
 然后渲染（`TWITTER_DIGEST_RENDER_DIR` 把渲染产物指到 workspace 内的 `render/work/`，`~/.cache` 在本任务权限下不可写）：
 
 ```bash
+STATE="$HOME/Projects/agents/workspace/twitter-digest/state"
 export TWITTER_DIGEST_RENDER_DIR="$HOME/Projects/agents/workspace/twitter-digest/render/work"
 python3 "$HOME/.local/share/dsh/automations/scripts/twitter-digest/digest_render.py" md \
-  "$HOME/Projects/agents/workspace/twitter-digest/state/daily/$(date +%F).md" --variant D --title 日报 \
-  --state-dir "$HOME/Projects/agents/workspace/twitter-digest/state" \
-  --date "$(date +%F)" --top 60
+  "$STATE/daily/$(date +%F).md" --variant D --title 日报 \
+  --state-dir "$STATE" \
+  --date "$(date +%F)" --top 60 2> "$STATE/render-$(date +%F).err" | tee "$STATE/render-$(date +%F).out"
 ```
 
-命令的 stdout 是成品 PNG 的绝对路径（形如 `/home/brokenshine/Projects/agents/workspace/twitter-digest/render/work/digest-md-D.png 1080xNNNN`）。图内只放日报内容本身，执行说明不要写进图里。
+命令的 stdout **每行是「成品 PNG 绝对路径 宽x高」**（形如 `.../digest-md-D.png 1080xNNNN`）。图高超过 29000px（QQ 拒收上限）时脚本会自动切成多张，此时 stdout 有多行，形如 `.../digest-md-D-p1.png 1080x29000`、`-p2.png` …… 行序即发送顺序。图内只放日报内容本身，执行说明不要写进图里。
 （渲染输出落在 `render/work/`：本机每次开机会 `find /tmp -mindepth 1 -delete`，
 凌晨 3 点的成品撑不到早上 8 点投递；`render/` 不在清理范围内。）
 
@@ -188,11 +189,12 @@ python3 "$HOME/.local/share/dsh/automations/scripts/twitter-digest/digest_render
 
 ```bash
 STATE="$HOME/Projects/agents/workspace/twitter-digest/state"
-printf '%s\n' "$HOME/Projects/agents/workspace/twitter-digest/render/work/digest-md-D.png" > "$STATE/last_image"
+# 取 stdout 第 1 列：超长图切分后会有多行，每行一张，投递任务按行序发送
+awk 'NF {print $1}' "$STATE/render-$(date +%F).out" > "$STATE/last_image"
 date +%F > "$STATE/last_date"
 ```
 
-这一步和执行渲染同样重要：漏写的话早上的任务无图可报，只能报失败。
+`last_image` 是**路径清单**（每行一个 PNG 绝对路径），不是单个路径——正常一天只有一行，图超限被切成多张时有多行。这一步和执行渲染同样重要：漏写的话早上的任务无图可报，只能报失败。
 
 **渲染失败不许交白卷**：第 3 步的 markdown 已经落盘，照常写入 `last_date`，`last_image` 写空值并在报告里注明「渲染失败」，早上投递任务会退回纯文本投递。
 

@@ -36,7 +36,8 @@ RADIUS = 20
 # QQ 媒体接口拒绝过高的长图：2026-11-03 实测 1080x30999 报 delivery-failed
 # （web.log 的原话是「上传文件大小超过限制」，但把同一张图量化到 1.88MB
 # 仍失败，压到 1010x29000 才通过——所以卡的是像素尺寸，不是文件体积）。
-# 前一天 1080x29492 正常。超限时等比缩小整图（宽会略窄），不裁内容。
+# 前一天 1080x29492 正常。超限时切成多张（用户 2026-11-09 明确「必要时允许分割」），
+# 切点落在整行背景色的缝隙上，不切断文字行；不再等比缩小整图（手机上字太小）。
 MAX_PNG_HEIGHT = 29000
 
 # 中文日报（md 子命令）的排版缩放。
@@ -397,25 +398,40 @@ def trim_bottom(png_path: Path) -> None:
         im.crop((0, 0, w, min(last + 60, h))).save(png_path)
 
 
-def fit_height(png_path: Path) -> None:
-    """高度超过 MAX_PNG_HEIGHT 时等比缩小整图。
+def split_tall(png_path: Path) -> list[Path]:
+    """高度超过 MAX_PNG_HEIGHT 时按整行背景色的缝隙切开，返回按序排列的切片。
 
-    QQ 拒收过高的长图，但用户要的是「内容完整」而不是「不被裁切」——
-    所以整图等比缩放（宽度一起变窄），不做截断。缩放会让 PNG 体积变大，
-    故顺手做 256 色量化，把文件压回原量级。
+    QQ 拒收过高的长图，而等比缩小会把字缩到手机上读不清；用户明确允许分割，
+    所以超限就切。切点只从目标位置向上回退找空白行，保证每片都不超限；
+    找不到空白行（整段都是图）就硬切，宁可切一条缝也不缩字。
     """
     from PIL import Image
     im = Image.open(png_path).convert("RGB")
-    if im.height <= MAX_PNG_HEIGHT:
-        return
-    ratio = MAX_PNG_HEIGHT / im.height
-    orig_h = im.height
-    new_w = round(im.width * ratio)
-    im = im.resize((new_w, MAX_PNG_HEIGHT), Image.LANCZOS)
-    im.quantize(colors=256, method=Image.MEDIANCUT,
-                dither=Image.FLOYDSTEINBERG).save(png_path, optimize=True)
-    print(f"[info] 原图高 {orig_h}px 超过 {MAX_PNG_HEIGHT}，"
-          f"已等比缩到 {new_w}x{MAX_PNG_HEIGHT}", file=sys.stderr)
+    h = im.height
+    if h <= MAX_PNG_HEIGHT:
+        return [png_path]
+    parts = -(-h // MAX_PNG_HEIGHT)
+    px = im.load()
+    bg = px[4, 4]
+
+    def blank(y: int) -> bool:
+        return not any(sum(abs(px[x, y][i] - bg[i]) for i in range(3)) > 12
+                       for x in range(0, im.width, 7))
+
+    cuts = [0]
+    for i in range(1, parts):
+        t = round(h * i / parts)
+        cuts.append(next((y for y in range(t, cuts[-1], -1) if blank(y)), t))
+    cuts.append(h)
+    out = []
+    for i, (a, b) in enumerate(zip(cuts, cuts[1:]), 1):
+        p = png_path.with_name(f"{png_path.stem}-p{i}.png")
+        im.crop((0, a, im.width, b)).save(p)
+        out.append(p)
+    print(f"[info] 原图高 {h}px 超过 {MAX_PNG_HEIGHT}，已切成 {len(out)} 张："
+          + ", ".join(f"{p.name} {p.stat().st_size}B" for p in out),
+          file=sys.stderr)
+    return out
 
 
 def cmd_render(args) -> int:
@@ -457,11 +473,12 @@ def emit(args, html_text: str, stem: str) -> int:
     if not html_to_png(html_path, out):
         return 1
     trim_bottom(out)
-    fit_height(out)
 
     from PIL import Image
-    im = Image.open(out)
-    print(f"{out} {im.size[0]}x{im.size[1]}")
+    # 每行「<png 路径> <宽x高>」；超长图切成多张时逐行列出，投递任务按行取路径
+    for p in split_tall(out):
+        im = Image.open(p)
+        print(f"{p} {im.size[0]}x{im.size[1]}")
     return 0
 
 
