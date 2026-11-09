@@ -78,6 +78,7 @@ blue build
              (gnu packages bash)
              (gnu packages guile)
              (gnu packages image)
+             (gnu packages power)
              (gnu packages rust-apps)
              (gnu services)
              (gnu services linux)
@@ -405,6 +406,33 @@ blue build
    (arguments
     (substitute-keyword-arguments (package-arguments blue)
                                   [(#:tests? orig #t) #f]))))
+
+(define tuned-etc-ppd
+  ;; Guix 的 tuned 包把 PPD_CONFIG_FILE 与 PPD_BASE_PROFILE_FILE 编译成
+  ;; store 内的默认文件，而 tuned-service-type 的 activation 把用户配置
+  ;; 写到 /etc/tuned/ppd.conf。两条路径不搭界，导致 ppd-settings 里的
+  ;; profiles / battery 映射从来没被 tuned-ppd 读过，本机一直跑内置的
+  ;; balanced 与 balanced-battery。此处把两个路径指回 /etc，让 activation
+  ;; 产物真正生效。
+  (package
+   (inherit tuned)
+   (arguments
+    (substitute-keyword-arguments (package-arguments tuned)
+      ((#:phases phases '%standard-phases)
+       #~(begin
+           (use-modules (guix build utils))
+           (modify-phases #$phases
+             (add-after 'install 'point-ppd-at-etc
+               (lambda* (#:key outputs #:allow-other-keys)
+                 (let* ((out (assoc-ref outputs "out"))
+                        (consts (car (find-files
+                                      (string-append out "/lib")
+                                      "^consts\\.py$"))))
+                   (substitute* consts
+                     (("PPD_CONFIG_FILE = \"[^\"]*\"")
+                      "PPD_CONFIG_FILE = \"/etc/tuned/ppd.conf\"")
+                     (("PPD_BASE_PROFILE_FILE = \"[^\"]*\"")
+                      "PPD_BASE_PROFILE_FILE = \"/etc/tuned/ppd_base_profile\""))))))))))))
 #+end_src
 
 **** 包列表
@@ -1458,7 +1486,7 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
 | *PPD 档位映射*                  | =performance=                            | =power-saver= （电池时 balanced 降档至此） |
 | *WiFi 省电（动态探测无线口）*   | ~power_scheme=1~ （active，低延迟）      | ~power_scheme=3~ （低功耗）                |
 | *CPU EPP（intel_pstate）*       | =performance=                            | =power=                                    |
-| *EC 散热档（platform_profile）* | =balanced=                               | =low-power= （EC 降噪省电）                |
+| *EC 散热档（platform_profile）* | =balanced= （ =redmibook-ac= ）／ =performance= （ =redmibook-ac-performance= ） | =low-power= （EC 降噪省电）                |
 | *Intel P-State 频率下限与加速*  | ~min_perf_pct=30~ / ~dynamic_boost=1~    | ~min_perf_pct=8~ / =0=                     |
 | *调度器与定时器迁移*            | ~power_efficient=N~ / ~migration=0~      | ~Y~ / =1= （聚拢唤醒）                     |
 | *PCIe ASPM 策略*                | =performance=                            | =powersupersave=                           |
@@ -1466,17 +1494,21 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
 | *声卡省电（ =snd_hda_intel= ）* | =0= （零延迟，消除爆音）                 | =10= （10 秒空闲挂起）                     |
 | *KSM 同页内存合并*              | 开启（ ~run=1~ ，每次扫 200 页 / 50 ms） | 关闭（ ~run=0~ ）                          |
 
-=tuned-ppd= 的 =sysfs-acpi-monitor= （Fn 键改 EC 档时反向同步 PPD 档）保持关闭：它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险，且该特性上游标注 experimental。另注： =balanced-performance= / =performance= 两档 EC 固件要求圆孔适配器供电（本机纯 Type-C 供电时永远被拒），故 AC 档只写 =balanced= 。
+=tuned-ppd= 的 =sysfs-acpi-monitor= （Fn 键改 EC 档时反向同步 PPD 档）保持关闭：它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险，且该特性上游标注 experimental。另注： =balanced-performance= / =performance= 两档原本被上游驱动的 EC 供电类型探测拦下——驱动要求 EC 回报 =CIRCULARHOLE= 而本机只有 Type-C，且 7.3 的驱动不校验 EC 返回码，探测结果落在白名单外。=machines/patches/= 的内核补丁改为只判断是否插电后，=performance= 档恢复可用，由 =redmibook-ac-performance= 承担；=balanced-performance= 没有对应的 PPD 档位，不单独映射。
 
 #+NAME: tuned-services
 #+begin_src scheme
 (list
  (service tuned-service-type
           (tuned-configuration
+           (tuned tuned-etc-ppd)
            (power-profiles-daemon-support? #t)
            (profiles
             (list (list "redmibook-ac"
                         (local-file "../source/files/tuned/redmibook-ac"
+                                    #:recursive? #t))
+                  (list "redmibook-ac-performance"
+                        (local-file "../source/files/tuned/redmibook-ac-performance"
                                     #:recursive? #t))
                   (list "redmibook-battery"
                         (local-file "../source/files/tuned/redmibook-battery"
@@ -1485,7 +1517,7 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
             (tuned-ppd-settings
              (profiles '(("power-saver" . "redmibook-battery")
                          ("balanced" . "redmibook-ac")
-                         ("performance" . "redmibook-ac")))
+                         ("performance" . "redmibook-ac-performance")))
              (battery '(("balanced" . "redmibook-battery")))
              (sysfs-acpi-monitor? #f))))))
 #+end_src
