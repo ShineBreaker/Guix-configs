@@ -119,3 +119,16 @@
 ;; —— 本机片段：钉住在前、裁剪在后（同键后者胜，钉住优先）——
 (define %machine-configs
   (append %machine-pin-configs %machine-trim-configs))
+
+;; —— 本机专属补丁 ——
+;; 上游 bitland-mifs-wmi 的 bitland_check_performance_capability() 要求
+;; EC 回报 WMI_SYSTEM_AC_CIRCULARHOLE 才放行 balanced-performance /
+;; performance 两档，而 TM2309 没有圆孔口、只能 USB-C 供电，EC 恒报
+;; WMI_SYSTEM_AC_TYPEC(1)，于是两档在本机被无条件拒绝，同时
+;; platform_profile_choices 仍宣称四档可用。补丁把 TYPEC 一并接受，
+;; 电池供电的检查保持不动。换机时本列表为空即可，主文件无需改动。
+(define %machine-patches
+  (list
+   (local-file
+    (string-append (dirname (current-filename))
+                   "/patches/0001-platform-x86-bitland-mifs-wmi-allow-USB-C-supply.patch"))))

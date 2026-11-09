@@ -179,4 +179,9 @@
           #:configs (append %kernel-common-configs %machine-configs))])
     (package
      (inherit kernel)
-     (version %cachyos-version))))
+     (version %cachyos-version)
+     ;; 设备补丁叠加在源本身上：%cachyos-origin 不带补丁，故直接取
+     ;; machine 层的列表；换机后该列表为空列表，行为回到上游原样
+     (source (origin
+              (inherit (package-source kernel))
+              (patches %machine-patches))))))
