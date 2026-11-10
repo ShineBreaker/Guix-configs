@@ -98,7 +98,7 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 **7. 预演与无破坏形态豁免是片段级的。** 只剔除纯看不动的形态：「首词是 `blue` 且片段含 `--dry-run`」「首词是 `just` 且片段含非空 `dry=`」「`git clean` 带 `-n`/`--dry-run`」「`git restore` 只动索引（`--staged`/`-S`，且不同时带 `--worktree`/`-W`）」，其余片段照常检查：`blue --dry-run rebuild; sudo x` 的 sudo 片段不被连带豁免；`sudo … --dry-run` 不豁免（首词不是 blue/just）；`just dry= rebuild`（空值）不豁免；`git restore --staged --worktree .` 仍拦（同时改了工作区）。
 
-**8. 白名单在全部硬拦截之后，且只对单条命令生效。** `check_readonly_whitelist` 位于链尾，不构成绕过；命令文本含 `;`、`&`、`|`、反引号、`$(` 或**真正的输出重定向**（正则 `(^|[^0-9&])>`）时整个白名单跳过，`echo x > /etc/hosts` 因此不再拿到 `AUTO_ALLOW`（`2>`、`&>` 这类 fd 重定向不算）。白名单按首词 basename 匹配，`git` 仅在命令里不含写操作子命令时放行，`guix` 仅放行 `describe`/`show`/`search`/`hash`/`lint`/`size`/`graph`/`weather`。
+**8. 白名单在全部硬拦截之后，且只对单条命令生效。** `check_readonly_whitelist` 位于链尾，不构成绕过；命令文本含 `;`、`&`、`|`、反引号、`$(` 或**真正的输出重定向**（正则 `(^|[^0-9&])>`）时整个白名单跳过，`echo x > /etc/hosts` 因此不再拿到 `AUTO_ALLOW`（`2>`、`&>` 这类 fd 重定向不算）。白名单按首词 basename 匹配，`git` 仅在命令里不含写操作子命令时放行，`guix` 仅放行 `describe`/`show`/`search`/`hash`/`lint`/`size`/`graph`/`weather`。`env` 只在后续词全为 `NAME=VALUE` 赋值或选项时放行——`env rm -rf /` 是执行包装器，不是只读查看。
 
 **9. 词法类检查也按片段流的首词判定。** 交互式命令、裸 REPL、git 规则都吃同一份片段流，不再对整条命令跑 ERE——`grep -iE 'ai-tone|less-ai'` 里的 `less`、`man = …` 里的 `man` 都不再误拦。`interactive_commands` 默认清空，只留 `bare_repl_commands`（裸 REPL 会真挂起）；实测 `man`/`less`/`more`/`vi` 在非 tty 下自动降级退出，不构成挂起风险。`git add -p` 限定命令位置，且管道喂答案（`printf … | git add -p`）视为非交互放行。
 
@@ -125,6 +125,8 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 **20. 块设备写入按重定向形态拦。** `dd` 的 `of=/dev/…` 已由 `frozen_command_args` 覆盖，这里补重定向形态：`> /dev/sdX`、`>> /dev/nvme0n1` 一类直接写裸设备会毁分区表或文件系统且无回退路径。负数与 fd 重定向不算（`2>`、`&>` 不命中），`/dev/null`、`/dev/shm`、`/dev/pts` 等伪设备不在匹配面。
 
 **21. gate 规则源在 bash 侧与 edit 侧同等保护。** `anchors.json`、`anchors-lib.sh`、`gate-core.sh` 是护栏本体，edit 侧由 `check_meta_frozen` 与 `frozen_paths` 拦，bash 侧若不管，一句 `sed -i` 就把闸拆了。判定是「命令文本提到规则源文件名，且首词不是纯读命令」，纯读集含 `cat`/`grep`/`rg`/`jq`/`diff`/`stat`/`shellcheck` 一类；`echo`/`printf` 只在带真输出重定向时算写；`bash -n`、`shfmt -d` 这类语法/格式检查放行，`shfmt -w` 与带 `-c` 的 shell 不豁免；`git` 仅在含写子命令时不豁免。容器前缀同样旁路。
+
+**22. 参数级规则穿单层包装。** `frozen_command_args` 原本只认片段首词，于是 `bash -c 'rm -rf /'`、`timeout 10 rm -rf ~`、`xargs rm -rf /` 全都漏——而 `frozen_commands` 走的是整行词序列匹配，`sh -c 'git push --force'` 早就拦得住，两类规则的穿透能力不一致。现在首词属于 shell（`sh`/`bash`/`zsh`/`dash`/`ash`/`fish`）或包装器（`env`/`nohup`/`xargs`/`ssh`/`parallel`/`find`/`exec`/`timeout`/`nice`/`stdbuf`/`command`/`builtin`）时，把片段去引号重新切词，从真正的命令词起重组成子命令，再跑同一条 ERE。`find` 只在片段含 `-exec`/`-execdir`/`-delete` 时重组成立，故 `find . -name "rm -rf /"` 这类纯文本参数不误判。已知边界：只穿一层（`bash -c "bash -c 'rm -rf /'"` 的载荷首词仍是 `bash`），且 `bash -c 'echo rm -rf /'` 这类「引号内只有文本」的构造会误拦——与不变量 6 同类，属对抗性构造。
 
 ## 部署形态约束
 

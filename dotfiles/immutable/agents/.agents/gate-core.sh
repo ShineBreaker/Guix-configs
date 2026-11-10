@@ -220,6 +220,27 @@ _match_frozen_in_segments() { # $1=片段流 $2=frozen 列表 $3=参数级规则
         if (aunl[k] != "" && raw ~ aunl[k]) continue
         if (norm ~ areg[k]) { print "ARGS:" acmd[k]; exit }
       }
+      # 参数级穿单层包装（gate-core.md 不变量 22）：首词是 shell / 包装器
+      # 时，把片段去引号重新切词，从真正的命令词起重组成子命令，再跑同一
+      # 条 ERE——shell -c 载荷里的 rm -rf /、timeout 包装的 rm -rf ~、
+      # xargs rm -rf / 都因此命中。find 只在会执行命令的谓词下重组成立，
+      # 避免 find -name 的纯文本参数被误判。
+      if (w ~ /^(sh|bash|zsh|dash|ash|fish|env|nohup|xargs|ssh|parallel|find|exec|timeout|nice|stdbuf|command|builtin)$/ &&
+          !(w == "find" && norm !~ /[[:space:]](-exec|-execdir|-delete)([[:space:]]|$)/)) {
+        flat = norm
+        gsub(/["\047]/, "", flat)
+        ntok = split(flat, tk, /[[:space:]]+/)
+        for (q = 1; q <= ntok; q++) {
+          ww = tk[q]; sub(/.*\//, "", ww)
+          for (k = 1; k <= ma; k++) {
+            if (ww != acmd[k] && ww !~ ("^" acmd[k] "[0-9][0-9.]*$")) continue
+            sub_cmd = ""
+            for (r = q; r <= ntok; r++) sub_cmd = sub_cmd (r > q ? " " : "") tk[r]
+            if (aunl[k] != "" && sub_cmd ~ aunl[k]) continue
+            if (sub_cmd ~ areg[k]) { print "ARGS:" acmd[k]; exit }
+          }
+        }
+      }
     }
   '
 }
@@ -482,9 +503,17 @@ check_readonly_whitelist() {
 			emit AUTO_ALLOW ""
 			return 0
 			;;
-		whoami | id | hostname | uname | pwd | env | printenv | which | whereis | command | type)
+		whoami | id | hostname | uname | pwd | printenv | which | whereis | command | type)
 			emit AUTO_ALLOW ""
 			return 0
+			;;
+		env)
+			# env 后跟命令就是执行包装器（`env rm -rf /`），只有「全为
+			# NAME=VALUE 赋值或选项」才是只读查看（gate-core.md 不变量 8）
+			if printf '%s' "$CMD" | awk '{ for (i = 2; i <= NF; i++) if ($i !~ /^[A-Za-z_][A-Za-z0-9_]*=/ && $i !~ /^-/) exit 1 }'; then
+				emit AUTO_ALLOW ""
+				return 0
+			fi
 			;;
 		file | stat | realpath | readlink | basename | dirname | test | true | false)
 			emit AUTO_ALLOW ""
