@@ -409,12 +409,14 @@ blue build
                                   [(#:tests? orig #t) #f]))))
 
 (define tuned-etc-ppd
-  ;; Guix 的 tuned 包把 PPD_CONFIG_FILE 与 PPD_BASE_PROFILE_FILE 编译成
-  ;; store 内的默认文件，而 tuned-service-type 的 activation 把用户配置
-  ;; 写到 /etc/tuned/ppd.conf。两条路径不搭界，导致 ppd-settings 里的
-  ;; profiles / battery 映射从来没被 tuned-ppd 读过，本机一直跑内置的
-  ;; balanced 与 balanced-battery。此处把两个路径指回 /etc，让 activation
-  ;; 产物真正生效。
+  ;; Guix 的 tuned 包在 patch-paths 阶段把 tuned/consts.py 里所有
+  ;; /etc/tuned 换成 $out/etc/tuned，覆盖 GLOBAL_CONFIG_FILE、
+  ;; USER_PROFILES_DIR、PPD_CONFIG_FILE 等全部运行时路径；而
+  ;; tuned-service-type 的 activation 把配置写到 /etc/tuned。两条路径
+  ;; 不搭界，导致 activation 生成的 tuned-main.conf、profiles 与
+  ;; ppd.conf 从未被读取，本机一直跑内置的 balanced 与
+  ;; balanced-battery，redmibook-* 从未可见。此处把 $out/etc/tuned
+  ;; 整体替换回 /etc/tuned，让 activation 产物真正生效。
   (package
    (inherit tuned)
    (arguments
@@ -423,17 +425,15 @@ blue build
        #~(begin
            (use-modules (guix build utils))
            (modify-phases #$phases
-             (add-after 'install 'point-ppd-at-etc
+             (add-after 'install 'point-tuned-at-etc
                (lambda* (#:key outputs #:allow-other-keys)
-                 (let* ((out (assoc-ref outputs "out"))
-                        (consts (car (find-files
-                                      (string-append out "/lib")
-                                      "^consts\\.py$"))))
+                 (let ((consts (car (find-files
+                                     (string-append (assoc-ref outputs "out")
+                                                    "/lib")
+                                     "^consts\\.py$"))))
                    (substitute* consts
-                     (("PPD_CONFIG_FILE = \"[^\"]*\"")
-                      "PPD_CONFIG_FILE = \"/etc/tuned/ppd.conf\"")
-                     (("PPD_BASE_PROFILE_FILE = \"[^\"]*\"")
-                      "PPD_BASE_PROFILE_FILE = \"/etc/tuned/ppd_base_profile\""))))))))))))
+                     (("/gnu/store/[^/]+/etc/tuned")
+                      "/etc/tuned"))))))))))))
 #+end_src
 
 **** 包列表
