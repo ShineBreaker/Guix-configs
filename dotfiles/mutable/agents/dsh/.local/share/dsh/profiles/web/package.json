@@ -39,7 +39,7 @@
     "@local/dsh-process-guard": "link:/home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-process-guard",
     "@mengyuly/dsh-ponytail": "0.4.3",
     "@michengai/dsh-automation": "1.0.20",
-    "@xmanrui/dsh-im": "github:ShineBreaker/dsh-im#e310446a86cafa45355003e87a6a7fab8312e9ed",
+    "@xmanrui/dsh-im": "github:ShineBreaker/dsh-im#3ea358bdf50c0a658a138e2971ac0d8549b84821",
     "cc-safety-net": "2.7.6",
     "ds-harness-remote": "0.6.4",
     "dsh-agenote": "https://github.com/ShineBreaker/agenote/releases/download/dsh-agenote-v0.1.4/dsh-agenote-0.1.4.tgz",
@@ -48,7 +48,7 @@
     "dsh-context": "0.83.0",
     "dsh-dream-skin": "11.7.0",
     "dsh-free-search": "0.9.39",
-    "dsh-skillopt": "github:microsoft/SkillOpt#ccfdcdf7ab50456e2556200499f2bccf1e1b43b2",
+    "dsh-skillopt": "github:microsoft/SkillOpt#ccfdcdf7ab50456e2556200499f2bccf1e1b43b2&path:/plugins/dsh",
     "dsh-soul-md": "0.12.2",
     "dshmarket": "1.73.16"
   }

@@ -809,6 +809,7 @@
           supportsStore: false
           maxTokensField: max_tokens
           requiresReasoningContentOnAssistantMessages: true
+        streamIdleTimeoutMs: 600000
       magpie-anthropic:
         displayName: Magpie · Anthropic
         apiKeyEnv: MAGPIE_GATEWAY_KEY
@@ -837,6 +838,7 @@
               max: max
             compat:
               forceAdaptiveThinking: true
+        streamIdleTimeoutMs: 600000
       magpie-responses:
         displayName: Magpie · Responses
         apiKeyEnv: MAGPIE_GATEWAY_KEY
@@ -844,7 +846,7 @@
         baseURL: http://127.0.0.1:3425/v1
         models:
           - id: grok/grok-4.7
-            name: Grok 4.7 · Grok (SuperGrok)
+            name: Grok 4.7 · Grok
             contextWindow: 256000
             maxTokens: 64000
             input: [text, image]
@@ -853,8 +855,11 @@
               medium: medium
               high: high
               xhigh: xhigh
+            compat:
+              supportsStrictMode: true
         compat:
           supportsDeveloperRole: false
+        streamIdleTimeoutMs: 600000
       opencode-go:
         apiKeyEnv: OPENCODE_GO_API_KEY
 - id: ponytail
@@ -994,6 +999,8 @@
     showPersonaSwitcher: true
     workspaces: {}
     workspaceList:
+      - path: /home/brokenshine/Projects/tools/linux/distrobox
+        title: distrobox
       - path: /home/brokenshine/Projects/agents/workspace/twitter-digest
         title: twitter-digest
       - path: /home/brokenshine/Projects/apps/android/droidEdit
@@ -1208,17 +1215,23 @@
 # SkillOpt-Sleep：微软官方 DSH 插件（上游 monorepo 子目录 plugins/dsh，包名
 # dsh-skillopt）。链路 = harvest 本机 agent 会话 → mine 复现任务 → replay →
 # 在 held-out gate 后 stage 提案（adopt 才是唯一改动 live 文件的边界）。
-# 为什么这样装：pnpm 的 git resolver 不认 monorepo 子目录后缀（同 dsh-agenote
-# 条目），故整repo 以 dsh-skillopt 键名装进 profile node_modules；合成包没有
-# dsh.bundle.patch 字段，走 dsh.profile.bundles 只会被记 skipping bundle，
-# 因此用 insert + 相对路径（Loader baseUrl 锚定 profile 目录）。
+# 装法：pnpm 的 git 依赖用 `path:` 参数只取子目录（`#<commit>&path:/plugins/dsh`），
+# 不再把整个 SkillOpt 仓库（含 python 引擎、data、tests）塞进 node_modules。
+# 子包没有 dsh.bundle.patch 字段，走 dsh.profile.bundles 只会被记 skipping
+# bundle，因此用 insert + 相对路径（Loader baseUrl 锚定 profile 目录）。
+# Python 引擎独立于 npm 包：venv 在 ~/.local/share/skillopt/venv，装与插件同一
+# commit 的上游源码（PyPI 的 0.2.0 缺 SessionDigest.skills_used，harvest_dsh.py
+# 会 TypeError）。pythonCmd+module 直连 `-m skillopt_sleep`，绕开子包自带
+# sleep.py 的 PATH 探测（它按 PATH 选解释器，找不到 venv）。
 # backend 默认 mock：不发起任何模型调用，仅验证插件链路；真实 backend 会消耗
 # API 额度并把会话摘录发给所选提供方，切换前先读数据边界说明。
 - insert:
     - id: skillopt
-      name: './node_modules/dsh-skillopt/plugins/dsh/src/index.js'
+      name: './node_modules/dsh-skillopt/src/index.js'
       config:
         backend: mock
+        pythonCmd: /home/brokenshine/.local/share/skillopt/venv/bin/python
+        module: skillopt_sleep
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
