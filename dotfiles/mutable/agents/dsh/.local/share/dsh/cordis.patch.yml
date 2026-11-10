@@ -19,14 +19,18 @@
         serverName: cua-driver
         command: /home/brokenshine/.guix-home/profile/bin/cua-driver
         args: [ 'mcp' ]
-- insert:
-    - id: rea-mcp
-      name: "@deepseek-ai/dsh-mcp-client"
-      config:
-        serverName: rea
-        transport: stdio
-        command: npx
-        args:
-          - -y
-          - rea-agents@6.8.0
-          - mcp
+
+# ── 沙箱可写根：知识库 ──────────────────────────────────────────────────────
+# agent 在 workspace-write 下要能直接 `agenote add` 写 KB。KB 在
+# ~/Documents/Org/agenote，不在会话工作区内，默认被文件围栏拒绝。
+# 读本来就不受限：bwrap profile 是 `--ro-bind / /`（整个根只读挂载），
+# fs 围栏也只 fence write/edit —— 所以这里只扩写权限，不涉及读。
+# dsh-agenote 的 agenote_write 仍保留：它按命令白名单收紧，比整目录可写更保守，
+# 且是宿主侧工具（不经过 shell），两者互补而非替代。
+# config 是整表替换，故复述 dsh-base 原行的 mode / workspaceRoot。
+- id: sandbox-policy
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()
+    additionalWritableRoots:
+      - /home/brokenshine/Documents/Org/agenote

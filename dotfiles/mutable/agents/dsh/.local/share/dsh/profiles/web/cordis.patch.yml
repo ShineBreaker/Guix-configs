@@ -999,6 +999,8 @@
     showPersonaSwitcher: true
     workspaces: {}
     workspaceList:
+      - path: /home/brokenshine/Projects/web/sites/tutorial
+        title: tutorial
       - path: /home/brokenshine/Projects/tools/linux/distrobox
         title: distrobox
       - path: /home/brokenshine/Projects/agents/workspace/twitter-digest

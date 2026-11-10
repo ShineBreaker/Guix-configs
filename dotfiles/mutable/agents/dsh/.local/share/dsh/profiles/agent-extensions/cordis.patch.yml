@@ -85,6 +85,7 @@
               low: low
               high: high
               max: max
+        streamIdleTimeoutMs: 600000
       magpie-anthropic:
         displayName: Magpie · Anthropic
         apiKeyEnv: MAGPIE_GATEWAY_KEY
@@ -113,6 +114,7 @@
               max: max
             compat:
               forceAdaptiveThinking: true
+        streamIdleTimeoutMs: 600000
       magpie-responses:
         displayName: Magpie · Responses
         apiKeyEnv: MAGPIE_GATEWAY_KEY
@@ -120,7 +122,7 @@
         baseURL: http://127.0.0.1:3425/v1
         models:
           - id: grok/grok-4.7
-            name: Grok 4.7 · Grok (SuperGrok)
+            name: Grok 4.7 · Grok
             contextWindow: 256000
             maxTokens: 64000
             input: [text, image]
@@ -129,6 +131,9 @@
               medium: medium
               high: high
               xhigh: xhigh
+            compat:
+              supportsStrictMode: true
+        streamIdleTimeoutMs: 600000
 - id: agent-default-model # magpie
   config:
     provider: magpie
