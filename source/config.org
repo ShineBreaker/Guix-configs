@@ -870,16 +870,6 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
    "git"
    "stow"
 
-   ;; 虚拟化
-   "distrobox"
-   "libguestfs"
-   "libvirt"
-   "podman"
-   "podman-compose"
-   "qemu"
-   "spice"
-   "waydroid"
-
    ;; 包管理器
    "flatpak"
    "flatpak-xdg-utils"
@@ -2260,14 +2250,21 @@ polkit.addRule(function(action, subject) {
    "filezilla"
    "keepassxc"
    "kdeconnect"
-   "libreoffice"
    "seahorse"
    "tigervnc-client"
    "wine64-staging"
 
-   ;; 容器与虚拟机
+   ;; 虚拟化
+   "distrobox-se"
    "freerdp@3"
+   "libguestfs"
+   "libvirt"
+   "podman"
+   "podman-compose"
+   "qemu"
+   "spice"
    "virt-manager"
+   "waydroid"
    "winapps"
 
    ;; 娱乐
@@ -2276,7 +2273,7 @@ polkit.addRule(function(action, subject) {
 
    "deltalazer-bin"
    "g0v0-bin"
-   "inso-bin"
+   "neomod-bin"
    "osu-lazer-bin"
 
    "prismlauncher-dolly"
