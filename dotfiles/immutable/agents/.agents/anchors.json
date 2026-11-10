@@ -1,5 +1,5 @@
 {
-  "_comment": "全局 agent 防护规则（跨所有 workspace 的通用约束，与仓库无关）。仓库专属规则（blue/guix/channel.lock/tmp/dotfiles/source 等）在各 <root>/.agents/anchors.json。代码底层（sudo 恒冻、git 写操作限制、~/.config·~/.local·~/.agents 部署位置保护）在各 hook 脚本硬编、恒定生效。本文件承载可配置的数据驱动规则，meta-frozen：agent 禁止通过 write/edit 修改它，调整须人工编辑源文件后 blue home。规则只服务两个目标：(1) 拦住杀伤力大、不可逆的操作；(2) 拦住会破坏声明式可复现性的操作（绕过 Guix 往系统装包、改系统状态）。日常开发里反复使用且破坏面可恢复的命令不设闸——rm 只在危险目标上拦，patch/git apply 一类不拦，项目内 uv/venv 不拦，容器前缀命令整条放行。frozen_paths 条目支持对象形式 {\"path\", \"unless_inside\"}：cwd 位于 unless_inside 目录内时该条豁免。frozen_command_args 是参数级规则：命令名本身无害、危险只在参数里的形态（rm 的递归目标、pip 的系统安装、dd 的 of=）走这里，键是片段首词，pattern/unless 都是 ERE，unless 命中即豁免。",
+  "_comment": "全局 agent 防护规则（跨所有 workspace 的通用约束，与仓库无关）。仓库专属规则（blue/guix/channel.lock/tmp/dotfiles/source 等）在各 <root>/.agents/anchors.json。代码底层（sudo 恒冻、git 写操作限制、~/.config·~/.local·~/.agents 部署位置保护）在各 hook 脚本硬编、恒定生效。本文件承载可配置的数据驱动规则，meta-frozen：agent 禁止通过 write/edit 修改它，调整须人工编辑源文件后 blue home。规则只服务两个目标：(1) 拦住杀伤力大、不可逆的操作；(2) 拦住会破坏声明式可复现性的操作（绕过 Guix 往系统装包、改系统状态）。日常开发里反复使用且破坏面可恢复的命令不设闸——rm 只在危险目标上拦，patch/git apply 一类不拦，项目内 uv/venv 不拦，容器前缀命令整条放行。frozen_paths 条目支持对象形式 {\"path\", \"unless_inside\"}：cwd 位于 unless_inside 目录内时该条豁免。frozen_command_args 是参数级规则：命令名本身无害、危险只在参数里的形态（pip 的系统安装、npm 的 -g、fdisk 族的 /dev/、解释器内联删除）走这里，键是片段首词，pattern/unless 都是 ERE，unless 命中即豁免。rm 的递归目标、dd 写设备、mkfs 族不在此文件——它们是灾难级，硬编在 gate-core.sh 的 GATE_CATASTROPHIC_* 常量里，写在这里的放宽规则无效。",
   "frozen_commands": [
     "sudo",
     "guix install",
@@ -21,18 +21,6 @@
     "reboot",
     "halt",
     "poweroff",
-    "mkfs",
-    "mkfs.ext2",
-    "mkfs.ext3",
-    "mkfs.ext4",
-    "mkfs.btrfs",
-    "mkfs.vfat",
-    "mkfs.fat",
-    "mkfs.xfs",
-    "mkfs.f2fs",
-    "mkfs.ntfs",
-    "wipefs",
-    "blkdiscard",
     "git push --force",
     "git push -f",
     "git reset --hard",
@@ -49,10 +37,6 @@
     "git stash drop"
   ],
   "frozen_command_args": {
-    "rm": {
-      "pattern": "(^[^[:space:]]*rm[[:space:]](.*[[:space:]])?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]|$)(.*[[:space:]])?(/|/etc|/usr|/boot|/var/lib|/var/log|/gnu/store|/nix/store|[*])([/[:space:]]|$))|(^[^[:space:]]*rm[[:space:]].*(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]|$)(.*[[:space:]])?(~|[$]HOME)([[:space:]]|$))",
-      "reason": "rm 递归删除已冻结：目标是根、家目录本身、系统目录或通配。家目录下的具体子目录（~/build、~/.cache/x）、临时目录（/tmp、/var/tmp）与仓库内构建产物不受限，照常 rm -rf。"
-    },
     "pip": {
       "pattern": "(^|[[:space:]])install([[:space:]]|$)",
       "unless": "(^|[[:space:]/])([.]venv|venv|[.]tox|[.]env)/",
@@ -94,10 +78,6 @@
     "gem": {
       "pattern": "[[:space:]]+install([[:space:]]|$)",
       "reason": "gem install 写入 Ruby 的全局 gem 目录，绕过 Guix。项目内用 bundler；需要常驻工具请进 config.org。"
-    },
-    "dd": {
-      "pattern": "[[:space:]]+of=([^[:space:]]*)(/dev/|/etc/|/boot/|/gnu/store|/nix/store)",
-      "reason": "dd 直接写设备或系统路径已冻结（写坏分区表/引导不可逆）。写普通文件请改用重定向。"
     },
     "fdisk": {
       "pattern": "[[:space:]]/dev/",

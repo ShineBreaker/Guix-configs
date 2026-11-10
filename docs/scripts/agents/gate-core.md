@@ -130,9 +130,11 @@ rm 的目标边界同理，拦 `~`、`$HOME`、`/` 本身，以及 `/etc`、`/us
 
 **20. 块设备写入按重定向形态拦。** `dd` 的 `of=/dev/…` 已由 `frozen_command_args` 覆盖，这里补重定向形态：`> /dev/sdX`、`>> /dev/nvme0n1` 一类直接写裸设备会毁分区表或文件系统且无回退路径。负数与 fd 重定向不算（`2>`、`&>` 不命中），`/dev/null`、`/dev/shm`、`/dev/pts` 等伪设备不在匹配面。
 
-**21. gate 规则源在 bash 侧与 edit 侧同等保护。** `anchors.json`、`anchors-lib.sh`、`gate-core.sh` 是护栏本体，edit 侧由 `check_meta_frozen` 与 `frozen_paths` 拦，bash 侧若不管，一句 `sed -i` 就把闸拆了。判定是「命令文本提到规则源文件名，且首词不是纯读命令」，纯读集含 `cat`/`grep`/`rg`/`jq`/`diff`/`stat`/`shellcheck` 一类；`echo`/`printf` 只在带真输出重定向时算写；`bash -n`、`shfmt -d` 这类语法/格式检查放行，`shfmt -w` 与带 `-c` 的 shell 不豁免；`git` 仅在含写子命令时不豁免。容器前缀同样旁路。
+**21. gate 规则源在 bash 侧与 edit 侧同等保护。** `anchors.json`、`anchors-lib.sh`、`gate-core.sh` 是护栏本体，edit 侧由 `check_meta_frozen` 与 `frozen_paths` 拦，bash 侧若不管，一句 `sed -i` 就把闸拆了。判定**按片段**做（整条命令只要有一个写片段碰到规则源就拦），豁免面按写法收窄：重定向目标是规则源时无条件算写（`cat >> anchors.json` 也拦）；纯变量赋值行（`G=~/.agents/gate-core.sh`）、`sed -n`（无 `-i`）、`bash -n`/`shfmt -d`、`shellcheck`、只读命令片段（`cat`/`grep`/`jq`/`diff`/`stat`/`readlink` 一类）、调用 gate 自身（`<gate-core.sh> bash|edit …`）都放行；`echo`/`printf` 只在带真输出重定向时算写；解释器内联代码（`python -c`、`node -e`）看写意图——出现 `write`/`rmtree`/`unlink`/`open(…,"w")` 才拦；`git` 只在检出/切换/还原/重置/清理/stash/rm/mv/apply/am/cherry-pick 时不豁免（commit/push 只是固化，不改内容）。容器前缀同样旁路。
 
 **22. 参数级规则穿单层包装。** `frozen_command_args` 原本只认片段首词，于是 `bash -c 'rm -rf /'`、`timeout 10 rm -rf ~`、`xargs rm -rf /` 全都漏——而 `frozen_commands` 走的是整行词序列匹配，`sh -c 'git push --force'` 早就拦得住，两类规则的穿透能力不一致。现在首词属于 shell（`sh`/`bash`/`zsh`/`dash`/`ash`/`fish`）或包装器（`env`/`nohup`/`xargs`/`ssh`/`parallel`/`find`/`exec`/`timeout`/`nice`/`stdbuf`/`command`/`builtin`）时，把片段去引号重新切词，从真正的命令词起重组成子命令，再跑同一条 ERE。`find` 只在片段含 `-exec`/`-execdir`/`-delete` 时重组成立，故 `find . -name "rm -rf /"` 这类纯文本参数不误判。已知边界：只穿一层（`bash -c "bash -c 'rm -rf /'"` 的载荷首词仍是 `bash`），且 `bash -c 'echo rm -rf /'` 这类「引号内只有文本」的构造会误拦——与不变量 6 同类，属对抗性构造。
+
+**23. 灾难级规则硬编，任何规则源都关不掉。** `mkfs` 族、`wipefs`、`blkdiscard`、`rm` 递归删根/家目录本身/系统目录/`.git` 元数据/通配、`dd` 写设备这五类由 `GATE_CATASTROPHIC_*` 常量提供，在 `check_frozen_commands` 里前置匹配。它们不在 `anchors.json` 里，也不受 `_meta_frozen`、`/run/agent-gate.off` 之外任何配置影响：全局规则源写坏、整个删除、或项目层试图放宽时，这几条仍然生效。数据层可以继续往上加更严的规则（ratchet 语义不变），但改不掉基线。判据是后果的形态——磁盘格式化与全局递归删除没有回退路径，不该交给可配置层；相对地，git 破坏类留在数据层（reflog 兜底，且项目级可能需要按仓库调整）。
 
 ## 部署形态约束
 
@@ -145,8 +147,9 @@ rm 的目标边界同理，拦 `~`、`$HOME`、`/` 本身，以及 `/etc`、`/us
 三层规则源，代码底层在 `anchors-lib.sh` 的 merge 程序里，各层按由远到近的顺序叠加：
 
 1. **代码底层 DEFAULT**：`frozen_commands` 恒含 `sudo`，`frozen_command_args` 与其余字段空，`builtin_rewrite: true`。没有任何 `anchors.json` 时返回的就是它。
-2. **全局** `~/.agents/anchors.json`：跨工作区通用约束（冻结命令、交互式命令、敏感模式等），meta-frozen 人工维护。
-3. **项目级** `<root>/.agents/anchors.json`：从起点向上逐层收集，**含 git 根后停止**（`_find_anchors_files_near_to_root` 最多上溯 64 层，到根目录也停）。收集时跳过 `$HOME/.agents/anchors.json`——它已作为全局层单独加载，cwd 在 `$HOME` 下时若当项目层再加一遍，部署副本的旧规则会覆盖源侧改动。
+2. **内核常量（灾难级）**：`mkfs` 族、`wipefs`、`blkdiscard`、`rm` 递归删根/家目录/系统目录/`.git`/通配、`dd` 写设备这五类由 `gate-core.sh` 顶部的 `GATE_CATASTROPHIC_*` 常量提供，在 `check_frozen_commands` 里**前置**于第 3、4 层匹配（见不变量 23）。它们不是规则源的字段，任何 `anchors.json` 都关不掉。
+3. **全局** `~/.agents/anchors.json`：跨工作区通用约束（冻结命令、交互式命令、敏感模式等），meta-frozen 人工维护。
+4. **项目级** `<root>/.agents/anchors.json`：从起点向上逐层收集，**含 git 根后停止**（`_find_anchors_files_near_to_root` 最多上溯 64 层，到根目录也停）。收集时跳过 `$HOME/.agents/anchors.json`——它已作为全局层单独加载，cwd 在 `$HOME` 下时若当项目层再加一遍，部署副本的旧规则会覆盖源侧改动。
 
 | 字段类型                                              | 合并规则                                                             |
 | ----------------------------------------------------- | -------------------------------------------------------------------- |

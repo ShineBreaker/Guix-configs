@@ -24,6 +24,26 @@ LIB_DIR="$(dirname "$SELF")"
 # shellcheck disable=SC2016 # JSON 字面量
 DEFAULT_MERGED='{"frozen_commands":["sudo"],"frozen_command_args":{},"frozen_paths":[],"frozen_globs":[],"interactive_commands":[],"bare_repl_commands":[],"sensitive_patterns":[],"redirect_conventions":{},"rewrite":{},"path_hints":{},"builtin_rewrite":true,"human_only_actions":[],"anchor_measurements":[]}'
 
+# 灾难级内置冻结：不来自 anchors.json，任何规则源都关不掉
+# （gate-core.md 不变量 23）。磁盘格式化与全局不可逆的递归删除不该交给
+# 可配置层——规则源写坏、整个被删、或被项目层放宽时，这几条必须仍然生效。
+# 数据层可以继续往上加更严的规则，但改不掉这里的基线。
+GATE_CATASTROPHIC_FROZEN="mkfs
+mkfs.ext2
+mkfs.ext3
+mkfs.ext4
+mkfs.btrfs
+mkfs.vfat
+mkfs.fat
+mkfs.xfs
+mkfs.f2fs
+mkfs.ntfs
+wipefs
+blkdiscard"
+GATE_CATASTROPHIC_RM='^[^[:space:]]*rm[[:space:]](.*[[:space:]])?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]|$)(.*[[:space:]])?(/|~([[:space:]]|$)|[$]HOME([[:space:]]|$)|[.]git|/etc|/usr|/boot|/var/lib|/var/log|/gnu/store|/nix/store|[*])([/[:space:]]|$)'
+GATE_CATASTROPHIC_DD='[[:space:]]+of=([^[:space:]]*)(/dev/|/etc/|/boot/|/gnu/store|/nix/store)'
+GATE_CATASTROPHIC_ARGS="$(printf 'rm\t%s\ndd\t%s\n' "$GATE_CATASTROPHIC_RM" "$GATE_CATASTROPHIC_DD")"
+
 # lib 定位：部署位置优先——home-dotfiles 把各文件复制成独立 store 项，
 # 同目录查找在部署形态必然落空（不变量见 gate-core.md §部署形态约束）。
 ANCHORS_LIB=""
@@ -290,9 +310,10 @@ PREFIX='(^|[;&|()$]|&&|\|\|)[[:space:]]*'
 # 「blue + --dry-run」「just + 非空 dry=」片段（gate-core.md）。
 check_frozen_commands() { # $1=片段流
 	local raw_segments="$1" frozen_list args_list segments hit
-	frozen_list="$(jq -r '.frozen_commands[]?' <<<"$MERGED" 2>/dev/null)"
-	args_list="$(jq -r '.frozen_command_args? // {} | to_entries[]
-		| "\(.key)\t\(.value.pattern)\t\(.value.unless // "")"' <<<"$MERGED" 2>/dev/null)"
+	# 灾难级规则前置：先于数据层匹配，因此数据层只能加严、无法放宽
+	frozen_list="$(printf '%s\n%s' "$GATE_CATASTROPHIC_FROZEN" "$(jq -r '.frozen_commands[]?' <<<"$MERGED" 2>/dev/null)")"
+	args_list="$(printf '%s\n%s' "$GATE_CATASTROPHIC_ARGS" "$(jq -r '.frozen_command_args? // {} | to_entries[]
+		| "\(.key)\t\(.value.pattern)\t\(.value.unless // "")"' <<<"$MERGED" 2>/dev/null)")"
 	segments="$(printf '%s\n' "$raw_segments" |
 		awk '{ split($0, w, " "); c = w[1]; sub(/.*\//, "", c)
 		       # 预演豁免：只看不动的形态不触发冻结
@@ -316,12 +337,15 @@ check_frozen_commands() { # $1=片段流
 			local name="${hit#ARGS:}" ALT=""
 			ALT="$(jq -r --arg k "$name" '.redirect_conventions[$k] // empty' <<<"$MERGED" 2>/dev/null)"
 			if [[ "$name" == "rm" ]]; then
-				emit BLOCK "rm 递归删除已冻结：目标落在根、家目录或系统目录。临时目录（/tmp、/run/user）与仓库内构建产物不受限，照常 rm -rf。"
+				emit BLOCK "rm 递归删除已冻结：目标是根、家目录本身、系统目录、.git 元数据或通配。家目录下的具体子目录（~/build、~/.cache/x）、临时目录与仓库内构建产物不受限，照常 rm -rf。"
 			elif [[ -n "$ALT" && "$NO_WRITE_TOOLS" != "1" ]]; then
 				emit BLOCK "${ALT}"
 			elif [[ "$hit" == ARGS:* ]]; then
 				local REASON
 				REASON="$(jq -r --arg k "$name" '.frozen_command_args[$k].reason // empty' <<<"$MERGED" 2>/dev/null)"
+				case "$name" in
+				dd) REASON='dd 直接写设备或系统路径已冻结（写坏分区表或引导不可逆）。写普通文件请改用重定向。' ;;
+				esac
 				emit BLOCK "${REASON:-冻结命令「${name}」的危险参数形态禁止由 agent 执行（会污染声明式状态或不可逆）。如确需执行请提醒用户手动运行。}"
 			else
 				emit BLOCK "冻结命令「${name}」禁止由 agent 执行。如确需执行请提醒用户手动运行。"
@@ -465,13 +489,27 @@ check_protected_rule_files() { # $1=片段流
 		{ w = $1; if (w == "") next
 		  sub(/.*\//, "", w)
 		  if ($0 !~ /anchors[.]json|anchors-lib[.]sh|gate-core[.]sh/) next
-		  if (w ~ /^(cat|head|tail|less|more|bat|grep|rg|jq|yq|wc|diff|stat|ls|file|test|shellcheck)$/) next
+		  # 重定向的目标就是规则源时无条件算写（连只读命令也不例外）
+		  if ($0 ~ /(^|[^0-9&])>>?[[:space:]]*[^[:space:]]*(anchors[.]json|anchors-lib[.]sh|gate-core[.]sh)/) { hit = 1; next }
+		  # 纯变量赋值行（G=~/.agents/gate-core.sh）不是写操作
+		  if ($1 ~ /^[A-Za-z_][A-Za-z0-9_]*=/) next
+		  # 调用 gate 自身做判定（<gate-core.sh> bash|edit …）不是改它
+		  if ($0 ~ /gate-core[.]sh[[:space:]]+(bash|edit)([[:space:]]|$)/) next
+		  # 解释器内联代码：只有出现写意图才算改，纯读取放行
+		  if (w ~ /^(python[0-9.]*|node|ruby|perl|guile|deno)$/) {
+		    if ($0 ~ /write|rmtree|unlink|remove|rename|truncate|(open[[:space:]]*\([^)]*,[[:space:]]*["\047][wax]["\047])/) hit = 1
+		    next
+		  }
+		  # sed 的 -n 只读打印，只有 -i 才写
+		  if (w == "sed" && $0 ~ /(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)/ &&
+		      $0 !~ /(^|[[:space:]])-[a-zA-Z]*i[a-zA-Z]*([[:space:]]|$)/) next
+		  if (w ~ /^(cat|head|tail|less|more|bat|grep|rg|jq|yq|wc|diff|stat|ls|file|test|shellcheck|readlink|realpath|pwd|echo|which|type)$/) next
 		  if (w ~ /^(sh|bash|zsh|dash|ash|fish)$/ &&
 		      $0 ~ /(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)/ &&
 		      $0 !~ /(^|[[:space:]])-[a-zA-Z]*c[a-zA-Z]*([[:space:]]|$)/) next
 		  if (w == "shfmt" && $0 !~ /(^|[[:space:]])-[a-zA-Z]*w[a-zA-Z]*([[:space:]]|$)/) next
 		  if ((w == "echo" || w == "printf") && $0 !~ /(^|[^0-9&])>>?/) next
-		  if (w == "git" && $0 !~ /(^|[[:space:]])(commit|push|reset|checkout|switch|restore|clean|stash|merge|rebase|rm|mv|apply|am|cherry-pick)([[:space:]]|$)/) next
+		  if (w == "git" && $0 !~ /(^|[[:space:]])(checkout|switch|restore|reset|clean|stash|merge|rebase|rm|mv|apply|am|cherry-pick)([[:space:]]|$)/) next
 		  hit = 1 }
 		END { exit hit ? 0 : 1 }'; then
 		emit BLOCK '禁止 agent 修改 gate 规则源（anchors.json / anchors-lib.sh / gate-core.sh）：护栏不能自己批准自己。调整规则请提醒用户人工编辑源文件后 blue home。'
