@@ -45,15 +45,13 @@
     "git reset --merge",
     "git push --delete",
     "git push --mirror",
-    "git worktree remove --force",
     "git stash clear",
-    "git stash drop",
-    "git tag -d"
+    "git stash drop"
   ],
   "frozen_command_args": {
     "rm": {
-      "pattern": "^[^[:space:]]*rm[[:space:]](.*[[:space:]])?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]|$)(.*[[:space:]])?(/|~|[$]HOME|/etc|/usr|/boot|/var/lib|/var/log|/gnu/store|/nix/store|[*])([/[:space:]]|$)",
-      "reason": "rm 递归删除已冻结：目标落在根、家目录或系统目录。临时目录（/tmp、/var/tmp、/run/user）与仓库内构建产物不受限，照常 rm -rf。"
+      "pattern": "(^[^[:space:]]*rm[[:space:]](.*[[:space:]])?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]|$)(.*[[:space:]])?(/|/etc|/usr|/boot|/var/lib|/var/log|/gnu/store|/nix/store|[*])([/[:space:]]|$))|(^[^[:space:]]*rm[[:space:]].*(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)([[:space:]]|$)(.*[[:space:]])?(~|[$]HOME)([[:space:]]|$))",
+      "reason": "rm 递归删除已冻结：目标是根、家目录本身、系统目录或通配。家目录下的具体子目录（~/build、~/.cache/x）、临时目录（/tmp、/var/tmp）与仓库内构建产物不受限，照常 rm -rf。"
     },
     "pip": {
       "pattern": "(^|[[:space:]])install([[:space:]]|$)",

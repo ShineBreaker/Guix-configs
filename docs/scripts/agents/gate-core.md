@@ -120,11 +120,13 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 参数级正则一律用字符类表达字面量（`[$]HOME`、`[.]venv`、`[(]`）：规则经 `awk -v` 传入，字符串上下文会把 `\(` 吃成裸 `(`，导致「未匹配的 (」致命错误。
 
-Git 侧冻结的是**不可恢复**的丢失面：`reset --hard`、`reset --merge`、`restore .`、`clean`（`-n` 豁免）、`checkout .`/`-- .`/`-f`、`push --force`/`-f`/`--delete`/`--mirror`、`worktree remove --force`、`stash clear`/`drop`、`tag -d`。`git branch -D` 刻意不加：分支删除后仍可由 reflog 找回，与 `stash drop`、`push --delete` 这类真正不可恢复的操作不同。
+Git 侧冻结的是**不可恢复**的丢失面：`reset --hard`、`reset --merge`、`restore .`、`clean`（`-n` 豁免）、`checkout .`/`-- .`/`-f`、`push --force`/`-f`/`--delete`/`--mirror`、`stash clear`/`drop`。刻意不加的三类：`git branch -D` 与 `git tag -d`（分支与标签删了还能从 reflog 找回）、`git worktree remove --force`（worktree 通常由 agent 自己创建并清理，且不带 `--force` 时 git 自身拒绝删除有改动的目录）。
+
+rm 的目标边界同理，拦 `~`、`$HOME`、`/` 本身，以及 `/etc`、`/usr`、`/boot`、`/var/lib`、`/var/log`、`/gnu/store`、`/nix/store` 下的路径与通配 `*`；家目录与项目下的具体子路径（`~/build`、`~/.cache/x`、`$HOME/build`、`/tmp/x`、仓库内相对路径）全部放行。
 
 **18. 全局层只加载一次。** `_find_anchors_files_near_to_root` 跳过 `$HOME/.agents/anchors.json`：它已作为全局层单独加载，cwd 在 `$HOME` 下时若再当项目层加载一遍，部署副本的旧规则会覆盖源侧改动。
 
-**19. 下载即执行属可复现性破坏，全覆盖。** 从网络取来的内容直接交给 shell/解释器执行，内容不落地、无版本记录，且绕过任何审阅，故四个形态都拦：管道进 shell（`curl … | bash`）、管道进解释器 stdin 或 `-c`（`… | python3 -`）、命令/进程替换（`bash -c "$(curl …)"`、`bash <(curl …)`）、下载到文件后同一条命令里立即执行（`curl -o i.sh … && bash i.sh`）。只下载不执行、下载给 `jq`/`python3 -m json.tool` 一类「解释器跑自己的程序、把下载当输入」、以及 `bash -n` 语法检查放行——判据是「下载内容有没有被当作程序主体」。第四种形态要求下载产物的文件名真的出现在后续 shell 片段里，避免「下载压缩包 + 跑本地脚本」被连带误伤。容器前缀已在 0b 旁路，不受此约束。
+**19. 下载即执行属可复现性破坏，全覆盖。** 从网络取来的内容直接交给 shell/解释器执行，内容不落地、无版本记录，且绕过任何审阅，故四个形态都拦：管道进 shell（`curl … | bash`）、管道进解释器 stdin（`… | python3 -`）、命令/进程替换（`bash -c "$(curl …)"`、`bash <(curl …)`）、下载到文件后同一条命令里立即执行（`curl -o i.sh … && bash i.sh`）。判据是「下载内容有没有被当作程序主体」：下载物当 stdin 程序则拦，当输入数据则放行——`curl … | python3 -c '…'`、`curl -o x.json && node -e '…'`、`curl … | jq .`、`bash -n` 语法检查都不算执行下载物。第四形态要求下载产物的文件名真的出现在后续 shell/解释器片段里，且该片段不是 `-c`/`-e` 内联脚本，避免「下载压缩包 + 跑本地脚本」与「下载 JSON + 用 node -e 解析」被连带误伤。容器前缀已在 0b 旁路，不受此约束。
 
 **20. 块设备写入按重定向形态拦。** `dd` 的 `of=/dev/…` 已由 `frozen_command_args` 覆盖，这里补重定向形态：`> /dev/sdX`、`>> /dev/nvme0n1` 一类直接写裸设备会毁分区表或文件系统且无回退路径。负数与 fd 重定向不算（`2>`、`&>` 不命中），`/dev/null`、`/dev/shm`、`/dev/pts` 等伪设备不在匹配面。
 
@@ -188,3 +190,4 @@ Git 侧冻结的是**不可恢复**的丢失面：`reset --hard`、`reset --merg
 - 「命令被误拦」：冻结匹配走的是剥引号后的片段流，引号内的 `;`、反斜杠都会变成边界；用上面的单条判定命令对比改前改后输出。
 - 敏感模式明明存在却不命中：字符类里的 `\s` 被 GNU grep 当字面 `\` 与 `s` 处理，`[^"'\s]{8,}` 因此额外排除了值中的字母 `s`——写模式时用 `[^"'[:space:]]` 之类。
 - 判定整体放行：`stat /run/agent-gate.off`，存在即全放行且 agent 侧无任何提示。
+- **用临时 `HOME` 跑用例时，`GATE_CWD` 必须指向中性目录**：`_find_anchors_files_near_to_root` 从 cwd 向上找项目层规则的停止点是 git root，临时 `HOME` 之外的真实家目录不受它保护。cwd 落在 `$HOME` 子树下时，部署在 `~/.agents/anchors.json` 的**旧版**规则会被当成项目层再加载一遍，与新规则 ratchet 合并——于是测出来的拦截既不是旧版也不是新版的行为。回归脚本里 `GATE_CWD` 一律给 `mktemp -d` 的空目录。

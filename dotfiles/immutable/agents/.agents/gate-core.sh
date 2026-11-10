@@ -297,7 +297,8 @@ check_frozen_commands() { # $1=片段流
 		awk '{ split($0, w, " "); c = w[1]; sub(/.*\//, "", c)
 		       # 预演豁免：只看不动的形态不触发冻结
 		       if ((c == "blue" && ($0 ~ /--dry-run/ || $0 ~ /^[^[:space:]]*blue[[:space:]]+help([[:space:]]|$)/)) ||
-		           (c == "just" && $0 ~ /(^|[[:space:]])dry=[^[:space:]]/)) next
+		           (c == "just" && $0 ~ /(^|[[:space:]])dry=[^[:space:]]/) ||
+		           (c == "guix" && $0 ~ /--dry-run([[:space:]]|$)/)) next
 		       # git clean 的 dry-run（-n / --dry-run）不删任何东西
 		       if (c == "git" && $0 ~ /[[:space:]]clean[[:space:]]/ &&
 		           ($0 ~ /(^|[[:space:]])--dry-run([[:space:]]|$)/ ||
@@ -403,14 +404,19 @@ check_git_rules() { # $1=片段流
 # 已在 0b 旁路，容器内的同类用法不受此约束。
 check_dynamic_shell_source() { # $1=片段流
 	local dl='^(curl|wget|fetch|aria2c|http|https|xh|xhs|nc|ncat|netcat)$'
-	# a. 管道右侧直接是 shell：curl … | bash
-	if printf '%s' "$CMD" | grep -qE '\|[[:space:]]*(sudo[[:space:]]+)?(sh|bash|zsh|dash|ash|fish)[[:space:]]*([;&|]|$)'; then
-		emit BLOCK '禁止把网络内容直接交给 shell 执行（curl/wget | bash）：内容不落地、不可复现，且绕过审阅。请先下载到文件、查看后再执行；需要工具请走 guix shell。'
-		return 0
-	fi
-	# b. 管道右侧是解释器从 stdin / -c 读程序：curl … | python3 -
-	if printf '%s' "$CMD" | grep -qE '\|[[:space:]]*(python[0-9.]*|node|ruby|perl|deno|guile)[[:space:]]+(-c|-)([[:space:]]|$)'; then
-		emit BLOCK '禁止把网络内容直接交给解释器执行（curl/wget | python3 -）：内容不落地、不可复现。请先下载到文件、查看后再执行。'
+	# a/b. 同一行内既有下载器、又有管道交给 shell 或解释器 stdin/-c。
+	# 两个条件必须同行——否则 `cmd | python3 -c`（普通管道）会被误拦。
+	local kind
+	kind="$(printf '%s\n' "$CMD" | awk '
+		{ if ($0 !~ /(curl|wget|fetch|aria2c)/) next
+		  if ($0 ~ /\|[[:space:]]*(sudo[[:space:]]+)?(sh|bash|zsh|dash|ash|fish)[[:space:]]*([;&|]|$)/) { print "shell"; exit }
+		  if ($0 ~ /\|[[:space:]]*(python[0-9.]*|node|ruby|perl|deno|guile)[[:space:]]+-([[:space:]]|$)/) { print "interp"; exit } }')"
+	if [[ -n "$kind" ]]; then
+		if [[ "$kind" == "interp" ]]; then
+			emit BLOCK '禁止把网络内容直接交给解释器执行（curl/wget | python3 -）：内容不落地、不可复现。请先下载到文件、查看后再执行。'
+		else
+			emit BLOCK '禁止把网络内容直接交给 shell 执行（curl/wget | bash）：内容不落地、不可复现，且绕过审阅。请先下载到文件、查看后再执行；需要工具请走 guix shell。'
+		fi
 		return 0
 	fi
 	# c. 命令替换 / 进程替换直接交给 shell：bash -c "$(curl …)"、bash <(curl …)
@@ -430,7 +436,8 @@ check_dynamic_shell_source() { # $1=片段流
 		    next
 		  }
 		  if (got != "" && index($0, got) > 0 &&
-		      w ~ /^(sh|bash|zsh|dash|ash|fish|python[0-9.]*|node|ruby|perl)$/ &&
+		      (w ~ /^(sh|bash|zsh|dash|ash|fish)$/ ||
+		       (w ~ /^(python[0-9.]*|node|ruby|perl)$/ && $0 !~ /(^|[[:space:]])-[a-zA-Z]*[ce]([[:space:]]|$)/)) &&
 		      $0 !~ /(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)/) hit = 1 }
 		END { exit hit ? 0 : 1 }'; then
 		emit BLOCK '禁止把刚下载的文件立即执行（curl -o x.sh && bash x.sh）：执行前应先查看内容。请下载后单独检查，再执行。'
@@ -451,41 +458,26 @@ check_block_device_write() {
 
 # 3 规则源保护——anchors.json / gate 内核是护栏本体。edit 工具侧由
 # check_meta_frozen 与 frozen_paths 拦，bash 侧若不管，一句 sed -i 就
-# 把闸拆了（gate-core.md 不变量 21）。
-check_protected_rule_files() {
-	case "$CMD" in
-	*anchors.json* | *anchors-lib.sh* | *gate-core.sh*) : ;;
-	*) return 1 ;;
-	esac
-	case "$BASE" in
-	cat | head | tail | less | more | bat | grep | rg | jq | yq | wc | diff | stat | ls | file | test | shellcheck)
-		return 1
-		;;
-	shfmt)
-		# 只有 -w 会重写文件，其余（-d/-l）是只读检查
-		printf '%s' "$CMD" | grep -qE '(^|[[:space:]])-[a-zA-Z]*w[a-zA-Z]*([[:space:]]|$)' || return 1
-		;;
-	bash | sh | zsh | dash | ash | fish)
-		# 语法检查（-n）不执行任何东西；带 -c 时不豁免
-		if printf '%s' "$CMD" | grep -qE '(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)' &&
-			! printf '%s' "$CMD" | grep -qE '(^|[[:space:]])-[a-zA-Z]*c[a-zA-Z]*([[:space:]]|$)'; then
-			return 1
-		fi
-		;;
-	echo | printf)
-		# 无重定向是纯输出（echo "见 anchors.json"），有重定向才是写
-		printf '%s' "$CMD" | grep -qE '(^|[^0-9&])>>?' || return 1
-		;;
-	git)
-		if printf '%s' "$CMD" | grep -qE '(^|[[:space:]])(commit|push|reset|checkout|switch|restore|clean|stash|merge|rebase|rm|mv|apply|am|cherry-pick)([[:space:]]|$)'; then
-			: # 写子命令：不豁免
-		else
-			return 1
-		fi
-		;;
-	esac
-	emit BLOCK '禁止 agent 修改 gate 规则源（anchors.json / anchors-lib.sh / gate-core.sh）：护栏不能自己批准自己。调整规则请提醒用户人工编辑源文件后 blue home。'
-	return 0
+# 把闸拆了（gate-core.md 不变量 21）。按片段判：整条命令只要有一个写
+# 片段碰到规则源就拦，读片段（cat/grep/jq/git diff 一类）不受限。
+check_protected_rule_files() { # $1=片段流
+	if printf '%s\n' "$1" | awk '
+		{ w = $1; if (w == "") next
+		  sub(/.*\//, "", w)
+		  if ($0 !~ /anchors[.]json|anchors-lib[.]sh|gate-core[.]sh/) next
+		  if (w ~ /^(cat|head|tail|less|more|bat|grep|rg|jq|yq|wc|diff|stat|ls|file|test|shellcheck)$/) next
+		  if (w ~ /^(sh|bash|zsh|dash|ash|fish)$/ &&
+		      $0 ~ /(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)/ &&
+		      $0 !~ /(^|[[:space:]])-[a-zA-Z]*c[a-zA-Z]*([[:space:]]|$)/) next
+		  if (w == "shfmt" && $0 !~ /(^|[[:space:]])-[a-zA-Z]*w[a-zA-Z]*([[:space:]]|$)/) next
+		  if ((w == "echo" || w == "printf") && $0 !~ /(^|[^0-9&])>>?/) next
+		  if (w == "git" && $0 !~ /(^|[[:space:]])(commit|push|reset|checkout|switch|restore|clean|stash|merge|rebase|rm|mv|apply|am|cherry-pick)([[:space:]]|$)/) next
+		  hit = 1 }
+		END { exit hit ? 0 : 1 }'; then
+		emit BLOCK '禁止 agent 修改 gate 规则源（anchors.json / anchors-lib.sh / gate-core.sh）：护栏不能自己批准自己。调整规则请提醒用户人工编辑源文件后 blue home。'
+		return 0
+	fi
+	return 1
 }
 
 # 2 只读白名单——必须位于全部硬拦截之后（不构成绕过）；仅对无连接符、
@@ -648,7 +640,7 @@ gate_bash() {
 	if check_git_rules "$SEGMENTS"; then return 0; fi
 	if check_block_device_write; then return 0; fi
 	if check_readonly_whitelist; then return 0; fi
-	if check_protected_rule_files; then return 0; fi
+	if check_protected_rule_files "$SEGMENTS"; then return 0; fi
 	apply_rewrites_and_hints
 	return 0
 }
