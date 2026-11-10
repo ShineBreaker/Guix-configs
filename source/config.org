@@ -210,13 +210,13 @@ blue build
   - ~define*~ 与 ~#:key~ ：定义带可选关键字参数的函数，未显式传入的参数取默认值。
   - =#~(……)= ：声明构建期模板，内部代码延后至构建或服务运行期求值。
   - ~#$expr~ 与 ~#$@lst~ ：在模板内插入外部值（包或文件对象在此展开为绝对路径）； ~#$@~ 将列表元素逐个摊平拼接到当前位置。
-- =home-daemon-service= :: 构造用户态常驻守护进程，每次启动时重新读取 Shepherd 当前环境（而非定义加载时的快照），并将日志写入 =$XDG_STATE_HOME/shepherd/<name>.log= 。
+- =home-daemon-service= :: 构造用户态常驻守护进程，每次启动时重新读取 Shepherd 当前环境（而非定义加载时的快照），并将日志写入 =$XDG_STATE_HOME/shepherd/<name>.log= 。传 ~#:one-shot? #t~ 声明为一次性服务，进程退出算正常收尾（停在 stopped），既不 respawn 也不被禁用；不传则进程一退出就会被 shepherd 判失败并 disable。
 
 #+NAME: home-daemon-service-helpers
 #+begin_src scheme
 (define* (home-daemon-service name command
                               #:key (requirement '())
-                              (auto-start? #t) (respawn? #t)
+                              (auto-start? #t) (respawn? #t) (one-shot? #f)
                               (environment-variables #~(environ))
                               (log-file #f)
                               (documentation "[No documentation.]"))
@@ -236,6 +236,7 @@ blue build
                args)))
    (stop #~(make-kill-destructor))
    (auto-start? auto-start?)
+   (one-shot? one-shot?)
    (respawn? respawn?)))
 #+end_src
 
@@ -2852,7 +2853,7 @@ lalt grv  lctl _  _  _  _  _)
                                     "../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
                                    "reload")
                              #:requirement '(dbus)
-                             #:respawn? #f
+                             #:one-shot? #t
                              #:documentation
                              "扫描 ad-hoc 服务目录并交给 shepherd 管理（一次性触发）"))))
 #+end_src
