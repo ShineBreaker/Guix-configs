@@ -7,7 +7,7 @@
 ;; 把「拉起容器」抽成服务后，消费方用 #:requirement 声明依赖，容器在不在跑
 ;; 不再由各消费方自己操心。
 ;;
-;; 两个刻意选择：
+;; 三个刻意选择：
 ;;
 ;; 1. #:one-shot? #t —— 容器起来即达成目标，没有需要守护的常驻进程。one-shot
 ;;    服务每次被依赖触发时都会重新执行 start，而 podman start 幂等，所以容器
@@ -22,6 +22,12 @@
 ;;    调度几秒（podman start 对已存在的容器通常 1-3 秒），这是换取依赖顺序
 ;;    正确的代价。
 ;;
+;; 3. start 前先等 /etc/resolv.conf 出现（最多 60 秒）。crun 启动容器时要把该
+;;    文件 bind 进去，文件不在就直接 "cannot stat" 退 1。登录时 shepherd 与
+;;    tailscaled 同时起步，早于后者写出该文件就会撞上——2026-11-10 的 00:26 与
+;;    15:48 两次哑火都是这个竞态。消费方 ds-bot 自己虽有同样的等待循环，但容器
+;;    是在本服务 start 里被创建的，挡不住；等错地方的等待等于没等。
+;;
 ;; 容器是 rootless podman 的 my-distrobox（Arch Linux），数据与定义都在容器侧；
 ;; 本服务只负责起停，不碰容器内的东西。
 
@@ -33,5 +39,8 @@
 (register-services
  (list (service '(my-distrobox)
                 #:start (lambda args
-                          (zero? (system* podman "start" container)))
+                          (zero? (system* "/bin/sh" "-c"
+                                          (string-append
+                                           "i=0; while [ ! -f /etc/resolv.conf ] && [ $i -lt 60 ]; do i=$((i+1)); sleep 1; done; "
+                                           "exec " podman " start " container))))
                 #:one-shot? #t)))
