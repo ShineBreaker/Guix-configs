@@ -40,7 +40,15 @@
     "git restore -- .",
     "git clean",
     "git checkout .",
-    "git checkout -- ."
+    "git checkout -- .",
+    "git checkout -f",
+    "git reset --merge",
+    "git push --delete",
+    "git push --mirror",
+    "git worktree remove --force",
+    "git stash clear",
+    "git stash drop",
+    "git tag -d"
   ],
   "frozen_command_args": {
     "rm": {
@@ -58,12 +66,20 @@
       "reason": "禁止把 Python 包装进系统环境（会写 user site，污染所有解释器）。项目内请先 `python3 -m venv .venv` 再用 `.venv/bin/pip install`，或直接用 `uv venv && uv pip install`；系统级包改 config.org 后 blue rebuild。"
     },
     "python": {
-      "pattern": "[[:space:]]-m[[:space:]]+pip3?[[:space:]]+install([[:space:]]|$)",
-      "reason": "禁止 python -m pip install 装进系统环境（Guix 的 python 是只读 store，安装会落到 user site，污染所有解释器）。项目内用 venv 或 uv；系统级包改 config.org。"
+      "pattern": "([[:space:]]-m[[:space:]]+pip3?[[:space:]]+install([[:space:]]|$))|((shutil[.]rmtree|os[.]remove|os[.]rmdir)[[:space:]]*[(][[:space:]]*[\"']([/]|~)([\"']|$))",
+      "reason": "禁止 python -m pip install 装进系统环境（Guix 的 python 是只读 store，安装会落到 user site，污染所有解释器）；内联代码直接递归删除根或家目录同样不可恢复。项目内用 venv 或 uv；系统级包改 config.org。"
     },
     "python3": {
-      "pattern": "[[:space:]]-m[[:space:]]+pip3?[[:space:]]+install([[:space:]]|$)",
-      "reason": "禁止 python3 -m pip install 装进系统环境（Guix 的 python 是只读 store，安装会落到 user site，污染所有解释器）。项目内用 venv 或 uv；系统级包改 config.org。"
+      "pattern": "([[:space:]]-m[[:space:]]+pip3?[[:space:]]+install([[:space:]]|$))|((shutil[.]rmtree|os[.]remove|os[.]rmdir)[[:space:]]*[(][[:space:]]*[\"']([/]|~)([\"']|$))",
+      "reason": "禁止 python3 -m pip install 装进系统环境（Guix 的 python 是只读 store，安装会落到 user site，污染所有解释器）；内联代码直接递归删除根或家目录同样不可恢复。项目内用 venv 或 uv；系统级包改 config.org。"
+    },
+    "node": {
+      "pattern": "(rmSync|rmdirSync|rm|rmdir)[[:space:]]*[(][[:space:]]*[\"']([/]|~)([\"']|$)",
+      "reason": "node 内联代码直接递归删除根或家目录不可恢复。项目内清理请用 shell 的 rm 指向具体构建产物。"
+    },
+    "find": {
+      "pattern": "^[^[:space:]]*find[[:space:]]+(/|~|[$]HOME)([[:space:]]|$)([^;]*[[:space:]])?(-delete|-exec[[:space:]]+(rm|rmdir|shred))([[:space:]]|$)",
+      "reason": "从根或家目录开始的 find 直接执行删除，命中范围不可控且不可恢复。请先不带 -exec/-delete 列出候选，再对具体目录删除。"
     },
     "uv": {
       "pattern": "[[:space:]]+(pip[[:space:]]+install[[:space:]].*--system|python[[:space:]]+install)([[:space:]]|$)",

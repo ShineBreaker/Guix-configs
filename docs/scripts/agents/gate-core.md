@@ -116,7 +116,11 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 **16. 容器前缀整条放行。** 命令首词是 `podman`/`docker`/`distrobox`/`toolbox`/`nixos-container`/`systemd-nspawn` 时直接放行：容器内状态不在声明式管辖范围（容器里也没有部署 gate），宿主侧文件写入仍由 edit 判定与 `frozen_paths` 兜底。`distrobox enter dev -- rm -rf /` 因此不拦。
 
-**17. 参数级规则与提示防抖。** `frozen_command_args` 在片段首词命中 key 后对整段跑 ERE，`unless` 命中即豁免——「命令本身无害、危险只在参数里」的形态都走这里：rm 的递归目标、pip 的系统安装（`.venv/` 豁免）、cargo/go/gem install、dd 的 `of=`、fdisk 族的 `/dev/`（`-l` 豁免）、npm/pnpm 的 `-g`/`link`（`ls`/`view` 豁免）。key 允许版本后缀（`python3` 覆盖 `python3.11`）。软提示用 `emit_throttled` 防抖：同一 key 30 分钟内只发一次，状态落 `$XDG_STATE_HOME/agent-gate/hint.<key>`；项目内 uv/venv 允许，只提示长期归宿是 `guix shell`。
+**17. 参数级规则与提示防抖。** `frozen_command_args` 在片段首词命中 key 后对整段跑 ERE，`unless` 命中即豁免——「命令本身无害、危险只在参数里」的形态都走这里：rm 的递归目标、pip 的系统安装（`.venv/` 豁免）、cargo/go/gem install、dd 的 `of=`、fdisk 族的 `/dev/`（`-l` 豁免）、npm/pnpm 的 `-g`/`link`（`ls`/`view` 豁免）、解释器内联删除根或家目录（`shutil.rmtree('/')`、`fs.rmSync('/')`）、`find` 从根或家目录直接 `-delete`/`-exec rm`。key 允许版本后缀（`python3` 覆盖 `python3.11`）。软提示用 `emit_throttled` 防抖：同一 key 30 分钟内只发一次，状态落 `$XDG_STATE_HOME/agent-gate/hint.<key>`；项目内 uv/venv 允许，只提示长期归宿是 `guix shell`。
+
+参数级正则一律用字符类表达字面量（`[$]HOME`、`[.]venv`、`[(]`）：规则经 `awk -v` 传入，字符串上下文会把 `\(` 吃成裸 `(`，导致「未匹配的 (」致命错误。
+
+Git 侧冻结的是**不可恢复**的丢失面：`reset --hard`、`reset --merge`、`restore .`、`clean`（`-n` 豁免）、`checkout .`/`-- .`/`-f`、`push --force`/`-f`/`--delete`/`--mirror`、`worktree remove --force`、`stash clear`/`drop`、`tag -d`。`git branch -D` 刻意不加：分支删除后仍可由 reflog 找回，与 `stash drop`、`push --delete` 这类真正不可恢复的操作不同。
 
 **18. 全局层只加载一次。** `_find_anchors_files_near_to_root` 跳过 `$HOME/.agents/anchors.json`：它已作为全局层单独加载，cwd 在 `$HOME` 下时若再当项目层加载一遍，部署副本的旧规则会覆盖源侧改动。
 
