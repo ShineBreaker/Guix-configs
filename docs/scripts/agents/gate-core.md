@@ -56,11 +56,14 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 | --- | ---------------------------- | ------------------------------------------------------- |
 | 0   | 人工总开关                   | 存在即零输出返回                                        |
 | 0b  | 容器前缀旁路                 | 首词是 podman/docker/distrobox 等时整条放行             |
-| 1   | `check_frozen_commands`      | 命令名冻结 + `frozen_command_args` 参数级 + `guix system` 双条件，命中发 `BLOCK` |
-| 2   | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                         |
-| 3   | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下） |
-| 4   | `check_readonly_whitelist`   | 白名单命中发 `AUTO_ALLOW`                               |
-| 5   | `apply_rewrites_and_hints`   | 发 `REWRITTEN` / `NOTES` / `REDIRECT`，无拦截语义       |
+| 1a  | `check_frozen_commands`      | 命令名冻结 + `frozen_command_args` 参数级 + `guix system` 双条件，命中发 `BLOCK` |
+| 1b  | `check_dynamic_shell_source` | 网络内容直接交给 shell/解释器执行发 `BLOCK`             |
+| 1c  | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                         |
+| 1d  | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下） |
+| 1e  | `check_block_device_write`   | 重定向写裸设备发 `BLOCK`                                |
+| 2   | `check_readonly_whitelist`   | 白名单命中发 `AUTO_ALLOW`                               |
+| 3   | `check_protected_rule_files` | 非只读命令触碰 gate 规则源发 `BLOCK`                    |
+| 4   | `apply_rewrites_and_hints`   | 发 `REWRITTEN` / `NOTES` / `REDIRECT`，无拦截语义       |
 
 `git commit` 不再要求 `-m`：2026-10 前的硬拦「无 `-m` 的 commit 发 BLOCK」误伤了 `git commit -F <file>` 这类合法消息文件用法，已按用户决定整条移除；裸 commit 拉起交互式编辑器的挂起风险交由会话层自行承担。`add -p` / `rebase -i` 的拦截不变。
 
@@ -93,7 +96,7 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 **6. 明确放弃的极端 case，不要「修复」。** `$(printf %s su)do` 这类运行时才存在的命令替换拼接，以及解释器代码内部的动态拼接（`os.system("sudo …")`），追进去就等于全文子串匹配、误报无界，属对抗性构造而非 agent 自然行为。大小写 `SUDO` 不命中（冻结词按 anchors 原文匹配）。冻结词不在命令位置时不拦，如 `watch sudo x`。`zsh`/`fish` 不在再执行通道名单内，`zsh -c 'sudo x'` 不拦——扩充名单须先评估通道误报面。
 
-**7. 预演豁免是片段级的。** 只剔除「首词是 `blue` 且片段含 `--dry-run`」或「首词是 `just` 且片段含非空 `dry=`」的片段，其余片段照常检查：`blue --dry-run rebuild; sudo x` 的 sudo 片段不被连带豁免；`sudo … --dry-run` 不豁免（首词不是 blue/just）；`just dry= rebuild`（空值）不豁免。
+**7. 预演与无破坏形态豁免是片段级的。** 只剔除纯看不动的形态：「首词是 `blue` 且片段含 `--dry-run`」「首词是 `just` 且片段含非空 `dry=`」「`git clean` 带 `-n`/`--dry-run`」「`git restore` 只动索引（`--staged`/`-S`，且不同时带 `--worktree`/`-W`）」，其余片段照常检查：`blue --dry-run rebuild; sudo x` 的 sudo 片段不被连带豁免；`sudo … --dry-run` 不豁免（首词不是 blue/just）；`just dry= rebuild`（空值）不豁免；`git restore --staged --worktree .` 仍拦（同时改了工作区）。
 
 **8. 白名单在全部硬拦截之后，且只对单条命令生效。** `check_readonly_whitelist` 位于链尾，不构成绕过；命令文本含 `;`、`&`、`|`、反引号、`$(` 或**真正的输出重定向**（正则 `(^|[^0-9&])>`）时整个白名单跳过，`echo x > /etc/hosts` 因此不再拿到 `AUTO_ALLOW`（`2>`、`&>` 这类 fd 重定向不算）。白名单按首词 basename 匹配，`git` 仅在命令里不含写操作子命令时放行，`guix` 仅放行 `describe`/`show`/`search`/`hash`/`lint`/`size`/`graph`/`weather`。
 
@@ -116,6 +119,12 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 **17. 参数级规则与提示防抖。** `frozen_command_args` 在片段首词命中 key 后对整段跑 ERE，`unless` 命中即豁免——「命令本身无害、危险只在参数里」的形态都走这里：rm 的递归目标、pip 的系统安装（`.venv/` 豁免）、cargo/go/gem install、dd 的 `of=`、fdisk 族的 `/dev/`（`-l` 豁免）、npm/pnpm 的 `-g`/`link`（`ls`/`view` 豁免）。key 允许版本后缀（`python3` 覆盖 `python3.11`）。软提示用 `emit_throttled` 防抖：同一 key 30 分钟内只发一次，状态落 `$XDG_STATE_HOME/agent-gate/hint.<key>`；项目内 uv/venv 允许，只提示长期归宿是 `guix shell`。
 
 **18. 全局层只加载一次。** `_find_anchors_files_near_to_root` 跳过 `$HOME/.agents/anchors.json`：它已作为全局层单独加载，cwd 在 `$HOME` 下时若再当项目层加载一遍，部署副本的旧规则会覆盖源侧改动。
+
+**19. 下载即执行属可复现性破坏，全覆盖。** 从网络取来的内容直接交给 shell/解释器执行，内容不落地、无版本记录，且绕过任何审阅，故四个形态都拦：管道进 shell（`curl … | bash`）、管道进解释器 stdin 或 `-c`（`… | python3 -`）、命令/进程替换（`bash -c "$(curl …)"`、`bash <(curl …)`）、下载到文件后同一条命令里立即执行（`curl -o i.sh … && bash i.sh`）。只下载不执行、下载给 `jq`/`python3 -m json.tool` 一类「解释器跑自己的程序、把下载当输入」、以及 `bash -n` 语法检查放行——判据是「下载内容有没有被当作程序主体」。第四种形态要求下载产物的文件名真的出现在后续 shell 片段里，避免「下载压缩包 + 跑本地脚本」被连带误伤。容器前缀已在 0b 旁路，不受此约束。
+
+**20. 块设备写入按重定向形态拦。** `dd` 的 `of=/dev/…` 已由 `frozen_command_args` 覆盖，这里补重定向形态：`> /dev/sdX`、`>> /dev/nvme0n1` 一类直接写裸设备会毁分区表或文件系统且无回退路径。负数与 fd 重定向不算（`2>`、`&>` 不命中），`/dev/null`、`/dev/shm`、`/dev/pts` 等伪设备不在匹配面。
+
+**21. gate 规则源在 bash 侧与 edit 侧同等保护。** `anchors.json`、`anchors-lib.sh`、`gate-core.sh` 是护栏本体，edit 侧由 `check_meta_frozen` 与 `frozen_paths` 拦，bash 侧若不管，一句 `sed -i` 就把闸拆了。判定是「命令文本提到规则源文件名，且首词不是纯读命令」，纯读集含 `cat`/`grep`/`rg`/`jq`/`diff`/`stat`/`shellcheck` 一类；`echo`/`printf` 只在带真输出重定向时算写；`bash -n`、`shfmt -d` 这类语法/格式检查放行，`shfmt -w` 与带 `-c` 的 shell 不豁免；`git` 仅在含写子命令时不豁免。容器前缀同样旁路。
 
 ## 部署形态约束
 

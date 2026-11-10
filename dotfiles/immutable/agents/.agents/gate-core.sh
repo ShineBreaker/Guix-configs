@@ -274,8 +274,19 @@ check_frozen_commands() { # $1=片段流
 		| "\(.key)\t\(.value.pattern)\t\(.value.unless // "")"' <<<"$MERGED" 2>/dev/null)"
 	segments="$(printf '%s\n' "$raw_segments" |
 		awk '{ split($0, w, " "); c = w[1]; sub(/.*\//, "", c)
+		       # 预演豁免：只看不动的形态不触发冻结
 		       if ((c == "blue" && ($0 ~ /--dry-run/ || $0 ~ /^[^[:space:]]*blue[[:space:]]+help([[:space:]]|$)/)) ||
-		           (c == "just" && $0 ~ /(^|[[:space:]])dry=[^[:space:]]/)) next; print }')"
+		           (c == "just" && $0 ~ /(^|[[:space:]])dry=[^[:space:]]/)) next
+		       # git clean 的 dry-run（-n / --dry-run）不删任何东西
+		       if (c == "git" && $0 ~ /[[:space:]]clean[[:space:]]/ &&
+		           ($0 ~ /(^|[[:space:]])--dry-run([[:space:]]|$)/ ||
+		            $0 ~ /(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)/)) next
+		       # git restore 只动索引（--staged / -S）且未同时改工作区时无破坏面
+		       if (c == "git" && $0 ~ /[[:space:]]restore[[:space:]]/ &&
+		           $0 ~ /(^|[[:space:]])(--staged|-S)[[:space:]]/ &&
+		           $0 !~ /(^|[[:space:]])(--worktree|-W)([[:space:]]|$)/ &&
+		           $0 !~ /(^|[[:space:]])-[a-zA-Z]*W/) next
+		       print }')"
 	if [[ -n "$segments" ]] &&
 		{ [[ -n "${frozen_list//$'\n']/}" ]] || [[ -n "${args_list//$'\n']/}" ]]; }; then
 		hit="$(_match_frozen_in_segments "$segments" "$frozen_list" "$args_list")"
@@ -309,7 +320,7 @@ check_frozen_commands() { # $1=片段流
 	return 1
 }
 
-# 1b 交互式命令——按片段流判定（命令位置），不匹配参数/引号内文本。
+# 1c 交互式命令——按片段流判定（命令位置），不匹配参数/引号内文本。
 # 片段流已做引号感知切分，`grep 'a|less|b'` 与 python 里的 `man = …`
 # 都不会再被当成命令（gate-core.md 不变量 9）。
 check_interactive_commands() { # $1=片段流
@@ -341,7 +352,7 @@ check_interactive_commands() { # $1=片段流
 	return 1
 }
 
-# 1c Git 限制——同样按片段流判定，避免 commit message 里的
+# 1d Git 限制——同样按片段流判定，避免 commit message 里的
 # `git add -p` 字样把整条提交拦掉。
 check_git_rules() { # $1=片段流
 	local segs="$1" piped_add=0
@@ -364,6 +375,96 @@ check_git_rules() { # $1=片段流
 		return 0
 	fi
 	return 1
+}
+
+# 1b 下载即执行——网络取来的内容直接交给 shell/解释器：不落地、无版本
+# 记录（不可复现），且绕过任何审阅（gate-core.md 不变量 19）。容器前缀
+# 已在 0b 旁路，容器内的同类用法不受此约束。
+check_dynamic_shell_source() { # $1=片段流
+	local dl='^(curl|wget|fetch|aria2c|http|https|xh|xhs|nc|ncat|netcat)$'
+	# a. 管道右侧直接是 shell：curl … | bash
+	if printf '%s' "$CMD" | grep -qE '\|[[:space:]]*(sudo[[:space:]]+)?(sh|bash|zsh|dash|ash|fish)[[:space:]]*([;&|]|$)'; then
+		emit BLOCK '禁止把网络内容直接交给 shell 执行（curl/wget | bash）：内容不落地、不可复现，且绕过审阅。请先下载到文件、查看后再执行；需要工具请走 guix shell。'
+		return 0
+	fi
+	# b. 管道右侧是解释器从 stdin / -c 读程序：curl … | python3 -
+	if printf '%s' "$CMD" | grep -qE '\|[[:space:]]*(python[0-9.]*|node|ruby|perl|deno|guile)[[:space:]]+(-c|-)([[:space:]]|$)'; then
+		emit BLOCK '禁止把网络内容直接交给解释器执行（curl/wget | python3 -）：内容不落地、不可复现。请先下载到文件、查看后再执行。'
+		return 0
+	fi
+	# c. 命令替换 / 进程替换直接交给 shell：bash -c "$(curl …)"、bash <(curl …)
+	if printf '%s' "$CMD" | grep -qE '(sh|bash|zsh|dash|ash|fish)[[:space:]]+(-c[[:space:]]+)?["'"'"']?[<$]\([[:space:]]*(curl|wget|fetch|aria2c|xh|http|https)[[:space:]]'; then
+		emit BLOCK '禁止执行网络下载的内容（bash -c "$(curl …)" / bash <(curl …)）：不可复现且绕过审阅。请先下载到文件、查看后再执行。'
+		return 0
+	fi
+	# d. 下载到文件后在同一条命令里立刻执行（bash -n 语法检查放行）
+	if printf '%s\n' "$1" | awk -v dl="$dl" '
+		{ w = $1; sub(/.*\//, "", w)
+		  if (w ~ dl) {
+		    if (match($0, /(-o|--output|-O)[[:space:]]+[^[:space:]]+/)) {
+		      f = substr($0, RSTART, RLENGTH); sub(/^(-o|--output|-O)[[:space:]]+/, "", f); got = f
+		    } else if (match($0, /(^|[^0-9&])>[[:space:]]*[^[:space:]]+/)) {
+		      f = substr($0, RSTART, RLENGTH); sub(/.*>[[:space:]]*/, "", f); got = f
+		    }
+		    next
+		  }
+		  if (got != "" && index($0, got) > 0 &&
+		      w ~ /^(sh|bash|zsh|dash|ash|fish|python[0-9.]*|node|ruby|perl)$/ &&
+		      $0 !~ /(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)/) hit = 1 }
+		END { exit hit ? 0 : 1 }'; then
+		emit BLOCK '禁止把刚下载的文件立即执行（curl -o x.sh && bash x.sh）：执行前应先查看内容。请下载后单独检查，再执行。'
+		return 0
+	fi
+	return 1
+}
+
+# 1e 块设备写入——重定向写裸设备直接毁分区表/文件系统，没有回退路径
+# （gate-core.md 不变量 20）。
+check_block_device_write() {
+	if printf '%s' "$CMD" | grep -qE '(^|[^0-9&])>>?[[:space:]]*/dev/(sd[a-z]|hd[a-z]|vd[a-z]|nvme[0-9]|mmcblk[0-9]|md[0-9]|dm-[0-9]|mapper/|disk/)'; then
+		emit BLOCK '禁止直接写入块设备（> /dev/sdX 一类）：会破坏分区表或文件系统且不可恢复。确有需要请提醒用户在终端手动执行。'
+		return 0
+	fi
+	return 1
+}
+
+# 3 规则源保护——anchors.json / gate 内核是护栏本体。edit 工具侧由
+# check_meta_frozen 与 frozen_paths 拦，bash 侧若不管，一句 sed -i 就
+# 把闸拆了（gate-core.md 不变量 21）。
+check_protected_rule_files() {
+	case "$CMD" in
+	*anchors.json* | *anchors-lib.sh* | *gate-core.sh*) : ;;
+	*) return 1 ;;
+	esac
+	case "$BASE" in
+	cat | head | tail | less | more | bat | grep | rg | jq | yq | wc | diff | stat | ls | file | test | shellcheck)
+		return 1
+		;;
+	shfmt)
+		# 只有 -w 会重写文件，其余（-d/-l）是只读检查
+		printf '%s' "$CMD" | grep -qE '(^|[[:space:]])-[a-zA-Z]*w[a-zA-Z]*([[:space:]]|$)' || return 1
+		;;
+	bash | sh | zsh | dash | ash | fish)
+		# 语法检查（-n）不执行任何东西；带 -c 时不豁免
+		if printf '%s' "$CMD" | grep -qE '(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)' &&
+			! printf '%s' "$CMD" | grep -qE '(^|[[:space:]])-[a-zA-Z]*c[a-zA-Z]*([[:space:]]|$)'; then
+			return 1
+		fi
+		;;
+	echo | printf)
+		# 无重定向是纯输出（echo "见 anchors.json"），有重定向才是写
+		printf '%s' "$CMD" | grep -qE '(^|[^0-9&])>>?' || return 1
+		;;
+	git)
+		if printf '%s' "$CMD" | grep -qE '(^|[[:space:]])(commit|push|reset|checkout|switch|restore|clean|stash|merge|rebase|rm|mv|apply|am|cherry-pick)([[:space:]]|$)'; then
+			: # 写子命令：不豁免
+		else
+			return 1
+		fi
+		;;
+	esac
+	emit BLOCK '禁止 agent 修改 gate 规则源（anchors.json / anchors-lib.sh / gate-core.sh）：护栏不能自己批准自己。调整规则请提醒用户人工编辑源文件后 blue home。'
+	return 0
 }
 
 # 2 只读白名单——必须位于全部硬拦截之后（不构成绕过）；仅对无连接符、
@@ -436,7 +537,7 @@ check_readonly_whitelist() {
 	return 1
 }
 
-# 3 命令改写 + 4 非阻塞提示（无拦截语义，恒 return 0）
+# 4 命令改写 + 5 非阻塞提示（无拦截语义，恒 return 0）
 apply_rewrites_and_hints() {
 	local REWRITTEN="$CMD" NOTES=""
 	local builtin_rw has_npm has_pip
@@ -513,9 +614,12 @@ gate_bash() {
 	SEGMENTS="$(printf '%s\n' "$CMD" | _cmd_segments)"
 
 	if check_frozen_commands "$SEGMENTS"; then return 0; fi
+	if check_dynamic_shell_source "$SEGMENTS"; then return 0; fi
 	if check_interactive_commands "$SEGMENTS"; then return 0; fi
 	if check_git_rules "$SEGMENTS"; then return 0; fi
+	if check_block_device_write; then return 0; fi
 	if check_readonly_whitelist; then return 0; fi
+	if check_protected_rule_files; then return 0; fi
 	apply_rewrites_and_hints
 	return 0
 }
