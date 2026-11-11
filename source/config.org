@@ -2050,6 +2050,7 @@ polkit.addRule(function(action, subject) {
 #+begin_src scheme
 (specifications->packages
  '(;; 字体
+   "font-adobe-source-han-serif"
    "font-awesome"
    "font-google-noto-emoji"
    "font-maple-font-nf-cn"
@@ -3295,7 +3296,7 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
 :CUSTOM_ID: home-font
 :END:
 
-扩展 Fontconfig 字体搜索目录与全局字体族回退顺序：无衬线与衬线字体优先使用 =Sarasa Gothic SC= （更纱黑体），等宽编程字体优先使用 =Maple Mono NF CN= （以 =Sarasa Mono SC= 兜底），彩色 Emoji 统一交由 =Noto Color Emoji= 渲染。
+扩展 Fontconfig 字体搜索目录与全局字体族回退顺序：无衬线字体优先使用 =Sarasa Gothic SC= （更纱黑体），衬线字体优先使用 =Source Han Serif SC= （思源宋体），等宽编程字体优先使用 =Maple Mono NF CN= （以 =Sarasa Mono SC= 兜底），彩色 Emoji 统一交由 =Noto Color Emoji= 渲染。
 
 Chromium 150（Electron 43.8.4）对 generic family 的 fontconfig 匹配结果不采用 TTC 文件，而 Guix 的 =font-sarasa-gothic= 只发布 TTC。为保证此类应用的界面拉丁字形仍走 Sarasa Gothic SC， =~/.local/share/fonts/= 下另存一份由 =tools/sarasa-ttf-extract.py= 提取的 Gothic SC 单文件 TTF（全部字重）。fontconfig 对同家族的多文件候选按目录扫描顺序排序，该目录先于系统 profile，generic 与点名查询都命中单 TTF，本处字体偏好不变。升级 =font-sarasa-gothic= 后须重跑该脚本，机制与验证方法见 [[../docs/scripts/repo/sarasa-ttf-extract.md][docs/scripts/repo/sarasa-ttf-extract.md]]。
 
@@ -3309,7 +3310,7 @@ Chromium 150（Electron 43.8.4）对 generic family 的 fontconfig 匹配结果�
                                        (prefer (family ,"Sarasa Gothic SC")
                                                (family ,emoji)))
                                 (alias (family "serif")
-                                       (prefer (family ,"Sarasa Gothic SC")
+                                       (prefer (family ,"Source Han Serif SC")
                                                (family ,emoji)))
                                 (alias (family "monospace")
                                        (prefer (family ,"Maple Mono NF CN")
