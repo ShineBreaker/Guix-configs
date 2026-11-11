@@ -84,8 +84,16 @@ function readParts(cfg, files) {
 	return parts;
 }
 
+// DSH 侧的选择性注入：AGENTS.md 由 dsh-agent-instructions 按路径提供，技能目录由
+// dsh-tool-skill 提供，domain 原则由 context-select 自动注入。INDEX.md 是给「没有
+// selector 的端」手动读取的路由表，在这里恒注入只是每轮重复，故 DSH 端过滤掉；
+// 其他消费者仍从 context-select.sh 拿到完整列表。
+function selectForDsh(cfg, cwd) {
+	return selectFiles(cfg, cwd).filter((f) => !f.endsWith("/INDEX.md"));
+}
+
 function injectionText(cfg, cwd) {
-	const parts = readParts(cfg, selectFiles(cfg, cwd));
+	const parts = readParts(cfg, selectForDsh(cfg, cwd));
 	return parts.length === 0 ? "" : [HEADER, ...parts].join(cfg.separator);
 }
 
@@ -144,7 +152,7 @@ export function apply(ctx, config = {}) {
 		handler: (invocation) => {
 			const cwd = sessionCwd(invocation.agent);
 			if (!cfg.enabled) return { kind: "success", text: "global-context: disabled" };
-			const files = selectFiles(cfg, cwd);
+			const files = selectForDsh(cfg, cwd);
 			const parts = readParts(cfg, files);
 			const lines = [
 				`global-context: enabled=${cfg.enabled} selector=${cfg.selector}`,

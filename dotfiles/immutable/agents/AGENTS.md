@@ -45,7 +45,7 @@ Context、Anchors、Skills 正交，同一条规则只应维护在一处：
 
 **人工总开关**：`/run/agent-gate.off` 存在即两端全部放行（静默，不向 agent 发任何暂停提示，与护栏不存在时表现一致），删除即恢复拦截。`/run` 是 root 拥有的 tmpfs，创建与删除都需提权，而提权命令对 agent 恒冻，所以 agent 自己打不开这个开关；重启自动清空，天然临时。暂停 `sudo touch /run/agent-gate.off`，恢复 `sudo rm -f /run/agent-gate.off`，查状态 `stat /run/agent-gate.off`。开关只认固定路径且必须由人工在终端执行：agent 不得代劳、不得主动要求用户关闭护栏、不得创建、删除或改道该文件。
 
-**无写工具会话降级**：DSH 的 `simple-mode` 一类 preset 工具面只有持久 bash、没有 write/edit 工具，而 `redirect_conventions` 的拦截理由引导「改用 Edit 工具」，会让模型反复调用不存在的工具而死锁。`gate-core.sh` 识别环境变量 `GATE_NO_WRITE_TOOLS=1`（由 DSH 的 `gate.js` 按当前 agent 作用域检测写工具可见性后设置）：BLOCK 不附 redirect ALT（回落通用冻结理由）、interactive 去掉「请使用对应工具」尾巴、NOTES/REDIRECT 软提示抑制；硬拦截、AUTO_ALLOW、REWRITTEN 一概不变——降级只收窄输出，不制造放行面。ZCode 不设该变量，行为零变化。
+**无写工具会话降级**：DSH 无 write/edit 工具时的降级规则（`GATE_NO_WRITE_TOOLS=1`）与实现约束见 `docs/systems/dsh/invariants.md` 第 5 条；ZCode 不设该变量，行为零变化。
 
 参考文档：判定语义、行协议、全部安全不变量与 anchors 分层合并语义见 `docs/scripts/agents/gate-core.md`；注入决策见 `docs/scripts/agents/context-select.md`；zcode hook 协议见 `docs/scripts/agents/zcode-hooks.md`。
 
