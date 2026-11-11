@@ -91,26 +91,9 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 
 该目录另含两个自包含子目录：`kernel/`（定制内核定义，见 [files/kernel/AGENTS.md](files/kernel/AGENTS.md)）与 `livecd/`（Live ISO 载荷，经 `local-file` 打进镜像）。
 
-## 系统层机制注记
+## 深入阅读（按需）
 
-- **内核与网络协议栈**：加载 `ip_tables` / `iptable_nat` 作为兼容层，供 Libvirt 与 Podman 网络后端使用，与 nftables 主规则集并存。`zswap.compressor=zstd` 在内核 cmdline 阶段早于用户态 modprobe，故启动先用内置算法，待 zstd 模块加载后由 `zswap-zstd` 服务在运行时切换。`sysctl` 侧设 `default_qdisc=fq` 保障 BBR pacing，设 `tcp_rmem` / `tcp_wmem` 缓冲三元组避免高 BDP 链路受限，设 `dirty_writeback_centisecs=1500` 减少空闲时 SSD 唤醒。
-- **启动与清理服务**：`/tmp` 挂载在持久 Btrfs 子卷，用 `/run/cleanup-tmp-done` 标记保证单次开机只清一次；`cleanup-/tmp-prereq` 前置注入 `user-processes`，保证所有用户服务启动前 `/tmp` 已就绪。Udev 动态规则必须用 `file->udev-rule` 包装成标准目录派生结构。电源调优由 `tuned` + `tuned-ppd` 承担（见 config.org「tuned 调优与电源档位」）：本机两个 profile 在 `source/files/tuned/`，AC/电池自动换档由 tuned-ppd 的 battery detection 驱动，`powerprofilesctl` 与桌面电源档 UI 走其 D-Bus 兼容层。
-- **桌面与会话**：TTY1 留给内核消息，TTY2-6 走 kmscon，TTY7 跑 Greetd 图形登录。Elogind 默认忽略硬件休眠键，由 `50-hibernate.rules` 授权本地活跃用户。
-
-## 网络与防火墙
-
-- **nftables（接口信任模型）**：规则集由 `nftables-service-type` 开机全局加载，input/forward 默认 drop，仅放行 DHCP、ICMP、established/related 与 Tailscale WireGuard 端口（udp 41641）。`trusted_ifaces` 集合内的接口（`virbr0` 虚拟机网桥、`tailscale0`）整接口全端口放行；NetworkManager dispatcher 只动态增删该集合元素（可信 WiFi 加入发起连接的无线接口），**绝不执行 `flush ruleset`**。
-- **WiFi 信任白名单**：以 NM Profile 名（`CONNECTION_ID`，非 SSID）为准，存在加密文件 `wifi-trust.age` 中。Dispatcher 脚本在内存管道里解密比对、不落盘明文；私钥缺失时只按不可信处理，不阻断联网。脚本经 activation 装到 `/etc/NetworkManager/dispatcher.d/10-trusted-ssid`（该目录是持久挂载点，规则文件随系统代原子切换）。
-- **WiFi 省电策略（`nm-powersave-conf`）**：连接时恒不省电（低延迟、远程操控优先）。NM 每次连接都把省电重置为开启，用 dispatcher 在 up 事件补救会被 NM 默认行为覆盖，故改为在 NM `[connection]` 段写默认 `wifi.powersave=2` ，由 activation 装到 `/etc/NetworkManager/conf.d/wifi-powersave.conf` （旧的 `20-wifi-powersave` dispatcher 已删，activation 会清理残留）。AC/电池切换由 tuned profile 写 `/sys/module/iwlmvm/parameters/power_scheme` （1=active / 3=低功耗）。注意 `[connection]` 段枚举与 profile 属性不同：0=NM默认 1=ignore 2=disable省电 3=enable省电。
-- **OpenSSH**：显式声明 `permit-root-login 'prohibit-password` ，root 锁密码、仅密钥登录，防上游默认漂移。
-- **mihomo-daemon**：`-d` 把数据目录（geodata / cache / UI / proxies）归位到 `/var/lib/mihomo`，随 @data 子卷持久化。启动经 `mihomo-run` 包装：解密 `mihomo-subscriptions.age` 后用 envsubst 渲染模板到 `/var/lib/mihomo/config.yaml` 再 exec；解密失败降级为空订阅启动（直连仍可用），不触发 respawn 风暴。模板侧与换订阅操作见 `dotfiles/immutable/system/AGENTS.md`。
-
-## 用户层与自定义包
-
-- **D-Bus 总线**：声明空 `dbus` Home 服务承接依赖，避免与 Niri 启动时的 `dbus-run-session` 会话总线冲突。
-- **Emacs 服务**：以 `emacs --fg-daemon` 常驻，相关包隔离在 Emacs 专属 profile（`emacs-services` 块同时喂 home-emacs 与 neomacs 两个服务）。
-- **自定义包**：`custom-defines` 块的顶层 `define` 经 Noweb 拼入 `main` 顶部；`custom-packages-list` 只放包列表表达式（被 `main` 里 `(append ...)` 引用）。
-- **指纹识别栈**：Goodix `27c6:689a` 需要 libfprint ≥1.94.9 的 `goodixmoc` 驱动，故定制了 libfprint 与 fprintd 变体包；PAM 层面把 `pam_fprintd.so` 作为 sufficient 规则插在 `pam_unix` 之前，实现指纹优先、密码兜底。
+- [系统机制注记](../docs/systems/source-mechanisms.md) — 内核/网络栈、nftables、WiFi 信任与省电、mihomo、用户服务与指纹栈
 
 ## Live ISO 构建
 

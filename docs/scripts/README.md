@@ -3,6 +3,11 @@
 
 # 脚本文档索引
 
+## 操作指南（非脚本手册）
+
+- [stow.md](repo/stow.md) — mutable 包的部署、重建、撤销与新增包骨架
+- [new-pnpm-agent.md](agents/new-pnpm-agent.md) — 新增 pnpm 系 agent 的完整配方
+
 本仓库自研脚本的手册索引。编写与维护规范（注释与文档的分工、单篇模板、同族归并规则、排版要求）：[`CONVENTIONS.md`](repo/CONVENTIONS.md)。
 
 同一族同构脚本合并为一篇，族文档用 `## <脚本名>` 分节；脚本头注释的文档指针相应写成 `docs/scripts/<族文档>.md §<脚本名>`。
