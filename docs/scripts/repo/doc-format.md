@@ -20,7 +20,7 @@ blue format --check              # 只报告待处理项，有改动退出 1
 
 - **两级顺序不可颠倒：先 doc-punct，后 prettier**。doc-punct 把半角标点转全角会改变表格单元的显示宽度，prettier 必须在它之后按最终宽度对齐列宽；反序（prettier 先跑）第一遍跑完仍有表格待对齐，要跑第二遍才收敛。当前顺序实测**一遍收敛**（第三遍零改动）。
 - **文件清单只有一个真相源**：不带 FILE 时走 `doc-punct.py --list`，即 doc-punct.py 的 `EXCLUDE` 边界（排除 vendored 子模块与 agent skills）。编排脚本里不复制第二份排除清单——两份清单必然漂移。
-- **按 realpath 去重**：`CLAUDE.md` 是指向 `AGENTS.md` 的软链。去重既避免同一文件被处理两遍，也绕开 prettier 对「显式指定的软链」直接报错退出的行为（`[error] Explicitly specified pattern ... is a symbolic link`，退出码 2）。
+- **按 realpath 去重**：去重避免同一文件（含软链）被处理两遍，也绕开 prettier 对「显式指定的软链」直接报错退出的行为（`[error] Explicitly specified pattern ... is a symbolic link`，退出码 2）。仓库根的 `CLAUDE.md` 软链已移除，`AGENTS.md` 是唯一来源。
 - **正文不折行**：`prettier --prose-wrap preserve`，与仓库根 `.prettierrc.json` 的同名配置重复是有意的——仓库规范禁止把段落按固定列宽切断，而 prettier 的默认值会按 `printWidth` 重排正文（80 列），一旦失效就等于把这套规范整个推翻。写在调用点是第二道保险。
 - **不重排文档内嵌的代码块**：`.prettierrc.json` 的 `embeddedLanguageFormatting: "off"`。JSON / TS 示例紧凑还是展开是作者的表达选择，格式化器不该替作者改；否则文档内容会随格式化器的代码风格偏好漂移。
 - **`.org` 只跑标点一级**：prettier 不认 org。格式化 org 结构需要另一个工具，当前不做。

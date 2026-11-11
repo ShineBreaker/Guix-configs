@@ -41,8 +41,8 @@ for arg in "$@"; do
 	esac
 done
 
-# CLAUDE.md 是指向 AGENTS.md 的软链：按 realpath 去重，既避免同一文件处理两遍，
-# 也绕开 prettier 对「显式指定的软链」直接报错退出的行为。
+# 按 realpath 去重：避免同一文件（含软链）被处理两遍，也绕开 prettier 对
+# 「显式指定的软链」直接报错退出的行为。仓库根 CLAUDE.md 软链已移除。
 declare -a files=()
 declare -A seen=()
 add() {
