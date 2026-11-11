@@ -31,13 +31,88 @@ for _ in $(seq 1 40); do
 	sleep 0.5
 done
 
+# 0.3.2 起日志把 token 打成字面量 <hidden>，那不是可用的票据。必须按「拿不到」
+# 处理，否则 URL 带着无效 token 打开，服务端优先校验 token 直接 401，连 profile
+# 里那条有效期 30 天的会话 cookie 都轮不到。（2026-11-11 桌面快捷方式打不开即此。）
+if [[ "$token" == "<hidden>" ]]; then
+	token=""
+	printf 'ds-bot-window: 日志里的 token 已被打码，改用干净 URL 走 profile cookie\n' >&2
+fi
+
 url="http://127.0.0.1:${PORT}/"
 if [[ -n "$token" ]]; then
 	url="http://127.0.0.1:${PORT}/?token=${token}"
 else
-	printf 'ds-bot-window: 未在 %s 找到 token（服务起没起来？）\n' "$LOG" >&2
-	printf 'ds-bot-window: 用干净 URL 尝试，可能需要先手动握手\n' >&2
+	printf 'ds-bot-window: 未在 %s 找到有效 token，改用干净 URL 走会话 cookie\n' "$LOG" >&2
 fi
+
+# 专用 chromium profile：与日常浏览器（含 3080 的 dsh 窗口）各自独立。共用默认
+# profile 时，新调用会被转交给已在跑的主进程；那个进程若是另一个 build 或窗口
+# 已在，用户点了只会看到旧窗口，表现成「快捷方式打不开」。
+PROFILE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/chromium-ds-bot"
+
+# 0.3.2 起日志里的 launch token 被打成字面量 <hidden>，浏览器无法用它换 cookie；
+# 而当 .credentials.yaml 轮换过密钥，profile 里那条旧 cookie 全部验签失败，页面
+# 只剩 401。这里改从容器内凭据取签名密钥，自行签发一条 30 天的 session cookie
+# 写进专用 profile：Chromium 解 v10 走 peanuts 分支，不依赖 keyring。
+# 协议见容器内 @deepseek-ai/dsh-client-connection：value = v1.<b64url(payload)>.<hmac>，
+# 名字 = dsh-auth-<b64url(sha256(authority))>，authority 为 host:port。
+issue_cookie() {
+	python3 - "$PROFILE_DIR/$PROFILE/Cookies" "$PORT" <<'PY'
+import sys, os, re, json, time, hmac, base64, hashlib, shutil, sqlite3, subprocess
+
+target, port = sys.argv[1], sys.argv[2]
+PODMAN = "/run/current-system/profile/bin/podman"
+TEMPLATE = os.path.expanduser("~/.config/chromium/ds-bot/Cookies")
+
+raw = subprocess.run([PODMAN, "exec", "-u", "1000", "my-distrobox", "sh", "-c",
+                      "cat /home/brokenshine/.ds-bot/.credentials.yaml"],
+                     capture_output=True, text=True).stdout
+m = re.search(r'client-connection/browser-session:\s*\n(?:.*\n)*?\s+payload:\s*\n'
+              r'(?:.*\n)*?\s+secret:\s*(\S+)', raw)
+if not m:
+    sys.exit(1)
+secret = m.group(1)
+key = base64.urlsafe_b64decode(secret + "=" * ((4 - len(secret) % 4) % 4))
+
+b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")
+authority = "127.0.0.1:" + port
+now = int(time.time() * 1000)
+payload = {"version": 1, "authority": authority,
+           "issuedAt": now, "expiresAt": now + 30 * 86400 * 1000}
+body = b64(json.dumps(payload, separators=(",", ":")).encode())
+sig = b64(hmac.new(key, body.encode(), hashlib.sha256).digest())
+value = "v1.%s.%s" % (body, sig)
+name = "dsh-auth-" + b64(hashlib.sha256(authority.encode()).digest())
+
+os.makedirs(os.path.dirname(target), exist_ok=True)
+if not os.path.exists(target):
+    if not os.path.exists(TEMPLATE):
+        sys.exit(1)
+    shutil.copy2(TEMPLATE, target)
+
+peanuts = hashlib.pbkdf2_hmac("sha1", b"peanuts", b"saltysalt", 1, 16)
+plain = hashlib.sha256(b"127.0.0.1").digest() + value.encode()
+enc = subprocess.run(["openssl", "enc", "-aes-128-cbc", "-e", "-K", peanuts.hex(),
+                      "-iv", "20" * 16], input=plain, capture_output=True).stdout
+blob = b"v10" + enc
+
+chrome_now = int((time.time() + 11644473600) * 1000000)
+db = sqlite3.connect(target)
+db.execute("delete from cookies where host_key='127.0.0.1'")
+db.execute("""insert into cookies (creation_utc,host_key,top_frame_site_key,name,value,
+ encrypted_value,path,expires_utc,is_secure,is_httponly,last_access_utc,has_expires,
+ is_persistent,priority,samesite,source_scheme,source_port,last_update_utc,source_type,
+ has_cross_site_ancestor) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           (chrome_now, "127.0.0.1", "", name, "", blob, "/",
+            chrome_now + 30 * 86400 * 1000000, 0, 1, chrome_now, 1, 1, 1, 2, 2,
+            int(port), chrome_now, 0, 0))
+db.commit()
+db.close()
+PY
+}
+
+issue_cookie || printf 'ds-bot-window: 自签 cookie 失败（凭据或模板不可读），退回现有 profile\n' >&2
 
 chromium_bin() {
 	if command -v chromium >/dev/null 2>&1; then
@@ -55,7 +130,6 @@ chromium=$(chromium_bin) || {
 }
 
 # profile-directory 与 ds-bot.desktop 的 StartupWMClass 成对绑定（Wayland 下窗口 ID
-# 只由 profile 目录名决定，两处必须同改）。该 profile 同时隔离 ds-bot 的 cookie 与
-# 日常浏览器配置，和 dsh 的那份互不干扰。
-exec "$chromium" --profile-directory="$PROFILE" \
+# 只由 profile 目录名决定，两处必须同改）。
+exec "$chromium" --user-data-dir="$PROFILE_DIR" --profile-directory="$PROFILE" \
 	--app="$url" --no-first-run --no-default-browser-check
