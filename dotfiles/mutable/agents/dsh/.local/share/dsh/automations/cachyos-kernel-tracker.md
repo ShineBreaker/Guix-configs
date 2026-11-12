@@ -35,6 +35,29 @@ git status --short source/files/kernel/
 
 若 `source/files/kernel/linux-cachyos.scm` 或 `source/files/kernel/machines/redmibook-trim.kconfig` 已经有未提交改动，说明有人正在改内核配置：**本次不升级**，报告「工作区存在未提交的内核改动，跳过自动升级」并结束。不要 stash、不要 checkout、不要覆盖。
 
+### 第零点五步：最小升级间隔（先判这个）
+
+用户 2026-11-12 定的节奏：**内核每 1-2 周更新一次即可，不追上游每个点版本**。调度器每周一跑一次，但实际是否升级由下面这个状态文件卡住：
+
+```bash
+STATE=tmp/state/kernel-last-bump
+if [ -f "$STATE" ]; then
+  LAST=$(cat "$STATE")
+  DAYS=$(( ( $(date +%s) - $(date -d "$LAST" +%s) ) / 86400 ))
+  echo "距上次内核升级 $DAYS 天（上次 $LAST）"
+fi
+```
+
+- 状态文件不存在 → 首次运行，继续第一步。
+- 距上次升级 **不足 10 天** → 报告「距上次升级 N 天，未到最小间隔（10 天），本轮跳过」，结束，不查上游、不下载、不构建。
+- 满 10 天 → 继续第一步；目标版本可能一次跨好几个点版本，**直接升到最新即可**，不必逐个补。
+
+升级并提交成功后，在收尾前写日期：
+
+```bash
+mkdir -p tmp/state && date +%F > tmp/state/kernel-last-bump
+```
+
 ### 第一步：判定要不要升级（轻量，必须先做）
 
 ```bash

@@ -25,19 +25,32 @@
 
 ### 排期约定
 
-本任务排在**周一/周三/周五 06:30**，刻意与 `guix-package-update-scanner`（周四/周日 04:45）错开日子：lock 更新与全量预构建不在同一晚，避免「内核刚升版 + lock 刚刷新」叠在一起把构建预算撑爆。
+- 内核跟踪（`cachyos-kernel-tracker`）：**每周一 03:50**，任务书内另有 10 天最小升级间隔，实际每 1-2 周才升一次。
+- 系统 lock 更新（`guix-package-update-scanner`）：周四/周日 04:45。
+- 本任务：**每天 06:30**，但用指纹短路——配置没变就几秒退出，变了才真构建。
 
-本地定制内核（`linux-cachyos`）版本刚变的那一轮会明显更慢；构建可重入，超时后下一轮接着补，不需要人工干预。
+这样内核变更日（周一）与 lock 变更日（周四/周日）天然错开，每次预构建最多消化一种变更，不会出现「内核刚升版 + lock 刚刷新」叠在一起。
 
-### 第一步：记录本次构建的指纹
+### 第零步：变更检测（先做，避免每天空跑）
 
 ```bash
-sha256sum source/channel.lock source/config.org
+FP=$(sha256sum source/channel.lock source/config.org | sha256sum | cut -d' ' -f1)
+LAST=$(cat tmp/state/prebuild-fingerprint 2>/dev/null || true)
+echo "当前指纹 $FP / 上次 ${LAST:-无}"
 ```
 
-两个 hash 都写进报告。只有这两个文件在用户 rebuild 前保持不变，store 里的产物才能被复用。
+- 与 `LAST` 相同 → 报告写一行「配置未变（$FP），无需预构建」，**不投递 QQ**，直接结束。
+- 不同或首次 → 继续下一步；`blue prebuild` 退出码 0 之后写指纹：
 
-### 第二步：预构建
+```bash
+mkdir -p tmp/state && echo "$FP" > tmp/state/prebuild-fingerprint
+```
+
+只有构建成功才写指纹；超时（124）或失败一律不写，下一轮接着补。
+
+两个文件各自的 sha256 也写进报告。只有它们在用户 rebuild 前保持不变，store 里的产物才能被复用。
+
+### 第一步：预构建
 
 ```bash
 timeout 3000 blue prebuild
@@ -50,7 +63,7 @@ timeout 3000 blue prebuild
 - 其它非零退出码：照实记录错误输出末尾 40 行。最常见原因是 `channel.lock` 落后于 `source/config.org`（配置里声明了锁定频道中还没有的包），此时报告要明确指出「lock 落后，需要先 blue update」。
 - 命令失败时也照常写报告并投递，不要静默退出。
 
-### 第三步：写报告
+### 第二步：写报告
 
 报告至少包含：
 
