@@ -81,6 +81,7 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
 - **`%update-guix` 里的 describe 是捕获 stdout 的管道命令，不走 `%run` 短路**——dry-run 分支在此手动 `%print-preview`，是「管道不短路」不变量的典型用例。
 - `%commit-lock` 只在 `git status --porcelain` 显示锁文件有变化时才 `git commit -S`：单频道/单 flake 刷新常无新版本，空提交的非零退出会让 `%run` 误报失败；dry-run 下直接视作有变化以保留 commit 预演输出。
 - `%update-nix`：全量时先 `nix-channel --update` 再 `nix flake update`；单 input 用 nix 2.19+ 的参数语法。全部走 `%run`，dry-run 自动短路。**入口先按 `which` 探测所需命令**（全量要 `nix-channel` + `nix`，单 input 只要 `nix`），任一缺失即整侧跳过：Nix 只是本仓库的备用配置，缺它不该让 `blue update` 整条命令失败；提示走 stderr，显式 `--nix` 的用户也能看到、不会误以为 flake.lock 已更新。
+- `%nix-github-auth!`：nix 解析 `github:` 输入要查 `api.github.com`，未认证请求按 IP 限流 60/h，超限回 403 时 nix **只打 warning 就退出 0 并沿用旧 lock**，flake 实际没更新而 `blue update --nix` 会误报成功。故更新前从 `gh auth token` 取值，用 `setenv` 经 `NIX_CONFIG` 注入子进程环境（不进命令行，token 不落 ps 与日志）。用户自带 `NIX_CONFIG` 时不覆盖；gh 未登录时走 stderr 提示这一静默失效路径。dry-run 下不取值（`%run` 本就只预演）。
 
 ### 子模块（sub-update / sub-push / push）
 

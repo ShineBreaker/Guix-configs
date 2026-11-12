@@ -1067,6 +1067,30 @@
                                   (lambda (port) (display content port))))))
   (%commit-lock %channel-lock (%lock-commit-message target)))
 
+;; ---- nix 侧 GitHub 认证 ----
+
+;; nix 解析 github: 输入时查 api.github.com；未认证请求按 IP 限流（60/h，
+;; 超出回 403）。实测 403 时 nix 只打一条 warning 就**正常退出 0 并沿用
+;; lock 里的旧版本**，flake 实际没更新；blue update --nix 不会报错，只会
+;; 静默停在旧 pin。nix 没有传 token 的 CLI 旗标，只认配置项 access-tokens，;; 故取 gh 登录态经 NIX_CONFIG 注入子进程环境：用 setenv 而非在命令行拼
+;; 前缀，token 才不会出现在 ps 与 shell 日志里。用户自带 NIX_CONFIG 时
+;; 一律不覆盖（那是用户的显式选择）。
+(define (%github-token)
+  (and (which "gh")
+       (let* ([lines (%pipe->lines (%shell-command '("gh" "auth" "token")))]
+              [token (and (pair? lines) (car lines))])
+         (and token (not (string-null? token)) token))))
+
+(define (%nix-github-auth!)
+  (when (and (not (dry-build?)) (not (getenv "NIX_CONFIG")))
+    (let ([token (%github-token)])
+      (if token
+          (setenv "NIX_CONFIG"
+                  (string-append "access-tokens = github.com=" token))
+          (format (current-error-port)
+                  "[提示] gh 未登录：nix 的 GitHub API 请求按未认证限流（60/h），\
+403 时 nix 沿用旧 lock 并正常退出，flake 实际未更新~%")))))
+
 ;; nix 侧更新：'all 先刷 nix channel 再全量刷新 flake.lock；给 flake 名则
 ;; 只更新该 input（nix 2.19+ 语法）。nix 命令全走 %run，dry-run 自动短路。
 ;; nix 未安装时整侧跳过并走 stderr 提示：Nix 只是本仓库的备用配置
@@ -1083,6 +1107,7 @@
               "[跳过] PATH 中未找到 ~a，Nix 未安装，跳过 Nix 侧更新~%"
               (string-join missing "、"))]
      [else
+      (%nix-github-auth!)
       (when (eq? target 'all)
         (%run '("nix-channel" "--update")))
       (%run `("nix" "flake" "update"
@@ -1103,7 +1128,8 @@
 -C/--commit COMMIT：搭配 -c 使用，目标频道 pin 到指定 commit 而非刷新到最新。
 --nix：只更新 Nix；--flake NAME 只更新该 flake input（不刷 nix channel）。
 --sub：只更新子模块（同 blue sub-update）。
-Nix 未安装（PATH 中找不到所需命令）时，Nix 侧自动跳过。"))
+Nix 未安装（PATH 中找不到所需命令）时，Nix 侧自动跳过。
+Nix 侧自动用 gh 登录态认证 GitHub API（未认证限流 60/h，超限时 nix 会静默沿用旧 lock）。"))
   (let ([scope (match (%update-scope arguments)
                  [(#f #f #f) '(all all all)]
                  [scope scope])])
