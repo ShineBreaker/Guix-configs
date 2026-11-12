@@ -14,3 +14,5 @@ allowBuilds:
   protobufjs: true
   esbuild: true
 
+patchedDependencies:
+  dsh-free-search@0.9.43: patches/dsh-free-search@0.9.43.patch

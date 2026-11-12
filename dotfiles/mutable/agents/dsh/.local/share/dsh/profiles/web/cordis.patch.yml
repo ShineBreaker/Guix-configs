@@ -740,7 +740,6 @@
             maxTokens: 384000
             input: [text, image]
             reasoningEfforts:
-              low: low
               high: high
               max: max
           - id: auto/deepseek-v4.1-flash
@@ -804,6 +803,59 @@
               low: low
               high: high
               max: max
+          - id: devin/swe-2
+            name: SWE-2 · Devin
+            contextWindow: 262000
+            maxTokens: 65500
+            input: [text, image]
+            reasoningEfforts:
+              medium: medium
+              high: high
+              max: max
+          - id: devin/swe-2-flash
+            name: SWE-2 Flash · Devin
+            contextWindow: 262144
+            maxTokens: 65536
+            input: [text, image]
+            reasoningEfforts:
+              medium: medium
+              high: high
+              max: max
+          - id: devin/gemini-4-carbon
+            name: Gemini 4 Carbon · Devin
+            contextWindow: 1048576
+            maxTokens: 458752
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+          - id: devin/gemini-4-argon
+            name: Gemini 4 Argon · Devin
+            contextWindow: 1048576
+            maxTokens: 458752
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+          - id: workbuddy/deepseek-v4.1-flash
+            name: DeepSeek-V4.1-Flash · WorkBuddy
+            contextWindow: 1000000
+            maxTokens: 128000
+            input: [text, image]
+            reasoningEfforts:
+              "off": none
+              low: low
+              high: high
+              max: max
+          - id: workbuddy/hy4free
+            name: Hy4 · WorkBuddy
+            contextWindow: 960000
+            maxTokens: 64000
+            input: [text, image]
+            reasoningEfforts:
+              high: high
         compat:
           supportsDeveloperRole: false
           supportsStore: false
@@ -999,74 +1051,40 @@
     showPersonaSwitcher: true
     workspaces: {}
     workspaceList:
+      - path: /home/brokenshine/Projects/agents/workspace
+        title: workspace
+      - path: /home/brokenshine/Projects/agents/workspace/twitter-digest
+        title: twitter-digest
       - path: /home/brokenshine/Projects/web/sites/tutorial
         title: tutorial
       - path: /home/brokenshine/Projects/tools/linux/distrobox
         title: distrobox
-      - path: /home/brokenshine/Projects/agents/workspace/twitter-digest
-        title: twitter-digest
       - path: /home/brokenshine/Projects/apps/android/droidEdit
         title: droidEdit
       - path: /home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-im
         title: dsh-im
       - path: /home/brokenshine/Projects
         title: Projects
-      - path: /home/brokenshine/Projects/school/lab/ultralytics-8.4.47
-        title: ultralytics-8.4.47
       - path: /home/brokenshine/Projects/dotfiles/guix/Guix-configs
         title: Guix-configs
       - path: /home/brokenshine/Projects/web/sites/blog
         title: blog
-      - path: /home/brokenshine/Projects/games/osu
-        title: osu
       - path: /home/brokenshine/Projects/dotfiles/guix/jeans
         title: jeans
       - path: /home/brokenshine/Projects/apps/desktop/quickshell-nosd
         title: quickshell-nosd
       - path: /home/brokenshine/Projects/games/projects/Prism-CE
         title: Prism-CE
-      - path: /home/brokenshine/Projects/school/post
-        title: post
-      - path: /home/brokenshine/Projects/games/osu/hitsound-share
-        title: hitsound-share
-      - path: /home/brokenshine/.zcode/workspace/default
-        title: zcode
       - path: /home/brokenshine/Projects/agents/projects/dsh-plugins
         title: dsh-plugins
-      - path: /home/brokenshine/Projects/tools/rust/rbsimulator
-        title: rbsimulator
-      - path: /home/brokenshine/Projects/school
-        title: school
-      - path: /home/brokenshine/Projects/dotfiles/emacs/UniEmacs
-        title: UniEmacs
-      - path: /home/brokenshine/Downloads
-        title: Downloads
       - path: /home/brokenshine/.local/share/hermes/hermes-agent
         title: hermes-agent
       - path: /home/brokenshine/Documents/Org
         title: Org
-      - path: /home/brokenshine/.local/share/hermes
-        title: hermes
-      - path: /home/brokenshine/Projects/dotfiles/guix/Guix-configs/dotfiles/mutable/emacs
-        title: mutable/emacs
-      - path: /home/brokenshine/Documents/School/Lab
-        title: Lab
-      - path: /home/brokenshine/Documents/Syncthing/note/org/notes
-        title: notes
-      - path: /home/brokenshine/Projects/dotfiles/guix/Guix-configs/dotfiles/mutable/agents
-        title: agents
-      - path: /home/brokenshine/.local/share/PrismLauncher
-        title: PrismLauncher
       - path: /home/brokenshine/Projects/tools/rust/Guix-conf-rs
         title: Guix-conf-rs
-      - path: /home/brokenshine/Pictures/Screenshots
-        title: Screenshots
-      - path: /home/brokenshine/.config/opencode
-        title: opencode
       - path: /home/brokenshine/Projects/tools/rust/termania
         title: termania
-      - path: /home/brokenshine/.local/share/dsh/bot/workspace
-        title: DS Bot
       - path: /home/brokenshine/Projects/games/projects/LZSync
         title: LZSync
       - path: /home/brokenshine/Projects/apps/android/waydroid-helper
@@ -1091,10 +1109,6 @@
         title: termux-float-modern
       - path: /home/brokenshine
         title: brokenshine
-      - path: /home/brokenshine/.local/share/dsh/profiles/dsh-tui
-        title: dsh-tui
-      - path: /home/brokenshine/Videos
-        title: Videos
       - path: /home/brokenshine/.config/lem
         title: lem
       - path: /home/brokenshine/Projects/school/datacompx
@@ -1238,5 +1252,54 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: magpie
-    model: auto/deepseek-v4.1-flash
+    model: devin/swe-2
     reasoningEffort: max
+# web_fetch 的 SSRF 防护要为 fake-ip DNS 放行。
+# 本机 mihomo TUN 用 fake-ip（配置在 /var/lib/mihomo/config.yaml，地址落在
+# 198.18.0.0/15）：所有走代理的域名都被解析成 198.18.x.x 占位地址，
+# dsh-free-search 0.9.39 的 SSRF 判定把这个网段当保留地址，web_fetch 在
+# validateUrl 阶段就抛 "SSRF blocked: <host> resolves to private address"，
+# 连浏览器渲染与 exa/firecrawl 后层都到不了。
+# 0.9.42 起插件提供 allowFakeIpCidrs 显式放行（回环、RFC1918、链路本地、
+# 组播即使列进来也强制拒绝），故升到 0.9.43 后再补这一条。
+# 注意：patch 的 config 是整行替换而非合并，bundle 里原有的 disabledEngines
+# 与 bingMarket 必须复述，否则会被顶掉退回 schema 默认值。
+- id: web-search-free
+  config:
+    disabledEngines: []
+    bingMarket: zh-CN
+    allowFakeIpCidrs:
+      - 198.18.0.0/15
+
+# ── dsh-cache-compact ──────────────────────────────────────────
+# 长会话闲置一小时后自动压缩：下次接续只读「摘要 + 近期尾部」，而不是整段历史。
+# 压缩请求本身不命中 prompt 缓存（本机实测：安静期 4 分钟后的压缩读回 4k/240k，
+# 下一次读回 0），收益全在「下次 resume 读得少」这一侧，与闲置多久无关，不必抢时间。
+# 下面四项即包内默认值，改这里即可调，不用碰插件源码。
+- id: cache-compact
+  config:
+    enabled: true # 总开关
+    idleMs: 3600000 # 闲置多久后压缩（毫秒），默认 1 小时
+    minContextTokens: 100000 # 低于此 context 不压缩（压缩落点约 87k-88k）
+    scanMs: 30000 # 扫描间隔（毫秒）
+
+# ── dsh-agenote ────────────────────────────────────────────────
+# 可调项与默认值的单一真相源在包内 hooks.js / commands.js / tools.js 的 Config，
+# 非法值在加载期抛 ValidationError。这里只显式写出要调的项，未列出的走包默认。
+- id: agenote
+  config:
+    hooks:
+      enabled: true # 总开关
+      completionSignals: true # turn 结束检测到完成信号 → 注入 review
+      idleFallback: true # 空闲兜底（无人值守场景）
+      idleMs: 300000 # 空闲兜底阈值：5 分钟
+      debounceMs: 300000 # 显式完成信号触发的防抖冷却期
+      statusTtlMs: 300000 # 健康度摘要缓存时长（0 = 每个请求重算）
+      status: true # 会话开始注入健康度摘要
+      brief: true # 动态上下文注入记忆简报
+      recall: true # 按用户消息的召回注入
+      # signals 不在此列出：保留包内 17 项默认信号清单，包升级时跟随更新。
+    commands:
+      enabled: true # /agenote-summarize|curate|health 斜杠命令
+    tools:
+      enabled: true # 宿主侧 agenote_write 工具（沙箱外写知识库）

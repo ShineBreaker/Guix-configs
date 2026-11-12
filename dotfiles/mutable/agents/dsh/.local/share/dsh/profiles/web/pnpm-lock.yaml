@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  dsh-free-search@0.9.43: 50eafea1faf17bb97fe23c7f5ebe70b0a25623ec55ea801190ca66e4e4b79c54
+
 importers:
 
   .:
@@ -11,6 +14,9 @@ importers:
       '@deepseek-ai/dsh-tools':
         specifier: 0.2.2-rc.1
         version: 0.2.2-rc.1
+      '@local/dsh-cache-compact':
+        specifier: link:/home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-cache-compact
+        version: link:../../../../../Projects/agents/projects/dsh-plugins/dsh-cache-compact
       '@local/dsh-process-guard':
         specifier: link:/home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-process-guard
         version: link:../../../../../Projects/agents/projects/dsh-plugins/dsh-process-guard
@@ -45,11 +51,11 @@ importers:
         specifier: 11.7.0
         version: 11.7.0
       dsh-free-search:
-        specifier: 0.9.39
-        version: 0.9.39(@deepseek-ai/dsh-tools@0.2.2-rc.1)(@deepseek-ai/schemastery@3.19.0)
+        specifier: 0.9.43
+        version: 0.9.43(patch_hash=50eafea1faf17bb97fe23c7f5ebe70b0a25623ec55ea801190ca66e4e4b79c54)(@deepseek-ai/dsh-tools@0.2.2-rc.1)(@deepseek-ai/schemastery@3.19.0)
       dsh-skillopt:
-        specifier: github:microsoft/SkillOpt#ccfdcdf7ab50456e2556200499f2bccf1e1b43b2&path:/plugins/dsh
-        version: https://codeload.github.com/microsoft/SkillOpt/tar.gz/ccfdcdf7ab50456e2556200499f2bccf1e1b43b2#path:/plugins/dsh
+        specifier: github:ShineBreaker/SkillOpt#16a59432459089fbc1ea198ca025fb620501a19a&path:/plugins/dsh
+        version: https://codeload.github.com/ShineBreaker/SkillOpt/tar.gz/16a59432459089fbc1ea198ca025fb620501a19a#path:/plugins/dsh(@deepseek-ai/dsh-tools@0.2.2-rc.1)
       dsh-soul-md:
         specifier: 0.12.2
         version: 0.12.2(@deepseek-ai/dsh-tools@0.2.2-rc.1)
@@ -146,30 +152,10 @@ packages:
   '@deepseek-ai/cosmokit@1.9.0':
     resolution: {integrity: sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==}
 
-  '@deepseek-ai/dsh-brand@0.2.0-rc.2':
-    resolution: {integrity: sha512-A5XlN4tIgP0qObkYFhcZ7Oz/tM2oESEZqLwS0Qq+sM1ivGx6o4AMPgJdfKQlwLzqk0cMLNtAaVBHfiYoElt4lw==}
-    peerDependencies:
-      '@deepseek-ai/cordis': ~4.0.4
-
   '@deepseek-ai/dsh-brand@0.2.2-rc.1':
     resolution: {integrity: sha512-ShGNEmNuEQA+bfkspWC2kGrdbrM4dFNhqlrNHIWsHO+PgVH1KoTKTLSraT1pt0A8YYk/moKE0gL2gY9dNBU+rw==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.1.0
-
-  '@deepseek-ai/dsh-tools@0.2.0-rc.2':
-    resolution: {integrity: sha512-vquUz8PjHWE4zaS3wH70IpYjL441p2UlUcG8TN2yJZN1RhDkuiHum4bWCsjEPyWLS/aB1QJvzdXC2EK/PRkbsQ==}
-    peerDependencies:
-      '@deepseek-ai/cordis': ~4.0.4
-      '@deepseek-ai/dsh-agent': 0.2.0-rc.2
-      '@deepseek-ai/dsh-invariants': 0.2.0-rc.2
-      '@deepseek-ai/dsh-llm': 0.2.0-rc.2
-      '@deepseek-ai/dsh-ptc-runtime': 0.2.0-rc.2
-      '@deepseek-ai/dsh-sandbox': 0.2.0-rc.2
-      '@deepseek-ai/dsh-sandbox-policy': 0.2.0-rc.2
-      '@deepseek-ai/dsh-scope': 0.2.0-rc.2
-      '@deepseek-ai/dsh-session': 0.2.0-rc.2
-      '@deepseek-ai/dsh-system-prompt': 0.2.0-rc.2
-      '@deepseek-ai/dsh-user-approval': 0.2.0-rc.2
 
   '@deepseek-ai/dsh-tools@0.2.2-rc.1':
     resolution: {integrity: sha512-svB49dLPCHkKHgGwik3dTvEH0sL1vKwIzlQgqjE4qzEqFbSEROW8fByk3g2y2lxDv8TqgEUa0Vp2qFrVbm2lfw==}
@@ -181,11 +167,6 @@ packages:
       '@deepseek-ai/dsh-session': 0.2.2-rc.1
       '@deepseek-ai/dsh-system-prompt': 0.2.2-rc.1
       '@deepseek-ai/dsh-user-approval': 0.2.2-rc.1
-
-  '@deepseek-ai/dsh-util-values@0.2.0-rc.2':
-    resolution: {integrity: sha512-qgpsbgiZABuE9UvgNaVo9b2HiWwLeU93CTl9PFXqE0jN8ap1ALxzQsLGvr/q2MJuWDYqnFBg60XnqnY8ZxPWEg==}
-    peerDependencies:
-      '@deepseek-ai/cordis': ~4.0.4
 
   '@deepseek-ai/dsh-util-values@0.2.2-rc.1':
     resolution: {integrity: sha512-UN4B/Fa9zAunYN3UuXDQ3QknxF/lMKNwTu2WxXKKEC+Ejz745po7I/JmsVFVa7+socfuwwTmVrfSsddRVU+lew==}
@@ -1116,8 +1097,8 @@ packages:
       react:
         optional: true
 
-  dsh-free-search@0.9.39:
-    resolution: {integrity: sha512-7FeoGlQPu1/7nQ7VYxXzPXbHUmc+FU7NJEw7D6/3q4ltZLtlNDOUntbyCGVRsZGEp7XFAup3gwPbcYPKf1A29A==}
+  dsh-free-search@0.9.43:
+    resolution: {integrity: sha512-8M+090dhiuuGvA0U1WcC46mY+sY9nC/q+CybbYKIOvCGLjmIGSc1N8w3gDOlWMgDbcQZYe4IZyz+xdAOPyFBdg==}
     engines: {node: '>=20'}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1
@@ -1146,11 +1127,12 @@ packages:
       react:
         optional: true
 
-  dsh-skillopt@https://codeload.github.com/microsoft/SkillOpt/tar.gz/ccfdcdf7ab50456e2556200499f2bccf1e1b43b2#path:/plugins/dsh:
-    resolution: {gitHosted: true, integrity: sha512-88oJ3T+b4+F7ZiiSBQvGZd/7EwMpt2lkUmGrVD623/1Q9Ff2gTSnVNQkwiwTA+ZjGuDv6VXPrR6lPfDw30M7jA==, path: /plugins/dsh, tarball: https://codeload.github.com/microsoft/SkillOpt/tar.gz/ccfdcdf7ab50456e2556200499f2bccf1e1b43b2}
+  dsh-skillopt@https://codeload.github.com/ShineBreaker/SkillOpt/tar.gz/16a59432459089fbc1ea198ca025fb620501a19a#path:/plugins/dsh:
+    resolution: {gitHosted: true, integrity: sha512-CKGgovQOuGVJrvX88iNrdZsSr76YXkhQ/z4T07hJ6lXcFdzAH/cw5AP+ktLs53xjB+/K1FA1KkGgLjvR0gV3oA==, path: /plugins/dsh, tarball: https://codeload.github.com/ShineBreaker/SkillOpt/tar.gz/16a59432459089fbc1ea198ca025fb620501a19a}
     version: 0.2.1
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1
+      '@deepseek-ai/dsh-tools': '>=0.1.1-rc.2 <0.2.0 || >=0.2.0-rc.1 <0.3.0'
     peerDependenciesMeta:
       '@deepseek-ai/cordis':
         optional: true
@@ -1825,23 +1807,13 @@ snapshots:
 
   '@deepseek-ai/cosmokit@1.9.0': {}
 
-  '@deepseek-ai/dsh-brand@0.2.0-rc.2': {}
-
   '@deepseek-ai/dsh-brand@0.2.2-rc.1': {}
-
-  '@deepseek-ai/dsh-tools@0.2.0-rc.2':
-    dependencies:
-      '@deepseek-ai/dsh-brand': 0.2.0-rc.2
-      '@deepseek-ai/dsh-util-values': 0.2.0-rc.2
-      '@deepseek-ai/schemastery': 3.18.5
 
   '@deepseek-ai/dsh-tools@0.2.2-rc.1':
     dependencies:
       '@deepseek-ai/dsh-brand': 0.2.2-rc.1
       '@deepseek-ai/dsh-util-values': 0.2.2-rc.1
       '@deepseek-ai/schemastery': 3.19.0
-
-  '@deepseek-ai/dsh-util-values@0.2.0-rc.2': {}
 
   '@deepseek-ai/dsh-util-values@0.2.2-rc.1': {}
 
@@ -2710,26 +2682,15 @@ snapshots:
 
   dsh-dream-skin@11.7.0: {}
 
-  dsh-free-search@0.9.39(@deepseek-ai/dsh-tools@0.2.2-rc.1)(@deepseek-ai/schemastery@3.19.0):
+  dsh-free-search@0.9.43(patch_hash=50eafea1faf17bb97fe23c7f5ebe70b0a25623ec55ea801190ca66e4e4b79c54)(@deepseek-ai/dsh-tools@0.2.2-rc.1)(@deepseek-ai/schemastery@3.19.0):
     optionalDependencies:
       '@deepseek-ai/dsh-tools': 0.2.2-rc.1
       '@deepseek-ai/schemastery': 3.19.0
 
-  dsh-skillopt@https://codeload.github.com/microsoft/SkillOpt/tar.gz/ccfdcdf7ab50456e2556200499f2bccf1e1b43b2#path:/plugins/dsh:
+  dsh-skillopt@https://codeload.github.com/ShineBreaker/SkillOpt/tar.gz/16a59432459089fbc1ea198ca025fb620501a19a#path:/plugins/dsh(@deepseek-ai/dsh-tools@0.2.2-rc.1):
     dependencies:
-      '@deepseek-ai/dsh-tools': 0.2.0-rc.2
+      '@deepseek-ai/dsh-tools': 0.2.2-rc.1
       '@deepseek-ai/schemastery': 3.19.0
-    transitivePeerDependencies:
-      - '@deepseek-ai/dsh-agent'
-      - '@deepseek-ai/dsh-invariants'
-      - '@deepseek-ai/dsh-llm'
-      - '@deepseek-ai/dsh-ptc-runtime'
-      - '@deepseek-ai/dsh-sandbox'
-      - '@deepseek-ai/dsh-sandbox-policy'
-      - '@deepseek-ai/dsh-scope'
-      - '@deepseek-ai/dsh-session'
-      - '@deepseek-ai/dsh-system-prompt'
-      - '@deepseek-ai/dsh-user-approval'
 
   dsh-soul-md@0.12.2(@deepseek-ai/dsh-tools@0.2.2-rc.1):
     dependencies:

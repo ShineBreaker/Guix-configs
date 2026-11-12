@@ -8,7 +8,6 @@
         "@deepseek-ai/dsh-web-app",
         "dsh-context",
         "dsh-agent-extensions",
-        "dsh-agenote",
         "@deepseek-ai/dsh-experimental-agent-team-profile",
         "dshmarket",
         "@deepseek-ai/dsh-experimental-auto-review",
@@ -29,13 +28,16 @@
         "@deepseek-ai/dsh-personalized-recommendations",
         "@deepseek-ai/dsh-experimental-tool-worktree",
         "@deepseek-ai/dsh-experimental-plugin-market-bundle",
-        "@deepseek-ai/dsh-experimental-ralph-bundle"
+        "@deepseek-ai/dsh-experimental-ralph-bundle",
+        "@local/dsh-cache-compact",
+        "dsh-agenote"
       ],
       "patchReload": "live"
     }
   },
   "dependencies": {
     "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
+    "@local/dsh-cache-compact": "link:/home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-cache-compact",
     "@local/dsh-process-guard": "link:/home/brokenshine/Projects/agents/projects/dsh-plugins/dsh-process-guard",
     "@mengyuly/dsh-ponytail": "0.4.3",
     "@michengai/dsh-automation": "1.0.20",
@@ -47,8 +49,8 @@
     "dsh-better-sidebar": "0.30.1",
     "dsh-context": "0.83.0",
     "dsh-dream-skin": "11.7.0",
-    "dsh-free-search": "0.9.39",
-    "dsh-skillopt": "github:microsoft/SkillOpt#ccfdcdf7ab50456e2556200499f2bccf1e1b43b2&path:/plugins/dsh",
+    "dsh-free-search": "0.9.43",
+    "dsh-skillopt": "github:ShineBreaker/SkillOpt#16a59432459089fbc1ea198ca025fb620501a19a&path:/plugins/dsh",
     "dsh-soul-md": "0.12.2",
     "dshmarket": "1.73.16"
   }

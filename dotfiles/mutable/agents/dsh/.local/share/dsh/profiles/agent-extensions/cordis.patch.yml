@@ -21,7 +21,6 @@
             maxTokens: 384000
             input: [text, image]
             reasoningEfforts:
-              low: low
               high: high
               max: max
           - id: auto/deepseek-v4.1-flash
@@ -85,6 +84,59 @@
               low: low
               high: high
               max: max
+          - id: devin/swe-2
+            name: SWE-2 · Devin
+            contextWindow: 262000
+            maxTokens: 65500
+            input: [text, image]
+            reasoningEfforts:
+              medium: medium
+              high: high
+              max: max
+          - id: devin/swe-2-flash
+            name: SWE-2 Flash · Devin
+            contextWindow: 262144
+            maxTokens: 65536
+            input: [text, image]
+            reasoningEfforts:
+              medium: medium
+              high: high
+              max: max
+          - id: devin/gemini-4-carbon
+            name: Gemini 4 Carbon · Devin
+            contextWindow: 1048576
+            maxTokens: 458752
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+          - id: devin/gemini-4-argon
+            name: Gemini 4 Argon · Devin
+            contextWindow: 1048576
+            maxTokens: 458752
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+          - id: workbuddy/deepseek-v4.1-flash
+            name: DeepSeek-V4.1-Flash · WorkBuddy
+            contextWindow: 1000000
+            maxTokens: 128000
+            input: [text, image]
+            reasoningEfforts:
+              "off": none
+              low: low
+              high: high
+              max: max
+          - id: workbuddy/hy4free
+            name: Hy4 · WorkBuddy
+            contextWindow: 960000
+            maxTokens: 64000
+            input: [text, image]
+            reasoningEfforts:
+              high: high
         streamIdleTimeoutMs: 600000
       magpie-anthropic:
         displayName: Magpie · Anthropic

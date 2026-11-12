@@ -1,6 +1,6 @@
 {
   "agent_chat": {
-    "dock": "right"
+    "dock": "left"
   },
   "theme": {
     "mode": "system",

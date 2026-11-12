@@ -42,12 +42,15 @@
 | `ds-harness-remote`         | 0.6.2                   | 远程 Web UI（手机/平板远程访问）                                                                                                                                                                                                                                                 |
 | `@mengyuly/dsh-ponytail`    | 0.4.3                   | Ponytail 懒惰高级工程师模式（模式档位 lite/full/ultra，`ponytail` 行配置默认档）                                                                                                                                                                                                 |
 | `dsh-agent-extensions`      | `link:` 本地            | 自建插件，见「自建插件」                                                                                                                                                                                                                                                         |
-| `dsh-free-search`           | 0.9.31                  | 搜索插件（多引擎聚合）                                                                                                                                                                                                                                                           |
+| `@local/dsh-cache-compact`  | `link:` 本地            | 长会话闲置 1 小时后自动压缩，下次接续只读摘要 + 近期尾部；四项阈值见 profile patch 末条 `- id: cache-compact`                                                                                                                                                                    |
+| `dsh-free-search`           | 0.9.43                  | 搜索插件（多引擎聚合）；web_fetch 走它的 `fs-quality-fetch` provider，fake-ip DNS 需在 profile patch 里配 `allowFakeIpCidrs`（见 profiles/web/cordis.patch.yml 末条）                                                                                                            |
 | `dsh-agenote`               | 0.1.4                   | 知识库集成（会话注入 / turn 转交 / 斜杠命令）；源为 agenote monorepo 的 GitHub Release 资产 `.../releases/download/dsh-agenote-v0.1.4/dsh-agenote-0.1.4.tgz`。monorepo 子包走 npm 或 Release 资产，**不能用 `github:user/repo#ref:subdir`**——pnpm 的 git resolver 不认子目录后缀 |
 | `@michengai/dsh-automation` | 1.0.18                  | 定时任务：每次触发开**全新会话**执行 prompt，逐任务工作区/模型/技能/权限，暂停/立即运行/运行历史；补 `dsh-schedule`（绑定原会话的提醒）缺的无人值守执行面                                                                                                                        |
 | `dsh-opencode-go`           | 0.2.0（仅 TUI profile） | 订阅额度显示（Web profile 不装）                                                                                                                                                                                                                                                 |
 
 > 表中在装版本与 `profiles/web/package.json` 一致（TUI 侧条目对 `profiles/dsh-tui/package.json`）；`dsh update` 写精确值，不带 `^`。以 `package.json` 为准。
+
+> **本地 pnpm patch**：`dsh-free-search` 带一条 patch（`profiles/web/patches/dsh-free-search@0.9.43.patch`），把插件写死的 Chrome/128 UA 提到 141——Codeberg 按 UA 版本拦截，128 恒 403（`Access denied, old Chrome version.`），141 正常 200。升级该插件必须同步重做或移除这条 patch，否则 spec 对不上会让安装失败。pnpm 12 起 `patchedDependencies` 只读 `pnpm-workspace.yaml`，写进 `package.json` 的 `pnpm` 字段会被静默忽略。
 
 ### 兼容门（compat gate）
 
