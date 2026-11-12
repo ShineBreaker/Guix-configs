@@ -1,6 +1,6 @@
 ---
 name: doc-engineering
-description: "When the user says '校对文档 / 检查文档是否还有效 / sync doc with code / 扩写 README / 改写文档 / 把这个 PLAN/plan/任务书做成文档 / 文档并入主文档', or when a `refs/*.md` document may be drifting from the tool/CLI/源码 it describes, or when a PLAN file needs to become a user-facing reference doc. Covers three entry points — check, rewrite, plan-to-doc — backed by a `scripts/doc-check.py` checker that catches silent drift between a doc and its source-of-truth (CLI flags, MCP tool names, file paths). Includes audit mode (existence/consistency/redundancy three-axis check). Trigger when the user names a doc path and asks whether it's still accurate, when adding a new CLI/MCP/API surface that old docs don't mention, or when a PLAN/任务书/thread needs to graduate into a stable reference."
+description: "校对/改写/落地技术文档：检查文档是否还有效、sync doc with code、把 PLAN/任务书做成用户文档、refs/*.md 与 CLI/MCP/源码漂移（doc-check.py 三轴审查：存在性/一致性/冗余）。不用于一般写作润色。"
 version: 0.2.0
 license: MIT
 metadata:

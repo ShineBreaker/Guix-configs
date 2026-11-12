@@ -1,6 +1,6 @@
 ---
 name: guix-electron-fhs
-description: Run prebuilt Electron / Chromium binaries (or Electron apps built from a checked-out source tree, e.g. via `npm run pack`) on Guix, where the binary hard-links FHS system libs (libglib-2.0, gtk, nss) that Guix does not provide on the default linker path. Uses `guix shell --container --emulate-fhs` + an electron library manifest, NOT nix-ld. Covers the three non-obvious Electron-specific pitfalls (WAYLAND_DISPLAY mismatch, GPU-process SIGILL under read-only /dev/dri, dbus machine-id). Complements appimage-run (which handles AppImages); use this for loose Electron binaries or source-built Electron apps.
+description: "Run prebuilt or source-built Electron/Chromium binaries on Guix via `guix shell --container --emulate-fhs` + library manifest (not nix-ld). Covers WAYLAND_DISPLAY mismatch, GPU SIGILL, dbus machine-id. For AppImages use appimage-run instead."
 ---
 
 # Run Electron / Chromium binaries on Guix via FHS container

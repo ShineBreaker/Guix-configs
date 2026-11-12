@@ -1,6 +1,6 @@
 ---
 name: distrobox-xdg-forwarding
-description: Diagnose and fix browser/URL links and display forwarding from inside distrobox containers. Covers the host-spawn -env whitelist root cause (DISPLAY/WAYLAND_DISPLAY dropped by default) and the correct fix pattern. Use for recurring "links don't open from the container" / "no DISPLAY" issues, especially in Guix-configs tools/linux-setup (justfile patch-xdg-open, register-scheme-handlers).
+description: 'Fix browser/URL/display forwarding from distrobox containers — root cause: host-spawn -env drops DISPLAY/WAYLAND_DISPLAY. Use for recurring "links don't open from the container" / "no DISPLAY" issues (Guix-configs linux-setup: patch-xdg-open, register-scheme-handlers).'
 version: 1.1.0
 metadata:
   hermes:

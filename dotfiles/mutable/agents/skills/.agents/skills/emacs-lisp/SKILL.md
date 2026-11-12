@@ -1,16 +1,6 @@
 ---
 name: emacs-lisp
-description: |
-  Expert guidance for writing professional Emacs Lisp code following the
-  community-driven Emacs Lisp Style Guide by Bozhidar Batsov. Covers layout,
-  naming conventions, syntax preferences, macros, documentation, and best practices.
-
-  Use this skill when writing Emacs configuration, creating Emacs packages,
-  writing interactive commands, developing major/minor modes, or refactoring
-  Emacs Lisp code.
-
-  Emphasizes: lexical binding, proper naming, documentation standards, autoloading,
-  and community conventions.
+description: "Write and review Emacs Lisp per the community style guide (Bozhidar Batsov): layout, naming, macros, docstrings, byte-compile cleanliness. Use for Emacs config or package code."
 allowed-tools:
   - Read
   - Edit

@@ -1,6 +1,6 @@
 ---
 name: writing-gates
-description: "Write/maintain per-project pi-gate authority boundaries (.agents/anchors.json): freeze commands, protect paths/globs, soft hints, command rewrites. Triggers: project gate, freeze a command, protect a folder, block rm/deploy/kubectl, pi-gate, frozen_commands, frozen_paths, frozen_globs, path_hints, rewrite, ratchet, meta-frozen, anchors.json."
+description: "Write/maintain project pi-gate authority boundaries (.agents/anchors.json): frozen_commands, frozen_paths/globs, path_hints, rewrite, ratchet meta-frozen. Use when creating or reviewing a project gate."
 version: 1.0
 license: MIT
 metadata:

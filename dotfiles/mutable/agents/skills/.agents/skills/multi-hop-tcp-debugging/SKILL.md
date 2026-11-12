@@ -1,6 +1,6 @@
 ---
 name: multi-hop-tcp-debugging
-description: "Diagnose TCP services that span multiple hops — rootlessport → container → iptables DNAT → QEMU user networking → guest VM, or any chained proxy / NAT / userspace forwarder. Triggers when a 'TCP service not reachable' symptom has multiple plausible layer-3/4/7 explanations, when `nc -zv` says succeeded but the application still errors, when packet counters on iptables / NAT rules stay at 0, or when the user reports an RDP/VNC/SSH/DB connection failing despite some TCP handshake seemingly working. Covers hop-by-hop verification, what `nc -zv succeeded` actually proves, packet-counter-driven root-causing, and how to spot a host-side listener (rootlessport, socat, haproxy) that has nothing behind it."
+description: "Diagnose TCP reachability across chained hops (rootlessport→container→iptables DNAT→guest VM). Use when `nc -zv` succeeds but the app still fails, NAT packet counters stay 0, or RDP/VNC/SSH/DB fails mid-chain. Hop-by-hop verification + counter-driven root-causing."
 version: 1.0.0
 platforms: [linux]
 metadata:
