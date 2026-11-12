@@ -814,7 +814,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 :CUSTOM_ID: sys-packages
 :END:
 
-系统全局 profile 仅安装图形会话组件（ =niri= 、 =xwayland-satellite= ）、文件管理器（ =thunar= ）、虚拟化组件（ =qemu= 、 =libvirt= 、 =podman= ）及系统级 CLI 必备工具；其余日常软件一律下沉至 [[#home-packages][Home Packages]]。其中 =power-profiles-daemon= 仅取其 =powerprofilesctl= 命令行客户端，底层 D-Bus 接口由下文的 =tuned-ppd= 兼容层提供。
+系统全局 profile 仅安装图形会话组件（ =niri= 、 =xwayland-satellite= ）、虚拟化组件（ =qemu= 、 =libvirt= 、 =podman= ）及系统级 CLI 必备工具；其余日常软件一律下沉至 [[#home-packages][Home Packages]]。其中 =power-profiles-daemon= 仅取其 =powerprofilesctl= 命令行客户端，底层 D-Bus 接口由下文的 =tuned-ppd= 兼容层提供。
 
 #+NAME: packages-list
 #+begin_src scheme
@@ -840,36 +840,24 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
    ;; 桌面服务
    "brightnessctl"
    "gnome-keyring"
-   "gvfs"
-   "libgnome-keyring"
    "libsecret"
    "power-profiles-daemon"
    "poweralertd"
    "trash-cli"
 
-   ;; 文件管理器
-   "exo"
-   "file-roller"
-   "thunar"
-   "tumbler"
-   "xfconf"
-
-   ;; Thunar 插件
-   "thunar-archive-plugin"
-   "thunar-media-tags-plugin"
-   "thunar-volman"
-
    ;; 字体
    "font-sarasa-gothic"
 
-   ;; 命令行工具
+   ;; 命令行
    "kitty"
    "kitty:terminfo"
 
    "fastfetch-minimal"
    "fish"
    "git"
+   "ouch"
    "stow"
+   "yazi"
 
    ;; 包管理器
    "flatpak"
@@ -877,11 +865,12 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
    "nix"
 
    ;; 工具
+   "7zip"
    "gzip"
    "libnotify"
    "ntfs-3g"
    "smartmontools"
-   "solaar"
+   "unrar"
    "unzip"
    "zip"))
 #+end_src
@@ -1911,8 +1900,6 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
                            (initial-session-user username)
                            (initial-session-command "dbus-run-session niri --session"))))))
 
-         (service gvfs-service-type)
-
          (simple-service 'hibernate-polkit polkit-service-type
                          (list (file-union
                                 "polkit-hibernate-rules"
@@ -2062,14 +2049,13 @@ polkit.addRule(function(action, subject) {
    ;; 工具
    "cliphist"
    "clipnotify"
-   "dconf-editor"
    "dex"
-   "open-wallpaper-engine-bin"
-   "pavucontrol"
+   "flea-bin"
    "rofi"
+   "solaar"
    "sunshine-bin"
-   "waywallen-bin"
    "wl-clipboard"
+   "xarchiver"
    "xclip"
    "xprop"
    "xvfb-run"
@@ -2084,6 +2070,7 @@ polkit.addRule(function(action, subject) {
    ;; 主题
    "adw-gtk3-theme"
    "bibata-cursor-theme"
+   "hicolor-icon-theme"
    "papirus-icon-theme"
 
    ;; QT框架相关
@@ -2103,10 +2090,12 @@ polkit.addRule(function(action, subject) {
    "btop"
    "starship"
    "tree"
-   "yazi"
 
    ;; 运行器
    "just"
+
+   ;; 终端
+   "ghostty-bin"
 
    ;; 终端复用器
    "herdr-bin"
@@ -2243,7 +2232,6 @@ polkit.addRule(function(action, subject) {
    "gst-plugins-ugly"
 
    ;; 影音
-   "gimp"
    "mpv"
    "nomacs"
    "obs"
@@ -2252,9 +2240,6 @@ polkit.addRule(function(action, subject) {
    "filezilla"
    "keepassxc"
    "kdeconnect"
-   "seahorse"
-   "tigervnc-client"
-   "wine64-staging"
 
    ;; 虚拟化
    "distrobox-se"
@@ -2291,10 +2276,7 @@ polkit.addRule(function(action, subject) {
    "swappy"
 
    ;; TLS 证书
-   "nss-certs"
-
-   ;; Python
-   "python-openpyxl"))
+   "nss-certs"))
 #+end_src
 
 ** Services
@@ -2556,7 +2538,7 @@ lalt grv  lctl _  _  _  _  _)
                                                   (local-file "clipsync.scm"))
                                             #:requirement '(graphical-session)
                                             #:documentation
-                                            "X11 与 Wayland CLIPBOARD 双向同步（niri + xwayland-satellite 无自动转发）"))))
+                                            "X11 与 Wayland CLIPBOARD 双向同步"))))
 
 #+end_src
 
@@ -3171,7 +3153,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
       (service home-fcitx5-service-type
                (home-fcitx5-configuration (themes (list fcitx5-material-color-theme))
-                                          (input-method-editors (list fcitx5-rime))
+                                          (input-method-editors (list msime-bin))
                                           (utilities (list fcitx5-configtool))))
 
       (service home-graphical-session-service-type
@@ -3215,7 +3197,7 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                              "x-scheme-handler/about" "x-scheme-handler/chrome"
                              "x-scheme-handler/unknown"
                              "text/html" "application/xhtml+xml")
-                            ("thunar.desktop"
+                            ("com.thisisgm.flea.desktop"
                              "inode/directory")
                             ("org.nomacs.ImageLounge.desktop"
                              "image/png" "image/jpeg" "image/gif" "image/webp"
@@ -3223,8 +3205,6 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                              "image/heif" "image/jxl" "image/vnd.microsoft.icon"
                              "image/x-eps" "image/x-portable-bitmap"
                              "image/x-portable-graymap" "image/x-portable-pixmap")
-                            ("gimp.desktop"
-                             "image/x-xcf" "image/vnd.adobe.photoshop")
                             ("mpv.desktop"
                              "video/mp4" "video/webm" "video/mpeg" "video/x-matroska"
                              "application/x-matroska" "audio/x-matroska"
@@ -3252,7 +3232,7 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                              "x-scheme-handler/org-protocol")
                             ("org.keepassxc.KeePassXC.desktop"
                              "application/x-keepass2")
-                            ("org.gnome.FileRoller.desktop"
+                            ("xarchiver.desktop"
                              "application/zip" "application/x-tar"
                              "application/gzip" "application/x-compressed-tar"
                              "application/x-xz" "application/x-xz-compressed-tar"
@@ -3288,9 +3268,6 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                              "application/x-osu-replay")
                             ("godot.desktop"
                              "application/x-godot-project" "application/x-godot-scene")
-                            ("org.gnome.seahorse.Application.desktop"
-                             "application/pgp-keys" "application/x-pem-file"
-                             "application/x-x509-ca-cert")
                             ("zcode.desktop"
                              "x-scheme-handler/zcode")
                             ("github-copilot.desktop"
