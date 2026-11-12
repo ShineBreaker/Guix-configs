@@ -16,6 +16,7 @@ terminal/
     ├── fastfetch/
     ├── fish/
     ├── foot/
+    ├── ghostty/
     ├── kitty/
     ├── tmux/
     └── starship.toml
