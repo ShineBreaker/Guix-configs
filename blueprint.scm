@@ -813,6 +813,45 @@
                 #:sudo? #t
                 #:after (lambda () (%guix '("locate" "--update")))))
 
+;; 只构建不部署。%home 经 guix-home-service-type 内嵌在 %system 里，一次
+;; system build 覆盖系统层与用户态两层，无需再单独 build home。
+;; 与 `blue --dry-run rebuild' 的区别：后者的 build 验证会被 %run 短路成
+;; 打印（见 docs/scripts/repo/blueprint.md §apply-config），本命令真构建。
+;;
+;; substitute 镜像的 TLS 解密失败是瞬时网络故障（实测重试即恢复），网络层
+;; 不好根治，把重试固化在这里——无人值守运行不必各自揣测该不该重试。
+(define %prebuild-attempts 5)
+(define %prebuild-retry-delay 30)       ; 秒
+
+(define-command (prebuild-command arguments)
+  ((invoke "prebuild")
+   (category 'deployment)
+   (synopsis "预构建 system 配置（不部署、不需 sudo）")
+   (help "把 tmp/config.scm 的完整闭包构建进 /gnu/store，不写入系统。
+之后 blue rebuild 直接复用已构建产物，只剩激活步骤。
+%home 内嵌在 %system 里，一次构建覆盖两层。构建可重入：中断后重跑只补缺的。
+substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30 秒）。"))
+  (let* ([scm (prepare-config "%system")]
+         ;; --fallback 与 rebuild 的 reconfigure 对齐：substitute 服务器抖动
+         ;; （实测 TLS 解密失败）时转本地构建，不让一次网络错误废掉整轮。
+         [command (%guix-command `("system" "build" ,scm "--fallback"))])
+    (let loop ([attempt 1])
+      (format #t "预构建 system 配置（含 Home 层，不部署），第 ~a/~a 次~%"
+              attempt %prebuild-attempts)
+      (let ([rc (%run/soft command)])
+        (cond
+         [(and rc (zero? rc)) #t]
+         [(< attempt %prebuild-attempts)
+          (format (current-error-port)
+                  "[重试] 构建失败（退出码 ~a），~a 秒后重试~%"
+                  (or rc "signal") %prebuild-retry-delay)
+          (%run/soft `("sleep" ,(number->string %prebuild-retry-delay)))
+          (loop (+ attempt 1))]
+         [else
+          (%subprocess-fail! (or rc 1)
+                             (format #f "预构建失败（已重试 ~a 次）"
+                                     %prebuild-attempts))])))))
+
 ;; 不需 sudo，agent 首选调试方式。
 (define-command (home-command arguments)
   ((invoke "home")
@@ -1711,7 +1750,8 @@ folding 控制:
 ;; 命令分类表：单一清单，同时驱动 blue list 的展示与 §9 的注册。
 ;; 必须定义在全部命令之后——quasi-quote 在定义求值时刻就取各命令变量的值。
 (define %command-categories
-  `(("部署 (deployment)" ,rebuild-command ,home-command ,init-command ,build-iso-command)
+  `(("部署 (deployment)" ,rebuild-command ,prebuild-command ,home-command
+     ,init-command ,build-iso-command)
     ("编辑 (editing)" ,block-show-command ,block-replace-command)
     ("Guix 频道 (guix)" ,pull-command ,update-command)
     ("子模块 (submodule)" ,sub-update-command ,sub-push-command ,push-command)

@@ -63,6 +63,7 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
   - **世代修剪刻意放最前**：reconfigure 耗时久，若留到其后 sudo 宽限期（15 分钟）可能已过期、二次要密码；前置后全程最多输一次。
   - **为什么修剪**：limine 每次 reconfigure 按当时全部 system 世代在 ESP 重建 UKI（CURRENT.EFI + 每旧世代一个 OLD-N.EFI，单个约 50M），世代无上限会挤爆 ESP；`%keep-system-generations = 20`。`delete-generations` 顺带的 reinstall-bootloader 对 limine 只写无人读取的 grub.cfg；多余 UKI 由下一次 reconfigure 按剩余世代重建时自然收敛。
   - 世代号单调递增、**不因清理重新编号**，`%system-generation-numbers` 枚举 `/var/guix/profiles/system-*-link` 的实号而非假设 1..N 连续；未超限则静默跳过，不起 sudo。
+- **prebuild**：tangle + 括号检查 → `guix system build tmp/config.scm`，不部署、不需 sudo。`%home` 经 `guix-home-service-type` 内嵌在 `%system`，一次构建即覆盖系统层与用户态；产物落 `/gnu/store`，之后 `blue rebuild` 只剩激活步骤。构建可重入，中断后重跑只补缺的 derivation。与 `blue --dry-run rebuild` 的区别见 §apply-config：那个的 build 验证会被短路成打印。
 - **home**：`clean-artifacts` → `home reconfigure`（无需 sudo，agent 首选调试方式）。
 - **build-iso**：先 tangle 让 `:tangle ../tmp/live-iso-<variant>.scm` 块出产物，再对每个变体经 `guix repl` 调 `tools/build-image.scm`。变体表 `%images`（`desktop` / `minimal`，顺序即构建顺序）仿 Testament 项目的写法，前缀为本仓库名 `jeans`；产物 `dist/jeans-<variant>-<YYYYMMDD>.<arch>.iso`。构建耗时 30+ 分钟，细节见 [docs/operations/iso-build.md](../../operations/iso-build.md)。
 

@@ -75,6 +75,7 @@ weather 运行方式：
 - 多个频道就绪时逐频道执行（每频道一条 blue update 命令），**不要**裸跑全量 `blue update`（会把未就绪频道也拉上去）。
 - **nix 侧不动**：本轮只管 guix 频道；nix flake 更新不在回溯语义内，跳过。
 - **不要**运行 blue rebuild / blue home / guix system|home reconfigure（sudo 限制，AI 禁跑），简报末尾提示："lock 已更新，请手动执行 blue rebuild + blue home 使更新生效"。
+- **不要**运行 blue prebuild：预构建由独立任务 `guix-config-prebuild` 按当时生效的 lock 负责。本任务的职责边界到"把 lock 更新到可替换的最新 commit"为止。
 - 全部频道都不可更新时才输出"维持现有 lock"的报告。
 
 ## 输出简报格式
