@@ -23,7 +23,7 @@ system/
 
 ## 关键约定
 
-- **碎片按文件名排序加载**：PipeWire 与 WirePlumber 分别用 `pipewire.conf.d/`、`wireplumber.conf.d/`（Lua 脚本在 `wireplumber/scripts/`），文件名即加载顺序。
+- **碎片按文件名排序加载**：PipeWire 与 WirePlumber 分别用 `pipewire.conf.d/`、`wireplumber.conf.d/`，文件名即加载顺序。WirePlumber 0.5 的 Lua 脚本须在 `wireplumber.components` 显式注册才生效，放进 `scripts/` 目录不会自动加载。
 - **Containers**：`containers/policy.json` 决定镜像拉取的签名验证策略。
 - **mihomo 模板链**：`config.yaml` 是模板不是生效配置。`mihomo-run`（`source/config.org` 内嵌脚本）被 shepherd 的 `mihomo-daemon` 调用，先解密 `mihomo-subscriptions.age`，再把 `$MIHOMO_SUB_ONE` / `$MIHOMO_SUB_TWO` 经 envsubst 渲染到 `/var/lib/mihomo/config.yaml` 才 exec mihomo（解密失败降级为空订阅直连，不会反复 respawn）。因此直接改 `/var/lib/mihomo/config.yaml` 会被下次渲染覆盖，换订阅只走 `secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"`（或 `secrets edit`）。
 - **XDG 用户目录**：`user-dirs.dirs` 与 `user-dirs.locale` 由 `xdg-user-dirs` 读取。

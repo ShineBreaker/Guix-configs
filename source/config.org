@@ -481,6 +481,7 @@ blue build
               <<dsh-web-service>>
               <<adhoc-services>>
               <<cpu-dma-latency-service>>
+              <<logind-lock-bridge-service>>
               <<timer-services>>
               <<kb-backup-services>>
               <<emacs-services>>
@@ -1912,12 +1913,6 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
 
          (service rtkit-service-type)
 
-         (service screen-locker-service-type
-                  (screen-locker-configuration
-                   (name "swaylock")
-                   (program (plain-file "empty" ""))
-                   (using-setuid? #f)))
-
          (service sunshine-service-type)
 
          (service thermald-service-type
@@ -2904,6 +2899,54 @@ while :; do
 done
 #+end_src
 
+**** logind 锁屏桥接
+
+系统层把 =elogind= 的单击电源键与外接电源合盖动作设为 =lock= ，但该动作只向系统总线发出 ~org.freedesktop.login1.Session.Lock~ 信号，并不拉起锁屏程序，需要用户态订阅者接住信号再执行锁屏。 =nosdshell= 的锁屏走 ~nosdshell ipc call lockScreen lock~ （与 =Mod+Alt+L= 快捷键同一路径），自身不订阅 logind 信号，硬件按键因此一直无人响应。本守护脚本用 ~gdbus monitor --system --dest org.freedesktop.login1~ 订阅信号，命中以下两类事件即调用 nosdshell 锁屏：
+
+- ~Session.Lock()~ :: 电源键、合盖等 =lock= 动作直接发出。
+- ~Manager.PrepareForSleep(true)~ :: 挂起前发出，先锁屏再睡眠；唤醒时的 ~(false)~ 不匹配，避免重复锁屏。菜单触发的挂起不走 =lock= 动作、只发 ~PrepareForSleep~ ，故两类信号都要接。
+
+服务依赖 =graphical-session= 以保证 nosdshell 已就绪； ~gdbus~ 退出（如 logind 重启）时脚本随之结束，交由 Shepherd 默认 ~respawn~ 重新拉起。 ~gdbus~ 与 ~nosdshell~ 均按名查找，缺失时打印错误并退出，由 Shepherd 重启重试。
+
+#+NAME: logind-lock-bridge-service
+#+begin_src scheme
+(list (simple-service 'logind-lock-bridge-service home-shepherd-service-type
+                      (list (home-daemon-service
+                             'logind-lock-bridge
+                             (list "/bin/sh" (local-file "logind-lock-bridge.sh"))
+                             #:requirement '(graphical-session)
+                             #:documentation
+                             "Bridge logind Lock/PrepareForSleep signals to nosdshell lock."))))
+#+end_src
+
+#+NAME: logind-lock-bridge
+#+begin_src sh :tangle ../tmp/logind-lock-bridge.sh
+#!/bin/sh
+# elogind 的 lock 动作只发信号、不拉锁屏程序，nosdshell 又不订阅 logind，
+# 故在此接住 Session.Lock 与挂起前的 PrepareForSleep(true) 转调 nosdshell 锁屏。
+set -u
+
+gdbus=$(command -v gdbus) || {
+    echo "logind-lock-bridge: 找不到 gdbus 命令" >&2
+    exit 1
+}
+nosdshell=$(command -v nosdshell) || {
+    echo "logind-lock-bridge: 找不到 nosdshell 命令" >&2
+    exit 1
+}
+
+lock() {
+    "$nosdshell" ipc call lockScreen lock
+}
+
+"$gdbus" monitor --system --dest org.freedesktop.login1 | while IFS= read -r line; do
+    case "$line" in
+        *"org.freedesktop.login1.Session.Lock()") lock ;;
+        *"org.freedesktop.login1.Manager.PrepareForSleep(true)") lock ;;
+    esac
+done
+#+end_src
+
 *** 计时器服务
 
 用户态周期性维护任务，各定时器错峰排布以避免 IO 与网络争用：
@@ -3139,7 +3182,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 **** 全局服务
 
-装配用户级桌面服务（ =Fcitx5= 雾凇拼音、 =PipeWire= 音频栈、 =nosdshell= 桌面壳层、 =OpenTabletDriver= 、 =Sunshine= 串流与 =Syncthing= 同步）：
+装配用户级桌面服务（ =Fcitx5= （ =msime= 输入法）、 =PipeWire= 音频栈、 =nosdshell= 桌面壳层、 =OpenTabletDriver= 、 =Sunshine= 串流与 =Syncthing= 同步）：
 
 - *空 =dbus= 占位服务* :: 图形会话已由 =greetd= 通过 ~dbus-run-session niri --session~ 建立会话总线，此处注册一个 ~start~ 为 =#~(const #t)= 的空 =dbus= Shepherd 服务，用于承接下游服务的依赖声明，避免重复拉起第二条会话总线。
 
@@ -3246,15 +3289,6 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                              "x-scheme-handler/tg" "x-scheme-handler/tonsite")
                             ("org.kde.kdeconnect.handler.desktop"
                              "x-scheme-handler/tel" "x-scheme-handler/sms")
-                            ("MotrixNext.desktop"
-                             "x-scheme-handler/magnet" "application/x-bittorrent"
-                             "x-scheme-handler/thunder")
-                            ("amule.desktop"
-                             "x-scheme-handler/ed2k")
-                            ("wine.desktop"
-                             "application/x-ms-dos-executable" "application/x-msi"
-                             "application/x-bat" "application/x-ms-shortcut"
-                             "application/x-mswinurl")
                             ("steam.desktop"
                              "x-scheme-handler/steam" "x-scheme-handler/steamlink")
                             ("org.prismlauncher.PrismLauncher.desktop"
@@ -3269,9 +3303,7 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                             ("godot.desktop"
                              "application/x-godot-project" "application/x-godot-scene")
                             ("zcode.desktop"
-                             "x-scheme-handler/zcode")
-                            ("github-copilot.desktop"
-                             "x-scheme-handler/gh" "x-scheme-handler/github-app")))))))
+                             "x-scheme-handler/zcode")))))))
 #+end_src
 
 ** Font
@@ -3280,8 +3312,6 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
 :END:
 
 扩展 Fontconfig 字体搜索目录与全局字体族回退顺序：无衬线字体优先使用 =Sarasa Gothic SC= （更纱黑体），衬线字体优先使用 =LXGW Neo ZhiSong= （霞鹜新致宋），等宽编程字体优先使用 =Maple Mono NF CN= （以 =Sarasa Mono SC= 兜底），彩色 Emoji 统一交由 =Noto Color Emoji= 渲染。
-
-Chromium 150（Electron 43.8.4）对 generic family 的 fontconfig 匹配结果不采用 TTC 文件，而 Guix 的 =font-sarasa-gothic= 只发布 TTC。为保证此类应用的界面拉丁字形仍走 Sarasa Gothic SC， =~/.local/share/fonts/= 下另存一份由 =tools/sarasa-ttf-extract.py= 提取的 Gothic SC 单文件 TTF（全部字重）。fontconfig 对同家族的多文件候选按目录扫描顺序排序，该目录先于系统 profile，generic 与点名查询都命中单 TTF，本处字体偏好不变。升级 =font-sarasa-gothic= 后须重跑该脚本，机制与验证方法见 [[../docs/scripts/repo/sarasa-ttf-extract.md][docs/scripts/repo/sarasa-ttf-extract.md]]。
 
 #+NAME: font-services
 #+begin_src scheme

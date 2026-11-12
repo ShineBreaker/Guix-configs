@@ -59,7 +59,7 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
 ### 部署
 
 - **rebuild**：修剪 system 世代 → `clean-artifacts` → tangle + 括号检查 → `system reconfigure` → `locate --update`。
-  - **子模块更新刻意不在这里**：每次重建都拉一遍别人的仓库（rime-ice 等）既慢、又会把与本次重建无关的变更混进来；子模块同步归 `blue update` 显式触发。
+  - **子模块更新刻意不在这里**：每次重建都拉一遍别人的仓库既慢、又会把与本次重建无关的变更混进来；子模块同步归 `blue update` 显式触发。
   - **世代修剪刻意放最前**：reconfigure 耗时久，若留到其后 sudo 宽限期（15 分钟）可能已过期、二次要密码；前置后全程最多输一次。
   - **为什么修剪**：limine 每次 reconfigure 按当时全部 system 世代在 ESP 重建 UKI（CURRENT.EFI + 每旧世代一个 OLD-N.EFI，单个约 50M），世代无上限会挤爆 ESP；`%keep-system-generations = 20`。`delete-generations` 顺带的 reinstall-bootloader 对 limine 只写无人读取的 grub.cfg；多余 UKI 由下一次 reconfigure 按剩余世代重建时自然收敛。
   - 世代号单调递增、**不因清理重新编号**，`%system-generation-numbers` 枚举 `/var/guix/profiles/system-*-link` 的实号而非假设 1..N 连续；未超限则静默跳过，不起 sudo。
@@ -87,9 +87,9 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
 ### 子模块（sub-update / sub-push / push）
 
 - **sub-update**：逐个子模块 `git fetch origin` + 快进（detached HEAD 直接 checkout `origin/main`，在分支上则 `merge --ff-only`）——本地领先/分叉立即跳过，保住「有提交还没推」的现场。gitlink 有变化时自动在父仓库提交一条 `chore(submodules): bump 子模块`（复用签名降级范式；走 `%commit-paths` 只提交这些路径，不吞用户暂存区的其他内容）。`blue update` 默认执行（`--sub` 单独指定）；离线或单模块失败只 stderr 告警，不阻塞其余步骤。安全边界：未 init、脏工作区、非快进一律跳过。
-- **sub-push**：只推自有仓库（URL 含 `/ShineBreaker/`），`git push origin HEAD:main`；别人的仓库（如 rime-ice）与脏/未 init 的子模块跳过。只推子模块自身，父仓库推送仍由人工决定。
+- **sub-push**：只推自有仓库（URL 含 `/ShineBreaker/`），`git push origin HEAD:main`；别人的仓库（URL 非 `/ShineBreaker/`）与脏/未 init 的子模块跳过。只推子模块自身，父仓库推送仍由人工决定。
 - **push**：一键收尾 = `sub-push` 的推送逻辑 + 父仓库 bump + 父仓库推送。子模块推送成功后，若其 HEAD 与父仓库 gitlink 不一致，用 `%commit-paths` 提交 `chore(submodules): bump 子模块`——只把这几条路径交给 `git commit -- <paths>`，不吞用户已暂存的其他内容（整暂存区提交会一并带走，故不做）。推送失败的子模块**保留旧 gitlink**，避免父仓库指向远端不存在的提交。主仓库未提交改动一律不提交、也不阻止推送；任一项失败以非零退出码汇总。dry-run 下所有 git 写操作走 `%run` 预演。
-- `%submodule-list` 用 path / url 两条 `git config --get-regexp` 查询按 submodule 名拼对：名字可含 `.`（`.agents/skills/guix-skills`），单条 url 正则会漏；且名字 ≠ path（"rime" 的 path 在 dotfiles/ 深处）。
+- `%submodule-list` 用 path / url 两条 `git config --get-regexp` 查询按 submodule 名拼对：名字可含 `.`（`.agents/skills/guix-skills`），单条 url 正则会漏；且名字 ≠ path（"appimage-run" 的 path 在 dotfiles/ 深处）。
 - `%run/soft` 是 `%run` 的软失败变体（返回退出码不终止 blue），专供上述容错循环；rebase 类「半途失败需要人介入」的操作仍走 `%run` 硬失败。
 
 ### 维护

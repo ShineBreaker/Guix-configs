@@ -35,7 +35,6 @@ EXCLUDE = (
     "/.agents/skills/",
     "/agents/skills/",
     "/.archive/",
-    "/fcitx5/rime/",
     "/tools/linux-setup/",
     "/tools/appimage-run/",
 )

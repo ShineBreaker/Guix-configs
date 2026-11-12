@@ -1,6 +1,6 @@
 # 桌面环境配置
 
-本目录部署到 `~/.config/` 与 `~/.local/`，覆盖 Niri、xdg-desktop-portal、PCManFM 与 Rofi；软件包清单见 `source/config.org` 的 `desktop-packages-list` 与相关 service 块。
+本目录部署到 `~/.config/` 与 `~/.local/`，覆盖 Niri、xdg-desktop-portal 与 Rofi；软件包清单见 `source/config.org` 的 `desktop-packages-list` 与相关 service 块。
 
 ## 目录结构
 
@@ -12,11 +12,9 @@
 desktop/
 ├── .config/
 │   ├── niri/
-│   ├── pcmanfm-qt/
 │   ├── rofi/
 │   ├── swappy/
-│   ├── xdg-desktop-portal/
-│   └── xfce4/
+│   └── xdg-desktop-portal/
 └── .local/
     └── bin/
 ```
@@ -34,4 +32,4 @@ desktop/
 
 - **通用**：改源后须 `blue home` 重建（部署进 Store 只读副本）。
 - **Niri 支持热重载**：`niri msg action load-config-file`，改完即时验证，无需重启会话。
-- **其余走重启**：portal 与 PCManFM 偏好在进程启动时读取，改动随 `blue home` 部署，重启对应组件或重新登录才生效。
+- **其余走重启**：portal 偏好在进程启动时读取，改动随 `blue home` 部署，重启对应组件或重新登录才生效。

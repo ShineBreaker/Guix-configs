@@ -51,19 +51,6 @@ socket 发现用 `awk` 扫 `/proc/net/unix` 找 `quick-access-` 后缀的 kitty 
 
 面板未运行就没有 socket，直接跳过不阻塞。**为什么要 load-config**：主题切换链（mode.d hook → nosd-helpers apply）发起的 RC 写会因后代身份被 kitty 忽略，且面板处于 hidden 态时重载还会延迟，主题刷新只能靠呼出瞬间以会话身份手动刷一次。
 
-## 系统与 GPU
-
-### 40-force-unmute
-
-WirePlumber 兜底脚本，加载 `~/.config/wireplumber/scripts/40-alsa/` 时自动注册。
-
-监听 `node-state-changed` 事件，约束 `media.class=Audio/Sink` 且 `device.api=alsa`，只在 `new-state=running` 时处理：对 `direction=Output` 且 `route.device == card.profile.device` 的路由写 `mute=false` 再 `device:set_param("Route", …)`。
-
-红线：
-
-- **`save = false`**：只改运行时状态，不写回路由持久化，避免把兜底动作固化进用户配置。
-- **目录名 `40-alsa`**：WirePlumber 按字典序加载脚本目录，`40-*` 先于上游 `50-alsa` 注册 hook，保证拦截时机。
-
 ## 凭据
 
 github.com 的 git 凭据**不走 keepassxc**：`~/.config/git/config`（本仓库 `dotfiles/immutable/utilities/.config/git/config`）为 `https://github.com` 与 `https://gist.github.com` 配了 URL 级 credential helper，直接调 `gh auth git-credential`——单一事实源是 `gh auth login`（`~/.config/gh/hosts.yml`），token 轮换只需重跑 `gh auth login`，无需动 keepassxc。URL 级 `helper = ""` 先清空全局 helper 列表，防止 keepassxc 抢先弹窗；keepassxc 只服务 codeberg 等其余 host。
@@ -139,4 +126,4 @@ manual  : info guix      README : ~/Desktop/README.txt
 
 `fish_prompt` 用 `set_color` 渲染两段：提示符独占一行且 `fish_prompt_pwd_dir_length 0` 让目录名不截断，后缀 `❯`（root 为 `#`）默认 `brgreen`，`$status` 非零时状态码 `[N]` 换成 `$fish_color_error` 并插在 cwd 与 VCS 之后。
 
-与主配置的 `functions/fish_prompt.fish` 是**两套独立实现**：livecd 版面向救援（状态码醒目、目录不截断），主配置版面向日常（Informative 风格两行式），互不同步。
+主配置的提示符由 starship 提供（`$$bin/starship$$ init fish | source`），不再自带 `functions/fish_prompt.fish`；livecd 版面向救援独立保留（状态码醒目、目录不截断），两者互不同步。

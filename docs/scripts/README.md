@@ -52,7 +52,7 @@
 
 | 脚本                                                                                    | 源码                                                    | 部署                            | 手册                                                 |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------- | ---------------------------------------------------- |
-| 自定义函数（run/retry/screen-off/git-resign/java_tools（jdk·jbuild·jrun）/fish_prompt） | `dotfiles/immutable/terminal/.config/fish/functions/`   | immutable（须 `blue home`）     | [fish-functions.md](terminal/fish-functions.md)      |
+| 自定义函数（run/retry/screen-off/git-resign/java_tools（jdk·jbuild·jrun）） | `dotfiles/immutable/terminal/.config/fish/functions/`   | immutable（须 `blue home`）     | [fish-functions.md](terminal/fish-functions.md)      |
 | denv                                                                                    | 同上                                                    | 同上                            | [denv.md](terminal/denv.md)                          |
 | conf.d/*.fish（9 个启动碎片）                                                           | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                            | [fish-conf-d.md](terminal/fish-conf-d.md)            |
 | completions/*.fish（19 个补全）                                                         | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
@@ -112,5 +112,6 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `50-hibernate.rules`                                | polkit 休眠授权规则（JavaScript）                                               |
 | `fish-cfg`                                          | fish 交互 shell 集成模板                                                        |
 | `clipsync`                                          | X11 与 Wayland CLIPBOARD 双向同步守护（Guile）                                  |
+| `logind-lock-bridge`                                | 接住 logind `Session.Lock` / `PrepareForSleep(true)` 信号转调 nosdshell 锁屏     |
 | `kb-backup-script`                                  | 每日提交 ~/Documents/Org 知识库                                                 |
 | `gnupg-home-fixup-script`                           | `tmp/gnupg-home-fixup`：GNUPGHOME 收敛 700 + 清外主机 dotlock 残留              |

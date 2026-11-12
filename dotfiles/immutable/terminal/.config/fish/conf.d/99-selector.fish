@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-# 终端会话选择器：foot/kitty 启动时弹 tmux+herdr+shell 合并 fzf 列表。
+# 终端会话选择器：ghostty/kitty 启动时弹 tmux+herdr+shell 合并 fzf 列表。
 # 完整设计与容错语义见 docs/scripts/terminal/fish-conf-d.md 与 tmux-scripts.md §session-selector。
 #
 # 关键契约：
@@ -79,8 +79,8 @@ function __selector_run_mux
 end
 
 if status is-interactive
-    # 仅 foot/kitty 顶层终端弹选择器；tmux/herdr/容器会话内跳过
-    if contains -- "$TERM" foot xterm-kitty; and not set -q TMUX; and not test "$HERDR_ENV" = 1; and not set -q CONTAINER_ID
+    # 仅 ghostty/kitty 顶层终端弹选择器；tmux/herdr/容器会话内跳过
+    if contains -- "$TERM" xterm-ghostty xterm-kitty; and not set -q TMUX; and not test "$HERDR_ENV" = 1; and not set -q CONTAINER_ID
         set -l cwd (pwd)
         set -l window_name (__selector_make_session_name "" "$cwd")
 

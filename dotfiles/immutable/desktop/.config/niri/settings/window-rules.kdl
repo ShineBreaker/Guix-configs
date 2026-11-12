@@ -86,7 +86,7 @@ window-rule {
   match app-id="gamescope"
   match app-id="labwc"
   match app-id="^LR2oraja"
-  match app-id="r#'^steam_app'#"
+  match app-id=r#"^steam_app"#
   match app-id=".gamescope-wrapped"
 
   open-fullscreen true
@@ -94,14 +94,14 @@ window-rule {
 
 window-rule {
   match app-id="steam"
-  match title="r#'^notificationtoasts_d+_desktop$'#"
+  match title=r#"^notificationtoasts_\d+_desktop$"#
 
   default-floating-position relative-to="bottom-right" x=10 y=10
 }
 
 window-rule {
-  match app-id="r#'^org.keepassxc.KeePassXC$'#"
-  match app-id="r#'^org.gnome.World.Secrets$'#"
+  match app-id=r#"^org.keepassxc.KeePassXC$"#
+  match app-id=r#"^org.gnome.World.Secrets$"#
 
   block-out-from "screen-capture"
 }
@@ -135,7 +135,7 @@ window-rule {
 }
 
 window-rule {
-  match title="r#'.*Lapce$'#"
+  match title=r#".*Lapce$"#
   match app-id="code"
   match app-id="Code"
   match app-id="codium"
@@ -162,7 +162,7 @@ window-rule {
   match app-id="heroic"
   match app-id="steam"
   match app-id="bms.player.beatoraja.MainLoader"
-  match app-id="r#'^steam_app'#"
+  match app-id=r#"^steam_app"#
   match app-id="steam_app_default"
   match app-id=".gamescope-wrapped"
   match app-id="^LR2oraja"

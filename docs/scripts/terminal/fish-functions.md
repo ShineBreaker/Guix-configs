@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com> -->
 <!-- SPDX-License-Identifier: MIT -->
 
-# fish 自定义函数速查 — 构建派发、桌面动作、Git 签名、Java 学习工具与提示符
+# fish 自定义函数速查 — 构建派发、桌面动作、Git 签名与 Java 学习工具
 
-`dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `blue home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jdk`/`jbuild`/`jrun` 三个，`fish_prompt` 不登记）
+`dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `blue home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jdk`/`jbuild`/`jrun` 三个）
 
 本篇覆盖 `functions/` 下的日常小函数。`denv`（1575 行、9 个 provider、6 个子命令）自成子系统，不并入本篇，见 [denv.md](denv.md)。
 
@@ -92,14 +92,3 @@ jrun <Class>        # java -cp bin <Class>（要求 bin/<Class>.class 存在）
 三个文件不传 `.java` / `.class` 扩展名：`jbuild Hello` 对应 `src/Hello.java`，`jrun Hello` 对应 `bin/Hello.class`。
 
 **`jbuild`/`jrun` 的错误信息写 stdout 而非 stderr**（`jbuild`/`jrun` 的 usage 与 `Error:` 行都没有 `>&2`），补全据此展示，改写时别顺手改成 stderr。
-
-## 提示符
-
-### fish_prompt
-
-上游 fish 自带 Informative 提示符的定制版：
-
-- 普通用户两行式：`[HH:MM:SS] user@host cwd [pipestatus]` + 换行 + `> `。管道各段退出码经 `__fish_print_pipestatus` 以 `[a|b|c]` 形式渲染。
-- root 用户单行：`user@host cwd# `。
-
-`__fish_last_status` 必须 `set -lx` **导出**——`__fish_print_pipestatus` 读的是导出变量，不导出则 pipestatus 恒空。普通用户分支显示 `$PWD` 全路径，root 分支沿用 fish 的 `prompt_pwd` 缩写。

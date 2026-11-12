@@ -2,7 +2,7 @@
 
 auto_sync = false
 
-search_mode = "daemon-fuzzy"
+search_mode = "fuzzy"
 filter_mode = "directory"
 exit_mode = "return-original"
 
@@ -60,7 +60,3 @@ filters = [ "global", "host", "session", "workspace", "directory" ]
 
 [ai]
 enabled = false
-
-[daemon]
-enabled = true
-autostart = true
