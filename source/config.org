@@ -2057,6 +2057,7 @@ polkit.addRule(function(action, subject) {
 
    ;; 输入法
    "fcitx5"
+   "msime-bin"
 
    ;; 工具
    "cliphist"
@@ -3177,6 +3178,12 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
                (home-graphical-session-configuration
                 (wayland? #t)
                 (x11? #t)))
+
+      (service home-msime-service-type
+                  (home-msime-configuration
+                   (online? #t)
+                   (voice? #f)
+                   (clipboard? #t)))
 
       (service home-nosdshell-service-type)
 
