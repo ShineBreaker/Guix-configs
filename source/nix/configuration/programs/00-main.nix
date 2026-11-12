@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 
 {
   imports = [
@@ -13,6 +13,9 @@
 
       ## Editor
       apostrophe
+
+      ## Graphics
+      inputs.graphite.packages.${pkgs.stdenv.hostPlatform.system}.default
 
       ## Android
       pmbootstrap

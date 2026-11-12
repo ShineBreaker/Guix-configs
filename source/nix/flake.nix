@@ -15,6 +15,9 @@
       url = "github:numtide/llm-agents.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Graphite 矢量绘图，跟随上游 master（nixpkgs 版本滞后且需本地构建）
+    graphite.url = "github:GraphiteEditor/Graphite";
   };
 
   outputs =
