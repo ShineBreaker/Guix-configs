@@ -58,6 +58,13 @@ timeout 3000 blue prebuild
 - 构建结果：完成 / 超时 / 失败
 - 耗时（分钟）
 - 本轮实际要构建的派生（从 `blue prebuild` 输出里摘「将构建以下派生」段落；没有该段落说明全部命中缓存）
+- **耗时归因**：把构建的派生分成三类列出——
+  1. 本地定制内核（`linux-cachyos*` 及其模块）：真正编译，几十 W钟，属正常；
+  2. `-bin` 类预编译包（名字含 `-bin`，构建期只解包 + patchelf）：几分钟内，属正常；
+  3. 其余需要真正编译的包：这是异常信号。
+- **异常判据**（命中任一条就在报告里单列「异常」）：
+  - 本轮构建了 `linux-cachyos`，但它的版本与当前运行内核（`readlink -f /run/current-system/kernel` 对应 profile 下的 `lib/modules/`）**相同**——说明内核没变却重编了；
+  - 出现第 3 类包（非本地内核、非 `-bin` 的实编译），说明 substitute 覆盖不足，weather 口径与实际 closure 不一致，需要人工检查。
 - 一句操作提示：**直接 `sudo blue rebuild`；rebuild 前不要跑 `blue update`，否则 lock 变了预构建作废**
 
 ## 硬性约束
