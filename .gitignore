@@ -91,3 +91,6 @@ dotfiles/mutable/agents/hermes/.local/share/hermes/*.pid
 
 # dsh 自动化投递报告（运行产物，含 IM 投递目标标识）
 dotfiles/mutable/agents/dsh/.local/share/dsh/automation-reports/
+
+# 自动化任务跨运行状态。不能放 tmp/：blue rebuild/home 成功后会删除整个 tmp/
+.automation-state/

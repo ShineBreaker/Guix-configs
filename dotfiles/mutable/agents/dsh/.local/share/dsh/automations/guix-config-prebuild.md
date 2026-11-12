@@ -34,16 +34,19 @@
 ### 第零步：变更检测（先做，避免每天空跑）
 
 ```bash
+STATE_DIR=.automation-state/guix-config-prebuild
 FP=$(sha256sum source/channel.lock source/config.org | sha256sum | cut -d' ' -f1)
-LAST=$(cat tmp/state/prebuild-fingerprint 2>/dev/null || true)
+LAST=$(cat "$STATE_DIR/fingerprint" 2>/dev/null || true)
 echo "当前指纹 $FP / 上次 ${LAST:-无}"
 ```
+
+**状态目录不能放 `tmp/`**：`blue rebuild` / `blue home` 成功后 `apply-config` 会 `delete-file-recursively` 整个 `tmp/`，状态会跟着没。`.automation-state/` 在仓库根、已被 gitignore，rebuild 不碰。
 
 - 与 `LAST` 相同 → 报告写一行「配置未变（$FP），无需预构建」，**不投递 QQ**，直接结束。
 - 不同或首次 → 继续下一步；`blue prebuild` 退出码 0 之后写指纹：
 
 ```bash
-mkdir -p tmp/state && echo "$FP" > tmp/state/prebuild-fingerprint
+mkdir -p "$STATE_DIR" && echo "$FP" > "$STATE_DIR/fingerprint"
 ```
 
 只有构建成功才写指纹；超时（124）或失败一律不写，下一轮接着补。

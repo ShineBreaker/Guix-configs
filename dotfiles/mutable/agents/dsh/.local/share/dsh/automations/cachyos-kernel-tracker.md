@@ -40,7 +40,7 @@ git status --short source/files/kernel/
 用户 2026-11-12 定的节奏：**内核每 1-2 周更新一次即可，不追上游每个点版本**。调度器每周一跑一次，但实际是否升级由下面这个状态文件卡住：
 
 ```bash
-STATE=tmp/state/kernel-last-bump
+STATE=.automation-state/cachyos-kernel-tracker/last-bump
 if [ -f "$STATE" ]; then
   LAST=$(cat "$STATE")
   DAYS=$(( ( $(date +%s) - $(date -d "$LAST" +%s) ) / 86400 ))
@@ -55,8 +55,10 @@ fi
 升级并提交成功后，在收尾前写日期：
 
 ```bash
-mkdir -p tmp/state && date +%F > tmp/state/kernel-last-bump
+mkdir -p "$(dirname "$STATE")" && date +%F > "$STATE"
 ```
+
+状态目录不能放 `tmp/`：`blue rebuild` / `blue home` 成功后会删除整个 `tmp/`。`.automation-state/` 在仓库根、已被 gitignore，rebuild 不碰。
 
 ### 第一步：判定要不要升级（轻量，必须先做）
 
