@@ -21,6 +21,12 @@ window-theme = ghostty
 unfocused-split-opacity = 0.6
 alpha-blending = linear-corrected
 
+# ===== 光标动效 =====
+# Ghostty 无内置光标拖影（kitty 的 cursor_trail），经 custom-shader 复刻：
+# cursor_tail.glsl 是 kitty cursor_trail 的等价实现，来自 sahaj-b/ghostty-cursor-shaders（MIT）。
+# 路径相对本文件所在目录（~/.config/ghostty/）；改效果调 shaders/cursor_tail.glsl 顶部常量。
+custom-shader = shaders/cursor_tail.glsl
+
 # ===== 标签栏（对齐 kitty tab_bar_edge bottom + min_tabs 2 + 左对齐紧凑）=====
 gtk-tabs-location = bottom
 gtk-wide-tabs = false
