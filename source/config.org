@@ -2045,7 +2045,7 @@ polkit.addRule(function(action, subject) {
    "cliphist"
    "clipnotify"
    "dex"
-   "flea-bin"
+   "pcmanfm-qt"
    "rofi"
    "solaar"
    "sunshine-bin"
