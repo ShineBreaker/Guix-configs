@@ -841,7 +841,6 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
    ;; 桌面服务
    "brightnessctl"
-   "gnome-keyring"
    "libsecret"
    "power-profiles-daemon"
    "poweralertd"
@@ -1794,6 +1793,7 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 - *会话与登录（Greetd + Elogind）* :: 移除默认的 GDM 与 mingetty，改由 =greetd= 在 =TTY7= 自动拉起 ~dbus-run-session niri --session~ ，登出后回落至 =tuigreet= 终端登录界面。 =elogind= 侧将单击电源键与外接电源合盖设为锁屏（ =lock= ），长按电源键关机由主板固件处理（ =elogind= 不暴露长按配置字段）。
 - *Guix 守护进程调优* :: 绑定本地代理（ =127.0.0.1:7890= ）加速源码与 substitute 拉取，并将 ~--gc-keep-derivations~ 与 ~--gc-keep-outputs~ 均设为 =no= ，让 =guix gc= 彻底回收无主构建产物。
 - *生物识别认证（Goodix 指纹）* :: 将自定义编译的 =fprintd-1.94= 的 =pam_fprintd.so= 以 ~sufficient~ 策略插入 =greetd= 、 =login= 与 =polkit-1= 的 PAM 认证链首位（指纹通过即放行，失败回退密码； =sudo= / =su= 保持纯密码认证，避免终端输入密码时与指纹扫描器互相抢占并耗尽设备重试次数）。
+- *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码，钥匙串每次开机都是锁定的，只能在首次访问时交互解锁。交互解锁依赖 =gcr= 3.x 的 =gcr-prompter= 实现 =org.gnome.keyring.SystemPrompter= 。 =gnome-keyring= 移除后 =gcr= 不再被间接带入，而 =gcr= 4 又删掉了 =gcr-prompter= 与 =SystemPrompter= 服务，故在 Home 包中显式锁 =gcr@3.41.2= 。缺它时 oo7 的 =Prompt= 无人应答，所有触碰钥匙串的程序会一直阻塞，表现为打不开。
 - *内存与温控保护* :: 启用 =earlyoom= （优先回收浏览器、Electron 与社交软件进程，保护合成器、音频栈与 Emacs 守护进程）以及 =thermald= 自适应散热管理。
 - *外设与挂载细节* :: 补充 =udisks2= 的 =ntfs3= 内核驱动挂载参数白名单，并在 =/etc/hosts= 中屏蔽 LinuxQQ 的自动更新检测域名。
 
@@ -1888,7 +1888,32 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
 
          (service gamemode-service-type)
 
-         (service gnome-keyring-service-type)
+         (simple-service 'oo7-pam pam-root-service-type
+                         (list (pam-extension
+                                (transformer
+                                 (lambda (pam)
+                                   (let ([oo7-module (file-append oo7 "/lib/security/pam_oo7.so")])
+                                     (cond
+                                      ((member (pam-service-name pam) '("greetd" "login"))
+                                       (pam-service
+                                        (inherit pam)
+                                        (auth (append (pam-service-auth pam)
+                                                      (list (pam-entry
+                                                             (control "optional")
+                                                             (module oo7-module)))))
+                                        (session (append (pam-service-session pam)
+                                                         (list (pam-entry
+                                                                (control "optional")
+                                                                (module oo7-module)
+                                                                (arguments '("auto_start"))))))))
+                                      ((member (pam-service-name pam) '("passwd"))
+                                       (pam-service
+                                        (inherit pam)
+                                        (password (append (pam-service-password pam)
+                                                          (list (pam-entry
+                                                                 (control "optional")
+                                                                 (module oo7-module)))))))
+                                      (else pam))))))))
 
          (service greetd-service-type
                   (greetd-configuration
@@ -2059,6 +2084,8 @@ polkit.addRule(function(action, subject) {
    ;; XDG 相关组件
    "nosd-helpers"
    "glib:bin"
+   "gcr@3.41.2"
+   "oo7"
    "xdg-desktop-portal-gnome"
    "xdg-desktop-portal-gtk"
    "xdg-utils"
@@ -2071,7 +2098,8 @@ polkit.addRule(function(action, subject) {
 
    ;; QT框架相关
    "qt5ct"
-   "qt6ct"))
+   "qt6ct"
+   "kvantum"))
 #+end_src
 
 *** 终端相关软件包
@@ -2170,6 +2198,7 @@ polkit.addRule(function(action, subject) {
    "pkg-config"
 
    ;; AI Agent
+   "crommacode"
    "cua-driver-bin"
    "magpie-bin"
    "qoder-cn"
@@ -2501,7 +2530,9 @@ lalt grv  lctl _  _  _  _  _)
 
 **** 桌面常驻组件
 
-集中声明五项桌面辅助与容器会话守护进程： =kdeconnect= （默认不自启，按需拉起）、 =mpris-proxy= （蓝牙耳机媒体键转发）、 =poweralertd= （低电量通知）、 =clipsync= （X11/Wayland 剪切板双向桥接）与 =waydroid-session= ：
+集中声明桌面辅助与容器会话守护进程： =oo7-daemon= （freedesktop Secret Service 服务端，随 =graphical-session= 拉起，登录时由 PAM 递送密码解锁钥匙串）、 =kdeconnect= （默认不自启，按需拉起）、 =mpris-proxy= （蓝牙耳机媒体键转发）、 =poweralertd= （低电量通知）、 =clipsync= （X11/Wayland 剪切板双向桥接）与 =waydroid-session= ：
+
+=oo7-daemon= 同时被 oo7 包自带的 D-Bus 激活文件（ =org.freedesktop.secrets.service= ）和本服务拉起。激活发生在会话启动时，本服务因要在 =graphical-session= 之后才启动，通常晚几百毫秒，于是抢不到总线名并以 =NameTaken= 退出。这里声明为 =one-shot= ：抢不到名时退出按正常收尾处理，Shepherd 记为 stopped 而不是反复重启后禁用；激活实例若被回收，下一次有程序请求 Secret Service 时会再被激活。
 
 - =waydroid-session= :: 容器守护进程由系统层的 =waydroid-service-type= 提供。用户侧在 =graphical-session= 就绪后通过 =waydroid-session-keepalive= 包装脚本拉起会话（而不直接调用 ~waydroid session start~ ，因为后者在会话已存在时因 D-Bus 名称冲突立即返回 =0= ，会触发 Shepherd 反复重启刷屏）。由于 store 中的 ~local-file~ 副本不带可执行权限位，命令显式通过 =bash= 解释执行。
 
@@ -2509,6 +2540,14 @@ lalt grv  lctl _  _  _  _  _)
 #+begin_src scheme
 (list (simple-service 'essential-desktop-services home-shepherd-service-type
                       (list
+                       (home-daemon-service 'oo7-daemon
+                                            (list (file-append oo7
+                                                               "/libexec/oo7-daemon"))
+                                            #:requirement '(graphical-session)
+                                            #:one-shot? #t
+                                            #:documentation
+                                            "freedesktop Secret Service 服务端（org.freedesktop.secrets）")
+
                        (home-daemon-service 'kdeconnect
                                             (list (file-append kdeconnect
                                                                "/bin/kdeconnect-indicator"))
