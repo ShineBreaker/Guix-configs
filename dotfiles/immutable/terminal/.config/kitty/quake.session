@@ -1,11 +1,12 @@
 # quick-access-terminal 初始会话：两个标签页
 # 由 quick-access-terminal.conf 的 kitty_override startup_session 引用
-# tmux/herdr 均为 attach-or-create 语义，关闭面板后会话在服务端持久
+#
+# 面板是隐藏而非销毁，shell 进程随面板存活，关掉再唤回仍在原处。
+# kitty 自身的左侧标签栏已接管标签导航，不再往面板里套 tmux；
+# 原先的 tmux Quake 会话仍在服务端，需要时用 attach-entry Quake 手动进入。
 
-new_tab Quake·tmux
-# 入口链（预检/--create 创建 → session 级 opt-in → follow → 纯 attach）已收敛
-# 进 attach-entry，与 99-selector.fish 同一路径；attach 经 exec 收尾、退出码透传
-launch sh -c 'exec ~/.config/tmux/scripts/attach-entry --create Quake'
+new_tab Quake
+launch
 
 new_tab Quake·herdr
 launch herdr --session Quake
