@@ -44,13 +44,14 @@ detect_kind() {
     comm="$(cat "/proc/${pid}/comm" 2>/dev/null || true)"
     case "${comm}" in
       qoder*) printf 'qoder'; return ;;
-      codium|VSCodium*) printf 'codium'; return ;;
-      zcode) printf 'zcode'; return ;;
-      wu) printf 'wu'; return ;;
+      codium*|VSCodium*) printf 'codium'; return ;;
+      zcode*) printf 'zcode'; return ;;
+      # 实测：Guix 的 wu 包进程名是 wu-editor，不是 wu
+      wu*) printf 'wu'; return ;;
       emacs*) printf 'emacs'; return ;;
       kitty) printf 'kitty'; return ;;
       ghostty) printf 'ghostty'; return ;;
-      code) printf 'code'; return ;;
+      code|code-insiders|code-oss) printf 'code'; return ;;
       wezterm*) printf 'wezterm'; return ;;
       foot|footclient) printf 'foot'; return ;;
       alacritty) printf 'alacritty'; return ;;

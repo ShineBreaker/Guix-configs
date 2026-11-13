@@ -178,6 +178,7 @@ result="$(printf '%s\n' "${lines[@]}" \
     --delimiter=$'\t' \
     --with-nth=2.. \
     --ansi \
+    --bind 'start:pos(2)' \
   || true)"
 
 [[ -z "$result" ]] && exit 0

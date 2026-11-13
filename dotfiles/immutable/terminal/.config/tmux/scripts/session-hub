@@ -20,8 +20,15 @@ set -euo pipefail
 selector="${HOME}/.config/tmux/scripts/session-selector"
 attach_entry="${HOME}/.config/tmux/scripts/attach-entry"
 
-result="$("${selector}" 2>/dev/null || true)"
-[[ -n "${result}" ]] || exit 0
+# __header__ 是分组标题哨兵（见 session-selector 输出契约）。fzf 允许选中它，
+# 按契约消费方要重弹；连按三次仍是标题就放弃，绝不把标题当会话名传下去。
+result=""
+for _ in 1 2 3; do
+  result="$("${selector}" 2>/dev/null || true)"
+  [[ -n "${result}" ]] || exit 0
+  [[ "${result}" == "__header__" ]] || break
+done
+[[ "${result}" == "__header__" ]] && exit 0
 
 # selector 协议：<kind>|<target>，| 只切第一刀（target 允许含 |）
 kind="${result%%|*}"

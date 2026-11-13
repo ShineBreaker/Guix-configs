@@ -33,6 +33,8 @@ tmux 的 session 名不允许 `:` 与 `.`（两者是 target 语法 `session:win
 
 VS Code 系终端（Qoder / VSCodium / zcode / wu）一律走第 2 条：它们都设 `TERM_PROGRAM=vscode`，无法互相区分；而 `terminal.integrated.inheritEnv=false` 会清掉大部分继承变量，环境变量本身也不可靠。进程名反而是稳定的。
 
+**进程名一律按前缀匹配，实测值与直觉不同**：Guix 的 wu 包进程名是 `wu-editor` 而不是 `wu`，Electron 系还会派生出 `MainThread` 之类的线程名子进程。所以模式写成 `wu*` / `qoder*` / `codium*` / `zcode*`，精确匹配 `wu` 会漏掉真实进程。排查方法：`ps -eo pid,ppid,comm` 找出终端 shell 的父进程名，别猜。
+
 未识别的宿主回落 `term` 并照常接入：统一环境与进程存活对陌生终端同样有价值。
 
 ### slug 规则
@@ -92,7 +94,9 @@ fzf 空结果（ESC / 取消）同样静默 `exit 0`。非 tty 时 ANSI 颜色�
 
 ### fzf 参数
 
-`--reverse --no-multi --delimiter=$'\t' --with-nth=2.. --ansi --header="选择会话环境" --height=~60%`：行内第一列是协议 key、第二列起是显示文本，`--with-nth=2..` 只展示后者。
+`--reverse --no-multi --delimiter=$'\t' --with-nth=2.. --ansi --header="选择会话环境" --height=~60% --bind 'start:pos(2)'`：行内第一列是协议 key、第二列起是显示文本，`--with-nth=2..` 只展示后者。
+
+`start:pos(2)` 让初始光标落在第 2 项——第 1 项恒为 `Tmux 会话` 分组标题，不跳过去的话用户按 Enter 会选中标题而不是第一条会话（真机实测踩到过，表现是「菜单弹出、回车无效」）。
 
 ## attach-entry
 
@@ -140,6 +144,8 @@ attach-entry <session> [-n win] [-c dir] [--create] [--sidebar]
 | tmux 外 | `herdr`   | `exec herdr --session <ws>`                                  |
 
 位置靠 `$TMUX` 判定，不额外传参：`display-popup` 里的进程继承 `TMUX`，shell 里调用则没有。
+
+`__header__` 是分组标题哨兵，fzf 允许选中它。中枢按 selector 的契约处理：选中标题就重弹，连按三次仍是标题则放弃，绝不把标题当会话名传下去（真机实测踩到过，表现同样是「回车没反应」）。
 
 `herdr|default` 视为「用 herdr 自己的默认 workspace」，转成不带 `--session` 的调用；其余 workspace 名直接透传。选择 `shell` 或取消（空输出）时静默 `exit 0`，调用方继续留在原地。
 
