@@ -51,4 +51,16 @@
 
 ## 99-selector.fish（已移除）
 
-2026-11-13 起 kitty 使用原生左侧标签栏替代 tmux 侧栏，启动不再自动弹出 tmux / herdr / shell 选择器；`fish/conf.d/99-selector.fish` 已删除。`~/.config/tmux/scripts/session-selector` 仍保留为手动可调用的脚本，输出契约见 [tmux-scripts.md](tmux-scripts.md) §session-selector。
+2026-11-13 起 kitty 使用原生左侧标签栏替代 tmux 侧栏，启动不再自动弹出 tmux / herdr / shell 选择器；`fish/conf.d/99-selector.fish` 已删除。`~/.config/tmux/scripts/session-selector` 改由会话中枢（`prefix+S` / `hub`）调用，输出契约见 [tmux-scripts.md](tmux-scripts.md) §session-selector。
+
+## 99-terminal-entry.fish
+
+把任何宿主应用里起的交互 fish 接入统一 tmux server：调 `terminal-entry` 求当前终端应有的会话名，再交给 `attach-entry --create` 附着。宿主窗口关掉时 tmux server 与进程继续存活，环境由 server 统一供给而不是逐宿主继承。
+
+**必须挂在 `fish_prompt` 事件上，不能在 conf.d 顶层直接执行**。实测 fish 4.7.1 的加载顺序是 conf.d → config.fish（vendor 的 `share/config.fish` 在末尾 source conf.d，用户 `~/.config/fish/config.fish` 更晚），顶层 exec 会把 config.fish 里的 `fish_add_path` 一起吞掉。`fish_prompt` 在配置全部就绪、首个提示符渲染前触发，既保顺序又只在交互会话发生。函数体第一行 `functions -e` 自我删除，保证一次会话只跑一次。
+
+守卫链（任一成立即跳过）：`$TMUX` 已设（防嵌套）、`TERMINAL_ENTRY_DISABLE`（逃生门）、`$SSH_CONNECTION` / `$SSH_TTY`（远程会话默认不接管）、`$CONTAINER_ID`（distrobox / toolbox 内）。设 `TERMINAL_ENTRY_FORCE` 可越过后三条。
+
+**不用 `exec` 调 attach-entry**：正常 detach 后回到本 shell 而不是掉回桌面。
+
+`terminal-entry` 返回空（脚本缺失或失败）时按「不接入」处理，宁可留普通 shell 也不吞掉终端。

@@ -7,9 +7,10 @@ set -euo pipefail
 
 # session-selector — 统一会话选择器；设计与契约细节见 docs/scripts/tmux-scripts.md §session-selector
 #
-# 输出契约（stdout 单行，消费方为 conf.d/99-selector.fish）：
-#   tmux|default|new|<name>   herdr|default|new|<name>   shell   __header__
+# 输出契约（stdout 单行，消费方为 tmux/scripts/session-hub）：
+#   tmux|main|new|<name>   herdr|<workspace>|new   shell   __header__
 #   空输出 = ESC/取消 → 留普通 shell。kind 段允许含 |（分隔符即协议符）。
+#   target 一律是可直接传给 tmux/herdr 的真实名字，不设内部别名。
 
 # 非 tty 时颜色退化为空，便于管道测试
 if [[ -t 1 ]]; then
@@ -27,33 +28,82 @@ add() { lines+=("$1"$'\t'"$2"); }
 # --- tmux 段 ---
 if command -v tmux >/dev/null 2>&1; then
   has_mux=1
-  add "__header__" "${C_DIM}Tmux 会话${C_RST}"
 
-  main_status=""
-  others=()
-  while IFS='|' read -r name attached; do
-    [[ -z "$name" ]] && continue
-    # 契约：| 是输出分隔符；tmux 不禁止 | 命名，名含 | 必须过滤否则协议错位
-    [[ "$name" == *"|"* || "$attached" == *"|"* ]] && continue
-    if [[ "$name" == "main" ]]; then
-      [[ "${attached:-0}" -gt 0 ]] && main_status="[运行中]"
-    else
-      others+=("$name|${attached:-0}")
+  sessions="$(tmux list-sessions -F \
+    $'#{session_name}\t#{session_attached}\t#{session_path}' 2>/dev/null || true)"
+
+  # 每个会话当前活动 pane 在跑的命令：中枢要回答「这个会话里现在是什么」
+  declare -A pane_cmd=()
+  while IFS=$'\t' read -r s flag c; do
+    if [[ "$flag" == "11" ]]; then
+      pane_cmd["$s"]="$c"
     fi
-  done < <(tmux list-sessions -F '#{session_name}|#{session_attached}' 2>/dev/null || true)
+  done < <(tmux list-panes -a -F \
+    $'#{session_name}\t#{window_active}#{pane_active}\t#{pane_current_command}' \
+    2>/dev/null || true)
 
-  msfx=""
-  [[ -n "$main_status" ]] && msfx="  ${C_DIM}${main_status}${C_RST}"
-  add "tmux|default" "├── 默认会话 (main)${msfx}"
-
-  add "__header__" "${C_DIM}└── 其他会话${C_RST}"
-
-  for entry in "${others[@]+"${others[@]}"}"; do
-    name="${entry%%|*}"
-    attached="${entry##*|}"
+  # 会话标签：<slug>  <路径>  · <命令>  [运行中]
+  session_label() {
+    local name="$1" attached="$2" path="$3" slug short st cmd
+    slug="${name#*@}"                      # 组头已显示 kind，条目只留 slug
+    short="${path/#$HOME/\~}"
+    short="${short%/}"
+    cmd="${pane_cmd[$name]:-}"
     st=""
     [[ "${attached:-0}" -gt 0 ]] && st="  ${C_DIM}[运行中]${C_RST}"
-    add "tmux|$name" "    ├── $name${st}"
+    printf '    ├── %s  %s%s%s' "$slug" "${C_DIM}${short}${C_RST}" \
+      "${cmd:+  ${C_DIM}· ${cmd}${C_RST}}" "$st"
+  }
+
+  add "__header__" "${C_DIM}Tmux 会话${C_RST}"
+
+  # main 恒列出：未创建时点它即建，不藏入口
+  main_attached=""
+  main_path=""
+  others=""
+  while IFS=$'\t' read -r name attached path; do
+    [[ -z "$name" ]] && continue
+    [[ "$name" == *"|"* ]] && continue     # | 是输出协议符，含它的名会错位
+    if [[ "$name" == "main" ]]; then
+      main_attached="${attached:-0}"
+      main_path="$path"
+    else
+      others+="${name}"$'\t'"${attached:-0}"$'\t'"${path}"$'\n'
+    fi
+  done <<<"$sessions"
+
+  if [[ "${main_attached}" -gt 0 ]]; then
+    main_st="  ${C_DIM}[运行中]${C_RST}"
+  elif [[ -n "${main_path}" ]]; then
+    main_st="  ${C_DIM}[占位中]${C_RST}"
+  else
+    main_st="  ${C_DIM}[未创建]${C_RST}"
+  fi
+  add "tmux|main" "├── main  ${C_DIM}${main_path/#$HOME/\~}${C_RST}${main_st}"
+
+  # 其余会话按 kind 分组（wu@foo → 组头 wu），手工命名的会话并入 manual
+  declare -A by_kind=()
+  kind_order=()
+  while IFS=$'\t' read -r name attached path; do
+    [[ -z "$name" ]] && continue
+    if [[ "$name" == *"@"* ]]; then
+      k="${name%%@*}"
+    else
+      k="manual"
+    fi
+    if [[ -z "${by_kind[$k]+x}" ]]; then
+      kind_order+=("$k")
+      by_kind[$k]=""
+    fi
+    by_kind[$k]+="${name}"$'\t'"${attached}"$'\t'"${path}"$'\n'
+  done <<<"$others"
+
+  for k in "${kind_order[@]+"${kind_order[@]}"}"; do
+    add "__header__" "${C_DIM}└── ${k}${C_RST}"
+    while IFS=$'\t' read -r name attached path; do
+      [[ -z "$name" ]] && continue
+      add "tmux|$name" "$(session_label "$name" "$attached" "$path")"
+    done <<<"${by_kind[$k]}"
   done
 
   add "tmux|new" "    └── 新建会话"
@@ -82,7 +132,9 @@ if command -v herdr >/dev/null 2>&1; then
     fi
   fi
   dsfx="  ${C_DIM}${dstatus}${C_RST}"
-  add "herdr|default" "├── 默认会话 (${dname})${dsfx}"
+  # target 用真实 workspace 名：default 只是 herdr 侧别名，中枢要能直接转达
+  [[ "$dname" == *"|"* ]] && dname="default"
+  add "herdr|${dname}" "├── 默认会话 (${dname})${dsfx}"
 
   add "__header__" "${C_DIM}└── 其他会话${C_RST}"
 

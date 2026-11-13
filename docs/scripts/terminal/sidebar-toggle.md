@@ -3,7 +3,7 @@
 
 # sidebar-toggle — tmux 侧边栏 pane 生命周期与事件适配器
 
-`dotfiles/immutable/terminal/.config/tmux/scripts/sidebar-toggle` · immutable → `~/.config/tmux/scripts/sidebar-toggle`（改后须 `blue home`） · `tmux.conf` 的键位与 hook、鼠标绑定、`attach-entry` 的 follow 步骤
+`dotfiles/immutable/terminal/.config/tmux/scripts/sidebar-toggle` · immutable → `~/.config/tmux/scripts/sidebar-toggle`（改后须 `blue home`） · `tmux.conf` 的键位与 hook、鼠标绑定、`attach-entry --sidebar` 的 follow 步骤
 
 Bash 侧**只管 pane 的生命周期**（创建、销毁、floating pane 调整）；渲染与点击交互全在长驻 Guile daemon `sidebar-render.scm daemon`（见 [tmux-sidebar.md](tmux-sidebar.md)），两者经每 pane 独有的 FIFO 通信。
 
@@ -35,7 +35,7 @@ hook 里的调用都走 `run-shell -b`，静默无输出。
 | `bind G`            | `toggle-group`                                   |
 | `bind T` / `bind D` | 写 `@sidebar_window_title` / `_desc` 后 `signal` |
 | `MouseDown1Pane`    | `click`，随后 `signal`                           |
-| `attach-entry`      | `follow`                                         |
+| `attach-entry --sidebar` | `follow`                                  |
 
 13 个 `set-hook`：
 

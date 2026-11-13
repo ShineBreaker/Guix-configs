@@ -24,6 +24,7 @@
 | `git-resign.fish`                 | `git-resign`                    | 单参数 `<base-ref>`，补 `HEAD~N` 候选                                        |
 | `home-health.fish`                | `home-health`                   | 无参数，`complete -f` 只补命令名                                             |
 | `hotspot.fish`                    | `hotspot`                       | `on`/`off`/`status` 三个动作                                                 |
+| `hub.fish`                        | `hub`                           | 无参数，`complete -f` 只补命令名（中枢是交互菜单）                            |
 | `jbuild.fish`                     | `jbuild`                        | 动态补 `src/*.java` 的 basename                                              |
 | `jdk.fish`                        | `jdk`                           | `set` / `current` 子命令；`set` 补版本候选 `8 11 17 21 25`                   |
 | `jrun.fish`                       | `jrun`                          | 动态补 `bin/*.class` 的 basename                                             |

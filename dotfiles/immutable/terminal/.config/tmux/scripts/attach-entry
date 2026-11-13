@@ -6,14 +6,17 @@
 set -euo pipefail
 
 # attach-entry — tmux 会话统一入口（attach-or-create 三步收敛）
-# 用法: attach-entry <session> [-n win] [-c dir] [--create]
-# 设计语义与调用链见 docs/scripts/tmux-scripts.md §attach-entry
+# 用法: attach-entry <session> [-n win] [-c dir] [--create] [--sidebar]
+# 设计语义与调用链见 docs/scripts/terminal/tmux-entry.md §attach-entry
 #
 # 纪律：绝不串联 tmux 命令链（分号串联有竞态闪退）；attach 恒为最后一条
 # 独立命令，退出码经 exec 透传（0 = 正常 detach；≠0 = 调用方回退/重选）。
+#
+# 侧栏默认关闭：自动接入的会话可能有几十个，默认铺侧栏既慢又吵；
+# 需要时前缀 B / --sidebar 显式打开。
 
 usage() {
-  printf 'usage: attach-entry <session> [-n win] [-c dir] [--create]\n' >&2
+  printf 'usage: attach-entry <session> [-n win] [-c dir] [--create] [--sidebar]\n' >&2
   exit 2
 }
 
@@ -21,8 +24,13 @@ ses=""
 win=""
 cwd=""
 create=0
+sidebar=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --sidebar)
+      sidebar=1
+      shift
+      ;;
     -n)
       [[ $# -ge 2 ]] || usage
       win="$2"
@@ -67,7 +75,9 @@ if ! tmux has-session -t "$ses" 2>/dev/null; then
 fi
 
 # opt-in 侧栏 + follow；中间步骤失败不阻断 attach，由 attach 退出码决定回退
-tmux set-option -t "$ses" @sidebar_visible 1 2>/dev/null || true
-"${HOME}/.config/tmux/scripts/sidebar-toggle" follow >/dev/null 2>&1 || true
+if [[ ${sidebar} -eq 1 ]]; then
+  tmux set-option -t "$ses" @sidebar_visible 1 2>/dev/null || true
+  "${HOME}/.config/tmux/scripts/sidebar-toggle" follow >/dev/null 2>&1 || true
+fi
 
 exec tmux attach-session -t "$ses"

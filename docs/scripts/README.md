@@ -62,7 +62,7 @@
 
 | 脚本                                                      | 源码                                                | 部署                        | 手册                                            |
 | --------------------------------------------------------- | --------------------------------------------------- | --------------------------- | ----------------------------------------------- |
-| session-selector / attach-entry / window-jump / which-key | `dotfiles/immutable/terminal/.config/tmux/scripts/` | immutable（须 `blue home`） | [tmux-scripts.md](terminal/tmux-scripts.md)     |
+| terminal-entry / session-hub / session-selector / attach-entry / window-jump / which-key | `dotfiles/immutable/terminal/.config/tmux/scripts/` | immutable（须 `blue home`） | [tmux-scripts.md](terminal/tmux-scripts.md)     |
 | sidebar-toggle                                            | 同上                                                | 同上                        | [sidebar-toggle.md](terminal/sidebar-toggle.md) |
 | sidebar-render.scm + sidebar/*.scm                        | 同上                                                | 同上                        | [tmux-sidebar.md](terminal/tmux-sidebar.md)     |
 

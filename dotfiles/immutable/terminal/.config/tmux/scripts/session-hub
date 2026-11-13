@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+# session-hub — 会话中枢：列出 tmux 会话与 herdr workspace，选中即切换或接入
+#
+# 触达（刻意不常驻，默认界面保持干净）：
+#   tmux 内   prefix + S      （tmux.conf 的 display-popup）
+#   shell 内  hub             （fish/functions/hub.fish）
+#
+# 行为：
+#   在 tmux 内  → switch-client 跳会话；选 herdr 则在新 tmux 窗口里起 herdr
+#   在 tmux 外  → attach-entry 接入 tmux；选 herdr 则直接起 herdr
+#
+# 设计见 docs/scripts/terminal/tmux-entry.md §session-hub
+
+selector="${HOME}/.config/tmux/scripts/session-selector"
+attach_entry="${HOME}/.config/tmux/scripts/attach-entry"
+
+result="$("${selector}" 2>/dev/null || true)"
+[[ -n "${result}" ]] || exit 0
+
+# selector 协议：<kind>|<target>，| 只切第一刀（target 允许含 |）
+kind="${result%%|*}"
+target="${result#*|}"
+
+# 中枢内新建会话：默认取当前目录名，与自动接入的 slug 规则一致
+new_session() {
+  local name=""
+  printf '新会话名 [term@%s]: ' "$(basename "${PWD}")" >&2
+  read -r name || true
+  [[ -n "${name}" ]] || name="term@$(basename "${PWD}")"
+  printf '%s' "${name}"
+}
+
+case "${kind}" in
+  tmux)
+    if [[ "${target}" == "new" ]]; then
+      target="$(new_session)"
+      [[ -n "${target}" ]] || exit 0
+    fi
+    if [[ -n "${TMUX:-}" ]]; then
+      tmux has-session -t "${target}" 2>/dev/null || tmux new-session -d -s "${target}" -c "${HOME}"
+      tmux switch-client -t "${target}"
+    else
+      exec "${attach_entry}" "${target}" --create -c "${HOME}"
+    fi
+    ;;
+  herdr)
+    [[ "${target}" == "default" ]] && target=""
+    if [[ -n "${TMUX:-}" ]]; then
+      if [[ -n "${target}" ]]; then
+        # window 名避开 : —— tmux target 用 : 分隔 session:window，名字含它会歧义
+        tmux new-window -n "herdr-${target}" -- herdr --session "${target}"
+      else
+        tmux new-window -n "herdr" -- herdr
+      fi
+    else
+      if [[ -n "${target}" ]]; then
+        exec herdr --session "${target}"
+      else
+        exec herdr
+      fi
+    fi
+    ;;
+  shell)
+    # 用户显式选择「不接入」：退出到普通 shell，交由调用方继续
+    exit 0
+    ;;
+esac

@@ -479,6 +479,7 @@ blue build
               <<waydroid-session-service>>
               <<kanata-services>>
               <<dsh-web-service>>
+              <<tmux-server-service>>
               <<adhoc-services>>
               <<cpu-dma-latency-service>>
               <<logind-lock-bridge-service>>
@@ -2807,6 +2808,29 @@ lalt grv  lctl _  _  _  _  _)
                                                            "/dsh/web.log")
                                #:documentation
                                "dsh web server (DeepSeek Harness HTTP/WS on 127.0.0.1:3080).")))))
+#+end_src
+
+**** tmux 会话服务端
+
+终端接入层（=~/.config/tmux/scripts/terminal-entry= 与 fish 的 =conf.d/99-terminal-entry.fish=）把宿主应用里的交互终端统一接到同一个 tmux server，关掉宿主窗口进程不死，环境也由 server 统一供给。
+
+server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qoder / VSCodium / zcode / wu）默认 =terminal.integrated.inheritEnv=false= ，只保留 PATH / HOME / LANG 一类白名单变量，缺 =WAYLAND_DISPLAY= 、 =DBUS_SESSION_BUS_ADDRESS= 、 =NIRI_SOCKET= 、 =XDG_RUNTIME_DIR= 。若 server 被这种 client 拉起，残缺环境会伴随整个登录期。
+
+本服务在 =graphical-session= 就绪后先把 server 建好：此时 niri 已经通过 =herd set-environment= 把图形变量写进 shepherd 环境， =home-daemon-service= 的 =#:start= 是运行时求值，拿到的是注入后的 =environ=。server 全局环境自此固定，之后任何 app 附着都只是继承， =tmux.conf= 的 =update-environment= 也已收缩到只同步 SSH 三项，不再从 client 反向覆盖。
+
+幂等： =main= 已存在时 =has-session= 直接命中，服务什么都不做并以 stopped 收尾；只有缺失时才建会话。声明为 =one-shot= ，进程正常退出算完成，不会被 shepherd 判失败后禁用。
+
+#+NAME: tmux-server-service
+#+begin_src scheme
+(list (simple-service 'tmux-server home-shepherd-service-type
+                      (list (home-daemon-service
+                             'tmux-server
+                             (list "bash" "-c"
+                                   "tmux has-session -t main 2>/dev/null || exec tmux new-session -d -s main -c $HOME")
+                             #:requirement '(graphical-session)
+                             #:one-shot? #t
+                             #:documentation
+                             "tmux server 预热：图形会话就绪后建立 main 会话，供终端接入层继承完整环境。"))))
 #+end_src
 
 **** ad-hoc 外部服务
