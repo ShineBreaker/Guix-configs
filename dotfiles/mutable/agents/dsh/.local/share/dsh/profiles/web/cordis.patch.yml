@@ -821,8 +821,8 @@
               medium: medium
               high: high
               max: max
-          - id: devin/gemini-4-carbon
-            name: Gemini 4 Carbon · Devin
+          - id: devin/gemini-4-argon
+            name: Gemini 4 Argon · Devin
             contextWindow: 1048576
             maxTokens: 458752
             input: [text, image]
@@ -830,8 +830,8 @@
               low: low
               medium: medium
               high: high
-          - id: devin/gemini-4-argon
-            name: Gemini 4 Argon · Devin
+          - id: devin/gemini-4-carbon
+            name: Gemini 4 Carbon · Devin
             contextWindow: 1048576
             maxTokens: 458752
             input: [text, image]
@@ -1051,6 +1051,8 @@
     showPersonaSwitcher: true
     workspaces: {}
     workspaceList:
+      - path: /home/brokenshine/Projects/apps/desktop/nosd
+        title: nosd
       - path: /home/brokenshine/Projects/agents/workspace
         title: workspace
       - path: /home/brokenshine/Projects/agents/workspace/twitter-digest
@@ -1248,12 +1250,6 @@
         backend: mock
         pythonCmd: /home/brokenshine/.local/share/skillopt/venv/bin/python
         module: skillopt_sleep
-- id: agent-default-model
-  name: "@deepseek-ai/dsh-agent-default-model"
-  config:
-    provider: magpie
-    model: devin/swe-2
-    reasoningEffort: max
 # web_fetch 的 SSRF 防护要为 fake-ip DNS 放行。
 # 本机 mihomo TUN 用 fake-ip（配置在 /var/lib/mihomo/config.yaml，地址落在
 # 198.18.0.0/15）：所有走代理的域名都被解析成 198.18.x.x 占位地址，
@@ -1281,6 +1277,7 @@
     enabled: true # 总开关
     idleMs: 3600000 # 闲置多久后压缩（毫秒），默认 1 小时
     minContextTokens: 100000 # 低于此 context 不压缩（压缩落点约 87k-88k）
+    maxCompactions: 1 # 每会话最多自动压缩几次（数日志里的 compaction/start，重启后仍生效）
     scanMs: 30000 # 扫描间隔（毫秒）
 
 # ── dsh-agenote ────────────────────────────────────────────────
@@ -1303,3 +1300,9 @@
       enabled: true # /agenote-summarize|curate|health 斜杠命令
     tools:
       enabled: true # 宿主侧 agenote_write 工具（沙箱外写知识库）
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: magpie
+    model: auto/deepseek-v4.1-flash
+    reasoningEffort: max

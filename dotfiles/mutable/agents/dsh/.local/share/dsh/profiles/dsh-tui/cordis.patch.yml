@@ -415,15 +415,6 @@
               low: low
               high: high
               max: max
-          - id: stepfun-cn/step-5-preview
-            name: Step 5 Preview · StepFun (China)
-            contextWindow: 1000000
-            maxTokens: 65536
-            input: [text, image]
-            reasoningEfforts:
-              low: low
-              medium: medium
-              high: high
           - id: opencode-go/beam-free
             name: Beam Free · OpenCode Go
             contextWindow: 1048576
@@ -467,8 +458,8 @@
               medium: medium
               high: high
               max: max
-          - id: devin/gemini-4-carbon
-            name: Gemini 4 Carbon · Devin
+          - id: devin/gemini-4-argon
+            name: Gemini 4 Argon · Devin
             contextWindow: 1048576
             maxTokens: 458752
             input: [text, image]
@@ -476,8 +467,8 @@
               low: low
               medium: medium
               high: high
-          - id: devin/gemini-4-argon
-            name: Gemini 4 Argon · Devin
+          - id: devin/gemini-4-carbon
+            name: Gemini 4 Carbon · Devin
             contextWindow: 1048576
             maxTokens: 458752
             input: [text, image]
@@ -564,6 +555,6 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: magpie
-    model: devin/swe-2
+    model: auto/deepseek-v4.1-flash
     reasoningEffort: max
 # @@shared:end

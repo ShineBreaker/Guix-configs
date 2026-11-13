@@ -29,8 +29,8 @@
         "@deepseek-ai/dsh-experimental-tool-worktree",
         "@deepseek-ai/dsh-experimental-plugin-market-bundle",
         "@deepseek-ai/dsh-experimental-ralph-bundle",
-        "@local/dsh-cache-compact",
-        "dsh-agenote"
+        "dsh-agenote",
+        "@local/dsh-cache-compact"
       ],
       "patchReload": "live"
     }
