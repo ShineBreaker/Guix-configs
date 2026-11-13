@@ -2089,9 +2089,6 @@ polkit.addRule(function(action, subject) {
    ;; 运行器
    "just"
 
-   ;; 终端
-   "ghostty-bin"
-
    ;; 终端复用器
    "herdr-bin"
    "tmux"

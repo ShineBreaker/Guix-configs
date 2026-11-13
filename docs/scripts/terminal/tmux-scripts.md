@@ -3,9 +3,9 @@
 
 # tmux 入口脚本速查 — 会话选择、附着收敛、窗口跳转与快捷键速查
 
-`dotfiles/immutable/terminal/.config/tmux/scripts/` · immutable → `~/.config/tmux/scripts/`（改后须 `blue home`） · `tmux.conf` 键位绑定与 `conf.d/99-selector.fish`
+`dotfiles/immutable/terminal/.config/tmux/scripts/` · immutable → `~/.config/tmux/scripts/`（改后须 `blue home`） · `tmux.conf` 键位绑定；`session-selector` 可手动调用
 
-本篇的四个脚本构成一条调用链：`session-selector` 弹菜单并输出选择 → `conf.d/99-selector.fish` 消费并清洗会话名 → `attach-entry` 四步收敛进会话 → `sidebar-toggle follow` 建侧栏（见 [sidebar-toggle.md](sidebar-toggle.md)）。
+本篇的四个脚本构成一条调用链：`session-selector` 弹菜单并输出选择 → 调用方清洗会话名 → `attach-entry` 四步收敛进会话 → `sidebar-toggle follow` 建侧栏（见 [sidebar-toggle.md](sidebar-toggle.md)）。2026-11-13 起 kitty 启动不再自动调用 `session-selector`；它保留为手动入口。
 
 ## session-selector
 
@@ -23,7 +23,7 @@
 | `__header__`                                      | 误选分组标题行 → 消费方重弹          |
 | 空输出                                            | ESC / 取消 → 留普通 shell            |
 
-**分隔符 `|` 本身就是协议符**，kind 段允许含 `|`，消费方用 `string split -m 1 '|'` 只切第一刀。改任何一项（字段名、分隔符、空值语义）必须同步改 `conf.d/99-selector.fish`。
+**分隔符 `|` 本身就是协议符**，kind 段允许含 `|`，消费方用 `string split -m 1 '|'` 只切第一刀。改任何一项（字段名、分隔符、空值语义）必须同步改调用方（历史上是已移除的 `conf.d/99-selector.fish`）。
 
 ### 全容错查询
 

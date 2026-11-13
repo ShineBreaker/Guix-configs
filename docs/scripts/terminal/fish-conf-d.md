@@ -18,7 +18,6 @@
 | `10-settings.fish`          | alias / abbr 集中登记（纯表，无逻辑）                                |
 | `20-greeting.fish`          | 首个 prompt 前跑 fastfetch + lolcat 格言                             |
 | `99-command-not-found.fish` | `fish_command_not_found` → `guix locate` → `guix shell`              |
-| `99-selector.fish`          | foot/kitty 顶层终端弹会话选择器                                      |
 
 ## 00-load-functions.fish
 
@@ -50,18 +49,6 @@
 
 **`command <name>` 前缀是 not-found 路径的铁律**：handler 与 `try` 的 `guix locate` 管道只认 `command grep` 这类外部命令直调，**严禁裸写会 alias 化的命令名**。`10-settings.fish` 的 `alias grep rg` / `alias cat bat` / `alias ls eza` 在 fish 4.7 是**运行时展开**（函数先定义、alias 后登记，调用时照样替换）——handler 自己就活在 command-not-found 事件里：裸 `grep` 被换成 `rg`，rg 缺失又触发 handler 找 `rg`，形成无限递归，栈耗尽前刷出数十层 backtrace（实测 64 轮 / 740+ 行）。`05-java.fish` 的 `__set_jdk` 管道与回放同理：登录态加载时 alias 尚未登记（`05-` 先于 `10-settings`）不会触发，但交互态 `jdk set <ver>` 时 alias 已生效，裸 `grep` / `cat` 一样递归，故同加 `command` 前缀。同类暴露但不在登录路径、暂未处理：`functions/denv.fish` 的 `cat`/`find`/`ls` 与 `functions/java_tools.fish:21` 的 `cat`，按需调用不刷登录屏，触及时同法加 `command` 前缀。
 
-## 99-selector.fish
+## 99-selector.fish（已移除）
 
-会话选择器的消费端。**触发条件**：交互 shell 且 `$TERM ∈ {foot, xterm-kitty}`，同时**没有** `TMUX`、**没有** `HERDR_ENV=1`、**没有** `CONTAINER_ID`——即只在 foot / kitty 的顶层终端弹。selector 脚本缺失（如 `blue home` 未跑）时直接进 `tmux main`，不闪退裸 shell。
-
-消费端行为：
-
-- **输出协议与字段含义见 [tmux-scripts.md](tmux-scripts.md) §session-selector**（唯一出处，本篇不重复）。
-- `string split -m 1 '|'` **只切第一刀**，其余段用 `string join '|'` 重新拼回——kind 段本身允许含 `|`。
-- `__header__` → `continue` 重弹；空输出与 `shell` → `return` 留普通 shell。
-- **退出码语义**：mux 命令返回 ≠ 0（协议不兼容、session 损坏、socket 异常）→ 打提示后回选择界面重选；= 0（含用户主动退出 TUI）→ 结束。
-- tmux 侧一律经 `attach-entry`，不走裸 `tmux` 命令。
-
-会话名清洗（`__selector_make_session_name`）：空输入回落到 cwd 的 basename；非法字符 `[^a-zA-Z0-9_-]` 一律换成 `_`；截断到 20 字符；结果为空时用 `default`。
-
-**fish 陷阱**：正则行末锚 `$` 在单引号字符串里是**字面量**，判断纯数字必须写双引号 `"^[0-9]+\$"`——tmux 拒绝纯数字 session 名，所以要给它们加 `s_` 前缀。
+2026-11-13 起 kitty 使用原生左侧标签栏替代 tmux 侧栏，启动不再自动弹出 tmux / herdr / shell 选择器；`fish/conf.d/99-selector.fish` 已删除。`~/.config/tmux/scripts/session-selector` 仍保留为手动可调用的脚本，输出契约见 [tmux-scripts.md](tmux-scripts.md) §session-selector。
