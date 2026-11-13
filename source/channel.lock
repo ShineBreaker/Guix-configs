@@ -22,7 +22,7 @@
        (name 'jeans)
        (url "https://github.com/ShineBreaker/jeans.git")
        (branch "main")
-       (commit "62e4d8de8ea2cd6ddf6313cd0a0e37afd8d5ebb1")
+       (commit "45a293724cfd3d38d255324c85b91db36ebe6e03")
        (introduction
         (make-channel-introduction
          "35d1811c26daf2c132880fe304149b1363064a79"
