@@ -2091,7 +2091,7 @@ polkit.addRule(function(action, subject) {
    "xdg-utils"
 
    ;; 主题
-   "adw-gtk3-theme"
+   "nosd-app-themes"
    "bibata-cursor-theme"
    "hicolor-icon-theme"
    "papirus-icon-theme"
