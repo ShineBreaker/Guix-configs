@@ -2,7 +2,7 @@
        (name 'guix)
        (url "https://git.guix.gnu.org/guix.git")
        (branch "master")
-       (commit "31ef6a40e066deec8bb7be8796a21b28d2176616")
+       (commit "3f81f6643f69194f7b0c3243c214e3dbbdc3b805")
        (introduction
         (make-channel-introduction
          "9edb3f66fd807b096b48283debdcddccfea34bad"
@@ -22,7 +22,7 @@
        (name 'jeans)
        (url "https://github.com/ShineBreaker/jeans.git")
        (branch "main")
-       (commit "5cb2bdd7c7690fcd5a8539a3a59feafbf9f27d36")
+       (commit "cd5ba4a0ff86fe8a021da16f2b1491f6621e46b9")
        (introduction
         (make-channel-introduction
          "35d1811c26daf2c132880fe304149b1363064a79"
@@ -32,12 +32,22 @@
        (name 'nonguix)
        (url "https://gitlab.com/nonguix/nonguix")
        (branch "master")
-       (commit "775ff3118af3fc7fb77e2a50da970045f0680a0d")
+       (commit "57b156aa003e2b6eacf979cac377e4b585bf3a19")
        (introduction
         (make-channel-introduction
          "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
          (openpgp-fingerprint
           "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+      (channel
+       (name 'nosd)
+       (url "https://github.com/nosDshell/nosd-pkgs")
+       (branch "main")
+       (commit "7e1706e864a04d68ed4aaf3c76eab53d96ed7fdd")
+       (introduction
+        (make-channel-introduction
+         "ffed3941b88829b250a67ce6f8ff0fc6c5d189a0"
+         (openpgp-fingerprint
+          "6271 1D5E 9CCD EC69 07CA  DBF8 8637 1322 2257 1907"))))
       (channel
        (name 'rosenthal)
        (url "https://codeberg.org/hako/rosenthal.git")
