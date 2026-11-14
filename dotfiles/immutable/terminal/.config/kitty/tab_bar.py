@@ -40,6 +40,22 @@ def _signed(value: int) -> int:
     return value - (1 << 32) if value > (1 << 31) else value
 
 
+def _text_fg(draw_data: DrawData) -> int:
+    """侧栏统一前景：跟随终端 foreground。
+
+    active_fg/inactive_fg 是给横向标签条「彩色底 + 对比字」配对用的，
+    暗色主题下 active_fg 往往是深色（配亮绿底），直接搬到侧栏会变成
+    深字压深底；终端前景色则始终与 background 成对。
+    """
+    try:
+        fg = get_options().foreground
+        if fg is not None:
+            return int(fg)
+    except Exception:
+        pass
+    return int(draw_data.inactive_fg)
+
+
 # ponytail: kitty 的垂直栏最小宽度是 title_cols + 8 列。收起时用负 inner margin
 # 让内容区从约 4 列处开始，再由 layout 补丁把 tab bar 的渲染/命中区域缩到 4 列。
 def _apply_collapsed_margin() -> None:
@@ -141,7 +157,7 @@ def _draw_collapse_button(screen: Screen, draw_data: DrawData, border_x: int, co
     screen.cursor.x = border_x
     screen.cursor.y = row
     screen.cursor.bg = as_rgb(color_as_int(border_bg))
-    screen.cursor.fg = as_rgb(int(draw_data.inactive_fg))
+    screen.cursor.fg = as_rgb(_text_fg(draw_data))
     screen.cursor.bold = False
     if draw_data.tab_bar_edge == 'left':
         glyph = '›' if collapsed else '‹'
@@ -157,6 +173,7 @@ def _draw_prefix_status(
         return
     y = screen.lines - 1
     mode = get_boss().mappings.current_keyboard_mode_name
+    text_fg = _text_fg(draw_data)
     screen.cursor.y = y
     screen.cursor.x = left
     screen.cursor.bold = False
@@ -167,7 +184,7 @@ def _draw_prefix_status(
         except Exception:
             bg = 0xBA1A1A
         screen.cursor.bg = as_rgb(bg)
-        screen.cursor.fg = as_rgb(int(draw_data.active_fg))
+        screen.cursor.fg = as_rgb(color_as_int(draw_data.default_bg))
         screen.cursor.bold = True
         screen.draw(' ' * width)
         label = 'PREFIX' if width >= len('PREFIX') else 'P'
@@ -175,7 +192,7 @@ def _draw_prefix_status(
         screen.draw(label)
     else:
         screen.cursor.bg = as_rgb(color_as_int(draw_data.default_bg))
-        screen.cursor.fg = as_rgb(int(draw_data.inactive_fg))
+        screen.cursor.fg = as_rgb(text_fg)
         screen.draw(' ' * width)
         label = 'ctrl+b' if width >= len('ctrl+b') else '^b'
         screen.cursor.x = left + max(0, (width - len(label)) // 2)
@@ -221,11 +238,12 @@ def _vertical_tab(
 
     row_bg = alpha_blend(draw_data.inactive_fg, bg, 0.22) if tab.is_active else bg
     row_bg_int = color_as_int(row_bg)
+    text_fg = _text_fg(draw_data)
     if collapsed:
         screen.cursor.x = left
         screen.cursor.y = row
         screen.cursor.bg = as_rgb(row_bg_int)
-        screen.cursor.fg = as_rgb(int(draw_data.active_fg if tab.is_active else draw_data.inactive_fg))
+        screen.cursor.fg = as_rgb(text_fg)
         screen.cursor.bold = tab.is_active
         screen.draw(' ' * width)
         label = f'{index}'
@@ -233,7 +251,6 @@ def _vertical_tab(
         screen.draw(label)
         screen.cursor.y = row
     else:
-        text_fg = int(draw_data.active_fg) if tab.is_active else int(draw_data.inactive_fg)
         screen.cursor.x = left
         screen.cursor.y = row
         screen.cursor.bg = as_rgb(row_bg_int)
@@ -275,11 +292,9 @@ def _vertical_tab(
             if branch:
                 detail = f'{detail} · {branch}' if detail else branch
             if detail:
-                detail_fg = alpha_blend(draw_data.active_fg if tab.is_active else draw_data.inactive_fg,
-                                        row_bg, 0.78)
                 screen.cursor.y = row + 1
                 screen.cursor.x = left + 3
-                screen.cursor.fg = as_rgb(color_as_int(detail_fg))
+                screen.cursor.fg = as_rgb(text_fg)
                 screen.cursor.bold = False
                 screen.draw(_truncate(detail, max(1, width - 4)))
         screen.cursor.y = row
