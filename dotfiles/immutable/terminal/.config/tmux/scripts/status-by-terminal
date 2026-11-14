@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+# status-by-terminal — 按客户端终端类型开关本会话状态栏
+# 用法: status-by-terminal <session_id> <client_termname> [client_pid]
+# 由 tmux 的 client-attached / client-session-changed hook 调用（见 tmux.conf）
+#
+# 判据优先看 client_pid 的祖先链：ghostel（Emacs 内嵌终端）的 TERM 也是
+# xterm-ghostty，与真正的 ghostty 无法从 TERM 区分，只有进程名能分辨。
+# 祖先链认不出宿主时回落 client_termname 白名单。
+#
+# 用 session_id 而不是名字做 target：hook 里嵌入的 format 展开不必担心
+# 名字里的空格或特殊字符。
+
+target="${1:?usage: status-by-terminal <session_id> <client_termname> [client_pid]}"
+term="${2:-}"
+cpid="${3:-}"
+
+# --- 第一判据：从 client 进程沿 /proc 祖先链找宿主 ---
+kind=""
+if [[ -n "$cpid" ]]; then
+  pid="$cpid"
+  i=0
+  while (( i++ < 6 )) && [[ -n "$pid" && "$pid" -gt 1 ]]; do
+    comm="$(cat "/proc/${pid}/comm" 2>/dev/null || true)"
+    case "$comm" in
+      emacs*) kind=emacs ;;
+      qoder*) kind=qoder ;;
+      codium* | VSCodium*) kind=codium ;;
+      zcode*) kind=zcode ;;
+      wu*) kind=wu ;;
+      code | code-insiders | code-oss) kind=code ;;
+      kitty) kind=kitty ;;
+      ghostty) kind=ghostty ;;
+      wezterm*) kind=wezterm ;;
+      foot | footclient) kind=foot ;;
+      alacritty) kind=alacritty ;;
+      konsole) kind=konsole ;;
+      gnome-terminal*) kind=gnome ;;
+      herdr) kind=herdr ;;
+    esac
+    [[ -n "$kind" ]] && break
+    pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+  done
+fi
+
+# --- 判定：GUI 终端模拟器才显示，IDE / Emacs / herdr 一律收起 ---
+if [[ -n "$kind" ]]; then
+  case "$kind" in
+    kitty | ghostty | wezterm | alacritty | foot | konsole | gnome) status=on ;;
+    *) status=off ;;
+  esac
+else
+  case "$term" in
+    xterm-kitty | xterm-ghostty | wezterm | alacritty | kitty | ghostty)
+      status=on
+      ;;
+    foot | foot-extra | foot-direct | konsole | konsole-* | rxvt-unicode* | st-256color)
+      status=on
+      ;;
+    *)
+      status=off
+      ;;
+  esac
+fi
+
+tmux set-option -t "$target" status "$status"

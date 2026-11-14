@@ -32,6 +32,7 @@ usage() {
 detect_kind() {
   case "${TERM_PROGRAM:-}" in
     ghostty) printf 'ghostty'; return ;;
+    herdr) printf 'herdr'; return ;;
     Apple_Terminal) printf 'apple'; return ;;
   esac
   [[ -n "${INSIDE_EMACS:-}" ]] && { printf 'emacs'; return; }

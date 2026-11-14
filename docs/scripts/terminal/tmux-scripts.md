@@ -5,12 +5,16 @@
 
 `dotfiles/immutable/terminal/.config/tmux/scripts/` · immutable → `~/.config/tmux/scripts/`（改后须 `blue home`） · `tmux.conf` 键位绑定；`session-selector`、`terminal-entry`、`session-hub` 可手动调用
 
-六个脚本分两条链，互不依赖：
+七个脚本分两条链，互不依赖：
 
 - **接入链（自动，无需用户操作）**：宿主应用里起交互 fish → `terminal-entry` 判定终端身份并算出会话名 → `attach-entry` 收敛进该会话。任何默认起 `$SHELL` 的宿主（kitty / ghostty / wu / Qoder / VSCodium / zcode / Emacs ghostel）都被覆盖，关掉宿主窗口时 tmux server 与进程继续存活。
 - **中枢链（手动，`prefix+S` 或 `hub`）**：`session-selector` 列出 tmux 会话与 herdr workspace → `session-hub` 按选择分发（tmux 内 `switch-client`，tmux 外 `attach-entry`，herdr 项则起 herdr）。
 
 2026-11-13 起 kitty 启动不再自动弹选择器；`session-selector` 改由中枢调用，仍保留手动入口。侧栏不再是附着时的默认动作（见 §attach-entry）。
+
+**herdr 不套 tmux**：herdr 自带 workspace/pane 会话管理，pane 里的 shell 不再自动接入（接入链的 fish 守卫拦 `$HERDR_ENV`）；`terminal-entry --detect` 仍会输出 `herdr` 以便排障。
+
+**状态栏按宿主决定**：只有 GUI 终端模拟器（kitty / ghostty / wezterm / alacritty / foot / konsole）里显示顶部状态栏，IDE 内嵌终端（外层 `TERM=xterm-256color`）里 tmux 只留内容区。实现见 §status-by-terminal。
 
 ## terminal-entry
 
@@ -28,7 +32,7 @@ tmux 的 session 名不允许 `:` 与 `.`（两者是 target 语法 `session:win
 
 ### kind 判定顺序
 
-1. **环境变量**（便宜且精确）：`TERM_PROGRAM=ghostty` → `ghostty`，`INSIDE_EMACS` → `emacs`，`KITTY_WINDOW_ID` → `kitty`，`WEZTERM_PANE` → `wezterm`。
+1. **环境变量**（便宜且精确）：`TERM_PROGRAM=ghostty` → `ghostty`，`TERM_PROGRAM=herdr` → `herdr`，`INSIDE_EMACS` → `emacs`，`KITTY_WINDOW_ID` → `kitty`，`WEZTERM_PANE` → `wezterm`。
 2. **`/proc` 祖先链**兜底，最多 6 代：读 `/proc/<pid>/comm` 匹配 `qoder*` / `codium` / `zcode` / `wu` / `emacs*` / `kitty` / `ghostty` / `code` / `foot` / `alacritty` / `konsole` / `gnome-terminal*`。
 
 VS Code 系终端（Qoder / VSCodium / zcode / wu）一律走第 2 条：它们都设 `TERM_PROGRAM=vscode`，无法互相区分；而 `terminal.integrated.inheritEnv=false` 会清掉大部分继承变量，环境变量本身也不可靠。进程名反而是稳定的。
@@ -122,6 +126,31 @@ attach-entry <session> [-n win] [-c dir] [--create] [--sidebar]
 - session 缺失且未给 `--create` 时**静默 `exit 1`**——没有任何报错文案，`2>/dev/null` 下的 `has-session` 失败不打印东西。
 - 非法参数（缺 `-n`/`-c` 的值、给多个裸 session、给未知旗标）→ usage + `exit 2`。
 - 预检用 `has-session` 而非直接 `new-session`：`new-session` 遇重复名的退出码不可靠。
+
+## status-by-terminal
+
+按附着上来的客户端终端类型开关**本会话**的顶部状态栏。不是 attach 流程的一步，也不由调用方传参——`tmux.conf` 把它挂在两个 hook 上：
+
+```tmux
+set-hook -g client-attached[1] 'run-shell -b "~/.config/tmux/scripts/status-by-terminal #{q:session_id} #{q:client_termname} #{q:client_pid}"'
+set-hook -g client-session-changed[1] 'run-shell -b "~/.config/tmux/scripts/status-by-terminal #{q:session_id} #{q:client_termname} #{q:client_pid}"'
+```
+
+判据有两级，先进程树后 TERM：
+
+1. **`client_pid` 的 `/proc` 祖先链**（最多 6 代）：识别出 `kitty` / `ghostty` / `wezterm` / `alacritty` / `foot` / `konsole` / `gnome-terminal` → `status on`；识别出 `emacs*` / `qoder*` / `codium*` / `zcode*` / `wu*` / `code` / `herdr` → `status off`。
+2. 进程树认不出宿主时，回落 `client_termname`（外层 `TERM`）白名单：`xterm-kitty` / `xterm-ghostty` / `wezterm` / `alacritty` / `foot*` / `konsole*` / `rxvt-unicode*` / `st-256color` → on，其余 → off。
+
+**为什么不能只看 TERM**：Emacs ghostel 的终端也声明 `TERM=xterm-ghostty`（ghostel 的 `ghostel-term` 默认值），只看 TERM 会把 Emacs 内嵌终端当成真正的 ghostty 而错误显示状态栏。只有 `client_pid` 的进程树能区分二者。
+
+`status` 是 session 选项，所以效果跟随会话：同一会话被两类终端同时附着时，以最后一次 attach / 切换为准。这是刻意的取舍——按会话而非按 client 记录，避免了为每个 client 维护独立状态。
+
+实现细节：
+
+- **`set -g status off` 是默认值**，hook 在 GUI 终端附着时打开。若 hook 失效，症状是 GUI 终端里也看不到状态栏，容易发现。
+- **target 用 `#{session_id}`（`$0` 之类）而不是 `#{session_name}`**：id 不含空格与特殊字符，hook 里的 format 展开不必再转义名字。
+- **必须套 `#{q:...}`**：`session_id` 展开成字面 `$0`，`run-shell` 交给 `sh -c` 后会被 shell 当成位置参数吃掉（实测症状：脚本收到 `sh`，报 `no such session: sh`）。`q:` 做 shell 转义，参数原样到达脚本。
+- hook 追加为 `[1]`：索引 0 已被 `sidebar-toggle follow` 占用，且 `set-hook` 不带索引会覆盖整个数组，顺序写反会把侧栏 hook 冲掉。
 
 ## session-hub
 

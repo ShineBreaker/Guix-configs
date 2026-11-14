@@ -59,7 +59,7 @@
 
 **必须挂在 `fish_prompt` 事件上，不能在 conf.d 顶层直接执行**。实测 fish 4.7.1 的加载顺序是 conf.d → config.fish（vendor 的 `share/config.fish` 在末尾 source conf.d，用户 `~/.config/fish/config.fish` 更晚），顶层 exec 会把 config.fish 里的 `fish_add_path` 一起吞掉。`fish_prompt` 在配置全部就绪、首个提示符渲染前触发，既保顺序又只在交互会话发生。函数体第一行 `functions -e` 自我删除，保证一次会话只跑一次。
 
-守卫链（任一成立即跳过）：`$TMUX` 已设（防嵌套）、`TERMINAL_ENTRY_DISABLE`（逃生门）、`$SSH_CONNECTION` / `$SSH_TTY`（远程会话默认不接管）、`$CONTAINER_ID`（distrobox / toolbox 内）。设 `TERMINAL_ENTRY_FORCE` 可越过后三条。
+守卫链（任一成立即跳过）：`$TMUX` 已设（防嵌套）、`TERMINAL_ENTRY_DISABLE`（逃生门）、`$HERDR_ENV`（herdr 自带 workspace/pane 会话管理，pane 里的 shell 不再叠一层 tmux）、`$SSH_CONNECTION` / `$SSH_TTY`（远程会话默认不接管）、`$CONTAINER_ID`（distrobox / toolbox 内）。设 `TERMINAL_ENTRY_FORCE` 可越过后三条。
 
 **不用 `exec` 调 attach-entry**：正常 detach 后回到本 shell 而不是掉回桌面。
 

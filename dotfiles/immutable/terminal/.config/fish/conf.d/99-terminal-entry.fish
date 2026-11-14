@@ -19,6 +19,7 @@ function __terminal_entry_on_prompt --on-event fish_prompt --description '首次
 
     set -q TMUX; and return                   # 已在 tmux 内，防嵌套
     set -q TERMINAL_ENTRY_DISABLE; and return # 逃生门：单次终端不接入
+    set -q HERDR_ENV; and return              # herdr 自带 workspace/pane 会话，不再套 tmux
     if not set -q TERMINAL_ENTRY_FORCE
         set -q SSH_CONNECTION; and return     # 远程会话默认不接管
         set -q SSH_TTY; and return
