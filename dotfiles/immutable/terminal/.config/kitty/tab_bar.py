@@ -122,14 +122,6 @@ def _row_height(screen: Screen, draw_data: DrawData) -> int:
     return max(1, min(2, screen.lines // _total_tabs(draw_data)))
 
 
-def _sidebar_bg(draw_data: DrawData):
-    """侧栏底色：跟随主题背景做轻微偏移，深色主题略亮、浅色主题略暗。"""
-    bg = draw_data.default_bg
-    fg = draw_data.inactive_fg
-    lum = (0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue) / 255
-    return alpha_blend(fg, bg, 0.07 if lum < 0.5 else 0.05)
-
-
 def _visible_left(screen: Screen, draw_data: DrawData) -> int:
     try:
         tm = get_boss().os_window_map.get(draw_data.os_window_id)
@@ -144,12 +136,11 @@ def _visible_left(screen: Screen, draw_data: DrawData) -> int:
     return 0
 
 
-def _draw_collapse_button(screen: Screen, draw_data: DrawData, border_x: int, collapsed: bool) -> None:
+def _draw_collapse_button(screen: Screen, draw_data: DrawData, border_x: int, collapsed: bool, border_bg) -> None:
     row = screen.lines // 2
-    bg = alpha_blend(draw_data.inactive_fg, _sidebar_bg(draw_data), 0.10)
     screen.cursor.x = border_x
     screen.cursor.y = row
-    screen.cursor.bg = as_rgb(color_as_int(bg))
+    screen.cursor.bg = as_rgb(color_as_int(border_bg))
     screen.cursor.fg = as_rgb(int(draw_data.inactive_fg))
     screen.cursor.bold = False
     if draw_data.tab_bar_edge == 'left':
@@ -160,7 +151,7 @@ def _draw_collapse_button(screen: Screen, draw_data: DrawData, border_x: int, co
 
 
 def _draw_prefix_status(
-    screen: Screen, draw_data: DrawData, left: int, width: int, total: int, row_height: int, sidebar_bg
+    screen: Screen, draw_data: DrawData, left: int, width: int, total: int, row_height: int
 ) -> None:
     if total * row_height + 1 > screen.lines:
         return
@@ -203,7 +194,7 @@ def _vertical_tab(
     columns = screen.columns
     left = 0 if draw_data.tab_bar_edge == 'left' else 1
     border_x = columns - 1 if draw_data.tab_bar_edge == 'left' else 0
-    sidebar_bg = _sidebar_bg(draw_data)
+    bg = draw_data.default_bg
     collapsed = draw_data.max_tab_title_length <= 1
     if collapsed:
         left = max(left, _visible_left(screen, draw_data))
@@ -216,27 +207,24 @@ def _vertical_tab(
     row = screen.cursor.y
 
     if index == 1:
-        border = alpha_blend(draw_data.inactive_fg, sidebar_bg, 0.28)
-        # 先整屏铺侧栏底色，空白区域才不会退回终端背景色
+        # 空白区不铺色，交给 kitty 的 tab_bar_background（跟随 background_opacity），
+        # 侧栏大面积才会和终端一样半透明；标签行自己带底色（cell 无 alpha 通道）。
+        border = alpha_blend(draw_data.inactive_fg, bg, 0.28)
         screen.cursor.fg = 0
-        screen.cursor.bg = as_rgb(color_as_int(sidebar_bg))
-        for y in range(screen.lines):
-            screen.cursor.x = left
-            screen.cursor.y = y
-            screen.draw(' ' * max(1, columns - left))
         screen.cursor.bg = as_rgb(color_as_int(border))
         for y in range(screen.lines):
             screen.cursor.x = border_x
             screen.cursor.y = y
             screen.draw(' ')
         screen.cursor.y = row
-        _draw_collapse_button(screen, draw_data, border_x, collapsed)
+        _draw_collapse_button(screen, draw_data, border_x, collapsed, border)
 
+    row_bg = alpha_blend(draw_data.inactive_fg, bg, 0.22) if tab.is_active else bg
+    row_bg_int = color_as_int(row_bg)
     if collapsed:
-        row_bg = alpha_blend(draw_data.inactive_fg, sidebar_bg, 0.68) if tab.is_active else sidebar_bg
         screen.cursor.x = left
         screen.cursor.y = row
-        screen.cursor.bg = as_rgb(color_as_int(row_bg))
+        screen.cursor.bg = as_rgb(row_bg_int)
         screen.cursor.fg = as_rgb(int(draw_data.active_fg if tab.is_active else draw_data.inactive_fg))
         screen.cursor.bold = tab.is_active
         screen.draw(' ' * width)
@@ -245,11 +233,10 @@ def _vertical_tab(
         screen.draw(label)
         screen.cursor.y = row
     else:
-        active_bg = alpha_blend(draw_data.inactive_fg, sidebar_bg, 0.68) if tab.is_active else sidebar_bg
         text_fg = int(draw_data.active_fg) if tab.is_active else int(draw_data.inactive_fg)
         screen.cursor.x = left
         screen.cursor.y = row
-        screen.cursor.bg = as_rgb(color_as_int(active_bg))
+        screen.cursor.bg = as_rgb(row_bg_int)
         screen.cursor.fg = as_rgb(text_fg)
         screen.cursor.bold = tab.is_active
         screen.draw(' ' * width)
@@ -273,7 +260,7 @@ def _vertical_tab(
         draw_attributed_string(title, screen)
         remaining = max(0, count_start - screen.cursor.x - 1)
         if remaining:
-            screen.cursor.bg = as_rgb(color_as_int(active_bg))
+            screen.cursor.bg = as_rgb(row_bg_int)
             screen.cursor.fg = as_rgb(text_fg)
             screen.draw(' ' * remaining)
         screen.cursor.x = count_start
@@ -289,7 +276,7 @@ def _vertical_tab(
                 detail = f'{detail} · {branch}' if detail else branch
             if detail:
                 detail_fg = alpha_blend(draw_data.active_fg if tab.is_active else draw_data.inactive_fg,
-                                        active_bg, 0.78)
+                                        row_bg, 0.78)
                 screen.cursor.y = row + 1
                 screen.cursor.x = left + 3
                 screen.cursor.fg = as_rgb(color_as_int(detail_fg))
@@ -299,7 +286,7 @@ def _vertical_tab(
 
     screen.cursor.bg = 0
     screen.cursor.fg = 0
-    _draw_prefix_status(screen, draw_data, left, width, total, row_height, sidebar_bg)
+    _draw_prefix_status(screen, draw_data, left, width, total, row_height)
     return width
 
 
