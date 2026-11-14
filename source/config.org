@@ -1793,7 +1793,7 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 - *会话与登录（Greetd + Elogind）* :: 移除默认的 GDM 与 mingetty，改由 =greetd= 在 =TTY7= 自动拉起 ~dbus-run-session niri --session~ ，登出后回落至 =tuigreet= 终端登录界面。 =elogind= 侧将单击电源键与外接电源合盖设为锁屏（ =lock= ），长按电源键关机由主板固件处理（ =elogind= 不暴露长按配置字段）。
 - *Guix 守护进程调优* :: 绑定本地代理（ =127.0.0.1:7890= ）加速源码与 substitute 拉取，并将 ~--gc-keep-derivations~ 与 ~--gc-keep-outputs~ 均设为 =no= ，让 =guix gc= 彻底回收无主构建产物。
 - *生物识别认证（Goodix 指纹）* :: 将自定义编译的 =fprintd-1.94= 的 =pam_fprintd.so= 以 ~sufficient~ 策略插入 =greetd= 、 =login= 与 =polkit-1= 的 PAM 认证链首位（指纹通过即放行，失败回退密码； =sudo= / =su= 保持纯密码认证，避免终端输入密码时与指纹扫描器互相抢占并耗尽设备重试次数）。
-- *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码，钥匙串每次开机都是锁定的，只能在首次访问时交互解锁。交互解锁依赖 =gcr= 3.x 的 =gcr-prompter= 实现 =org.gnome.keyring.SystemPrompter= 。 =gnome-keyring= 移除后 =gcr= 不再被间接带入，而 =gcr= 4 又删掉了 =gcr-prompter= 与 =SystemPrompter= 服务，故在 Home 包中显式锁 =gcr@3.41.2= 。缺它时 oo7 的 =Prompt= 无人应答，所有触碰钥匙串的程序会一直阻塞，表现为打不开。
+- *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码，钥匙串每次开机都是锁定的，只能在首次访问时交互解锁。交互解锁需要 =org.gnome.keyring.SystemPrompter= 服务。 =gcr= 4 已删掉独立的 =gcr-prompter= 与 =SystemPrompter= 服务，改由 nosDShell 的 =keyringprompter= 基于 =gcr= 4 的 =GcrSystemPrompter= 在 shell 进程内提供该服务，需要时弹出解锁窗口，因此 Home 包不再锁 =gcr@3.41.2= 。前提是 nosDShell 常驻运行；shell 未起时 oo7 的 =Prompt= 无人应答，触碰钥匙串的程序会阻塞到 shell 就绪。
 - *内存与温控保护* :: 启用 =earlyoom= （优先回收浏览器、Electron 与社交软件进程，保护合成器、音频栈与 Emacs 守护进程）以及 =thermald= 自适应散热管理。
 - *外设与挂载细节* :: 补充 =udisks2= 的 =ntfs3= 内核驱动挂载参数白名单，并在 =/etc/hosts= 中屏蔽 LinuxQQ 的自动更新检测域名。
 
@@ -2084,7 +2084,6 @@ polkit.addRule(function(action, subject) {
    ;; XDG 相关组件
    "nosd-helpers"
    "glib:bin"
-   "gcr@3.41.2"
    "oo7"
    "xdg-desktop-portal-gnome"
    "xdg-desktop-portal-gtk"
@@ -2099,7 +2098,8 @@ polkit.addRule(function(action, subject) {
    ;; QT框架相关
    "qt5ct"
    "qt6ct"
-   "kvantum"))
+   "kvantum"
+   "qtsvg"))
 #+end_src
 
 *** 终端相关软件包
