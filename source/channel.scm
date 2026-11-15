@@ -21,8 +21,6 @@
                (url "https://github.com/ShineBreaker/jeans.git")
                (introduction
                 (make-channel-introduction
-                 ;; 不用 1e30ccb：其后 9115919/7791bbe 两个 GitHub merge commit 的签名
-                 ;; 只带 issuer key-id，guix 验到会崩（bytevector-u16-ref）。
                  "35d1811c26daf2c132880fe304149b1363064a79"
                  (openpgp-fingerprint
                   "6271 1D5E 9CCD EC69 07CA  DBF8 8637 1322 2257 1907"))))
@@ -35,6 +33,15 @@
                  "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
                  (openpgp-fingerprint
                   "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+              (channel
+                      (name 'nosd)
+                      (url "https://github.com/nosDshell/nosd-pkgs")
+                      (branch "main")
+                      (introduction
+                       (make-channel-introduction
+                        "ffed3941b88829b250a67ce6f8ff0fc6c5d189a0"
+                        (openpgp-fingerprint
+                         "62711D5E9CCDEC6907CADBF88637132222571907"))))
               (channel
                (name 'rosenthal)
                (url "https://codeberg.org/hako/rosenthal.git")
