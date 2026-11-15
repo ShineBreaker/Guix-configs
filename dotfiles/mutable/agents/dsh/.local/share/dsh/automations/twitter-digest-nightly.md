@@ -16,7 +16,7 @@
 ## 交付（每次运行收尾必做）
 
 1. **写跨任务状态**（早上 8 点的投递任务靠它）：状态目录 `/home/brokenshine/Projects/agents/workspace/twitter-digest/state/`
-   - `last_image` ← 成品 PNG 路径清单，**每行一个绝对路径**（当天一张图就一行；图超 29000px 被切成多张时多行，顺序即发送顺序）
+   - `last_image` ← 成品 PNG 路径清单，**每行一个绝对路径**（当天一张图就一行；图超 29000 px 被切成多张时多行，顺序即发送顺序）
    - `last_date` ← `$(date +%F)`
    - `daily/<date>.md` ← 第 3 步写好的日报 markdown 原文
    - 目录不存在先 `mkdir -p`。
@@ -181,7 +181,7 @@ python3 "$HOME/.local/share/dsh/automations/scripts/twitter-digest/digest_render
   --date "$(date +%F)" --top 60 2> "$STATE/render-$(date +%F).err" | tee "$STATE/render-$(date +%F).out"
 ```
 
-命令的 stdout **每行是「成品 PNG 绝对路径 宽x高」**（形如 `.../digest-md-D.png 1080xNNNN`）。图高超过 29000px（QQ 拒收上限）时脚本会自动切成多张，此时 stdout 有多行，形如 `.../digest-md-D-p1.png 1080x29000`、`-p2.png` …… 行序即发送顺序。图内只放日报内容本身，执行说明不要写进图里。
+命令的 stdout **每行是「成品 PNG 绝对路径宽 x高」**（形如 `.../digest-md-D.png 1080xNNNN`）。图高超过 29000 px（QQ 拒收上限）时脚本会自动切成多张，此时 stdout 有多行，形如 `.../digest-md-D-p1.png 1080x29000`、`-p2.png` …… 行序即发送顺序。图内只放日报内容本身，执行说明不要写进图里。
 （渲染输出落在 `render/work/`：本机每次开机会 `find /tmp -mindepth 1 -delete`，
 凌晨 3 点的成品撑不到早上 8 点投递；`render/` 不在清理范围内。）
 

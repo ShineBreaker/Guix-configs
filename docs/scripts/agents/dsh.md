@@ -83,10 +83,10 @@ dsh update --no-restart  # 更新后不自动重启（默认重启并核验新 b
 ## dsh tui
 
 ```bash
-dsh tui [args...]   # 直 exec profile 内的完整 launcher
+dsh tui [args...]   # 直 exec lazydsh（$AGENTS_ROOT/lazydsh），不再走 dsh-tui 插件
 ```
 
-上游 dsh-tui 的 bin 是双态设计：`$DSH_HOME/profiles/dsh-tui/node_modules/@deepseek-harness-tui/dsh-tui/bin/dsh-tui.js` 那份承载完整逻辑，全局安装的那份只是找到 profile 副本后委托的瘦壳。本脚本跳过瘦壳直 exec 完整副本（`DSH_TUI_BIN` 可覆盖）。launcher 独有子命令只有这一层触达得到（`version` / `doctor` / `safe` / `update` / `--resume`），一包一入口规则下挂靠 `dsh tui` 是唯一合规形态。交互要求真实 TTY。
+2026-11 起 `dsh tui` 切换到独立 CLI **lazydsh**（自带 DSH 内核、`@deepseek-ai/dsh-*` 随包固定），摆脱 dsh-tui 作为 profile 插件与本体版本强绑定、升级即打不开的痼疾。执行对象是 `$AGENTS_ROOT/lazydsh/node_modules/.bin/lazydsh`（由 stow 包 `agents/lazydsh` 管理，与 `dsh` 本体同层，见 [lazydsh.md](lazydsh.md)）。旧的 `dsh-tui` profile 暂保留未删（`dsh update` 仍维护），供回退；确认无碍后按 lazydsh 手册的退役步骤清理。lazydsh 自带 `ask`/`resume`/`login` 等子命令，参数原样透传；交互要求真实 TTY。
 
 ## 实现与约束
 
@@ -98,12 +98,10 @@ dsh tui [args...]   # 直 exec profile 内的完整 launcher
 
 ## 排障
 
-| 现象                                                   | 原因                                                        | 处理                                                                                                                       |
-| ------------------------------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 窗口打开要求重新登录                                   | token 已被消耗或换了设备                                    | `dsh web --reauth`                                                                                                         |
-| 手机连上但 API 报 403                                  | 实例没带 `--trusted-host`                                   | 跑一次 `dsh web` 自动重启修复；查 `DSH_TS_HOST`                                                                            |
-| 窗口 app_id 与桌面图标不匹配                           | profile 目录名与 `StartupWMClass` 不成对                    | 保持 `--profile-directory=dsh` 与 desktop 文件两处同步                                                                     |
-| 改完 `package.json` 部署侧不生效                       | stow 软链被原子写断                                         | 下次 `dsh` 调用自动归源重建；或 `ls -la ~/.local/share/dsh/profiles/web/` 抽查                                             |
-| `dsh tui` 报 127                                       | profile 内 launcher 副本缺失                                | `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@<版本>`                                                    |
-| TUI 整条消失（dump-config 条目骤减）                   | TUI 的 peer 范围与本体版本对不上                            | 查 TUI 包的 `peerDependencies` 是否含当前本体版本；**不是**删 `compatibility.json`（那是豁免授权表，缺失只等于「无豁免」） |
-| TUI 每次 boot 报 `patch: entry "tool-ralph" not found` | 上游 TUI bundle 自带 patch 的告警，本体 base 层已不注册该行 | 忽略，功能无损；勿在本包侧找 bug                                                                                           |
+| 现象                             | 原因                                             | 处理                                                                                    |
+| -------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| 窗口打开要求重新登录             | token 已被消耗或换了设备                         | `dsh web --reauth`                                                                      |
+| 手机连上但 API 报 403            | 实例没带 `--trusted-host`                        | 跑一次 `dsh web` 自动重启修复；查 `DSH_TS_HOST`                                         |
+| 窗口 app_id 与桌面图标不匹配     | profile 目录名与 `StartupWMClass` 不成对         | 保持 `--profile-directory=dsh` 与 desktop 文件两处同步                                  |
+| 改完 `package.json` 部署侧不生效 | stow 软链被原子写断                              | 下次 `dsh` 调用自动归源重建；或 `ls -la ~/.local/share/dsh/profiles/web/` 抽查          |
+| `dsh tui` 报 127                 | `$AGENTS_ROOT/lazydsh` 未首装或缺 `.bin/lazydsh` | `cd ~/.local/share/agents/lazydsh && pnpm install`（`blue stow agents/lazydsh` 后首装） |

@@ -16,10 +16,10 @@
 
 改动落在哪一类，就只读对应行的文件；末列是该分支特有的收尾规矩。
 
-| 你在改 | 先读 | 收尾 |
-| --- | --- | --- |
-| 系统 / Home 声明、模板与全局变量（`source/config.org`、`source/files/`、`channel.scm`、`information.scm`） | `source/AGENTS.md` | `blue check` + `blue --dry-run rebuild`；语义改动按其 §验证 另做实际求值 |
-| dotfiles 源（`immutable/`、`mutable/`） | `dotfiles/AGENTS.md` | immutable 须 `blue home`；mutable 保存即生效 |
-| 任何脚本（`blueprint.scm`、`tools/`、`dotfiles/`、config.org 内嵌块） | `docs/scripts/repo/CONVENTIONS.md` | 跨语言协议不得破坏（§6）；索引 `docs/scripts/README.md` |
-| 新增 `~/.local/bin` 入口 | `dotfiles/mutable/AGENTS.md` | 一包一入口；`toolbox check` |
-| Emacs 配置及其包清单 | 该子目录 `AGENTS.md` §包管理纪律 | 三处同步（profile + `manifest.scm` + `source/config.org`）；`blue home` |
+| 你在改                                                                                                     | 先读                               | 收尾                                                                     |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| 系统 / Home 声明、模板与全局变量（`source/config.org`、`source/files/`、`channel.scm`、`information.scm`） | `source/AGENTS.md`                 | `blue check` + `blue --dry-run rebuild`；语义改动按其 §验证 另做实际求值 |
+| dotfiles 源（`immutable/`、`mutable/`）                                                                    | `dotfiles/AGENTS.md`               | immutable 须 `blue home`；mutable 保存即生效                             |
+| 任何脚本（`blueprint.scm`、`tools/`、`dotfiles/`、config.org 内嵌块）                                      | `docs/scripts/repo/CONVENTIONS.md` | 跨语言协议不得破坏（§6）；索引 `docs/scripts/README.md`                  |
+| 新增 `~/.local/bin` 入口                                                                                   | `dotfiles/mutable/AGENTS.md`       | 一包一入口；`toolbox check`                                              |
+| Emacs 配置及其包清单                                                                                       | 该子目录 `AGENTS.md` §包管理纪律   | 三处同步（profile + `manifest.scm` + `source/config.org`）；`blue home`  |

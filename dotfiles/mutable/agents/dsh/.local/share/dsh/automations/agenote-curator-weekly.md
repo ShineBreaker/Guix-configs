@@ -76,6 +76,7 @@ Jev 全量判定约 470 张卡片约 20 分钟、约 610K input tokens。**单 t
    ```
 
    逐张读卡后用 `agenote connect <a> <b> --desc "<一句话关系>"` 补 1–2 条链接（双向由 CLI 完成，不手改正文）。**说不清与哪张卡同源/同决策的不补**——宁可少补也不硬凑；一次性环境坑（机器的临时状态、已退役工具）优先不补，直接进归档候选。报告里写：候选 N 张 / 本周补链 M 张 / 补前补后孤立率。
+
 8. Step 9 `agenote reindex` + `agenote lint --fix` + `agenote commit --no-gpg-sign -m "策展: ..."`
 
 **确定性合并候选**由 `/home/brokenshine/.local/share/dsh/automations/scripts/curation/merge_candidates.py` 现算（按标题相似度 + 共享实词 + 同 tech 域预筛，每次跑可能不同）。**候选不是合并令**：仍需逐对 `agenote get` 判真伪——主题是否同一、信息是否互补，读卡结论为准。

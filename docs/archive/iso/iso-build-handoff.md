@@ -35,7 +35,7 @@ session: hermes ISO 移植细化文档工作
 
 **我的错误**：我**先**列了 Testament blueprint 自带的 `minimal` 和 `niri`，然后**默认选 minimal**（理由"先做最简单的"），让 user 纠正了。User 反馈是：
 
-> 我看你想要构建的是 minimal 镜像，为什么？?？我最需要的就是一个带桌面的 iso
+> 我看你想要构建的是 minimal 镜像，为什么？？？我最需要的就是一个带桌面的 iso
 
 **教训**：见 SKILL.md §10.1「以工具可能性当目标」反模式。**正确的顺序是**：
 

@@ -55,15 +55,15 @@ VS Code 系终端（Qoder / VSCodium / zcode / wu）一律走第 2 条：它们�
 
 ### 输出契约
 
-| stdout 输出                                       | 含义                                 |
-| ------------------------------------------------- | ------------------------------------ |
-| `tmux\|main`                                      | 进 tmux 主会话 `main`（不存在则建）  |
-| `tmux\|new`                                       | 新建会话（消费方 prompt 输入语义名） |
-| `tmux\|<name>`                                    | attach 命名会话                      |
-| `herdr\|<workspace>` / `herdr\|new`               | herdr 同构（default workspace 用真名） |
-| `shell`                                           | 留普通 shell                         |
-| `__header__`                                      | 误选分组标题行 → 消费方重弹          |
-| 空输出                                            | ESC / 取消 → 留普通 shell            |
+| stdout 输出                         | 含义                                   |
+| ----------------------------------- | -------------------------------------- |
+| `tmux\|main`                        | 进 tmux 主会话 `main`（不存在则建）    |
+| `tmux\|new`                         | 新建会话（消费方 prompt 输入语义名）   |
+| `tmux\|<name>`                      | attach 命名会话                        |
+| `herdr\|<workspace>` / `herdr\|new` | herdr 同构（default workspace 用真名） |
+| `shell`                             | 留普通 shell                           |
+| `__header__`                        | 误选分组标题行 → 消费方重弹            |
+| 空输出                              | ESC / 取消 → 留普通 shell              |
 
 **分隔符 `|` 本身就是协议符**，kind 段允许含 `|`，消费方用 `string split -m 1 '|'` 只切第一刀。改任何一项（字段名、分隔符、空值语义）必须同步改调用方（`session-hub`）。
 
@@ -110,11 +110,14 @@ tmux 会话统一入口，把「存在就 attach、不存在就建」收敛成�
 attach-entry <session> [-n win] [-c dir] [--create] [--sidebar]
 ```
 
-| 步  | 动作                                                               | 失败处理                  |
-| --- | ------------------------------------------------------------------ | ------------------------- |
-| 1   | `tmux has-session -t <ses>` 预检；缺失且 `--create` 时 detached 建 | 无 `--create` 则 `exit 1` |
-| 2   | 仅 `--sidebar`：`set-option @sidebar_visible 1` + `sidebar-toggle follow` | `\|\| true` 静默    |
-| 3   | `exec tmux attach-session -t <ses>`                                | 退出码透传                |
+| 步  | 动作                                                                      | 失败处理                  |
+| --- | ------------------------------------------------------------------------- | ------------------------- |
+| 0   | 仅 `--create` 且目标会话已有客户端：分流到最小空闲序号 `<name>-N`         | 无                        |
+| 1   | `tmux has-session -t <ses>` 预检；缺失且 `--create` 时 detached 建        | 无 `--create` 则 `exit 1` |
+| 2   | 仅 `--sidebar`：`set-option @sidebar_visible 1` + `sidebar-toggle follow` | `\|\| true` 静默          |
+| 3   | `exec tmux attach-session -t <ses>`                                       | 退出码透传                |
+
+**同一目录多终端分流**（2026-11-15 改）：会话名是「宿主 + 目录」的身份，不是终端窗口的身份。tmux 的 current window 是**会话级共享**的，把第二个终端直接 attach 进同名会话会让两个终端镜像同一个 window、互相抢视图与尺寸——表现就是「新开的 kitty tab 又进了同一个会话」。所以 `--create` 调用发现目标会话已有客户端时，改用 `<name>-2`、`-3`…；序号会话空闲时优先复用，关掉的终端重开仍接回原会话。无 `--create` 的调用方显式要求「必须已存在」，不分流。
 
 **侧栏默认关闭**（2026-11-13 改）：接入链会在每个宿主应用里自动附着，一个登录期能攒出几十个会话，逐会话铺 Guile 渲染侧栏既慢又吵。需要侧栏时用前缀 `B` 或显式 `--sidebar`。改动前的行为是恒开，调用方不必再传参数。
 
@@ -158,19 +161,19 @@ set-hook -g client-session-changed[1] 'run-shell -b "~/.config/tmux/scripts/stat
 
 两个入口，同一份逻辑：
 
-| 入口        | 触发                      |
-| ----------- | ------------------------- |
-| tmux 内     | 前缀 `S`（`display-popup`）|
-| shell 内    | `hub`（`fish/functions/hub.fish`）|
+| 入口     | 触发                               |
+| -------- | ---------------------------------- |
+| tmux 内  | 前缀 `S`（`display-popup`）        |
+| shell 内 | `hub`（`fish/functions/hub.fish`） |
 
 按当前位置与所选 kind 分四种走向：
 
-| 位置    | 所选 kind | 动作                                                        |
-| ------- | --------- | ----------------------------------------------------------- |
-| tmux 内 | `tmux`    | `switch-client -t <name>`（会话不存在则先 detached 建）      |
-| tmux 内 | `herdr`   | 在新 tmux 窗口里起 `herdr --session <ws>`                    |
-| tmux 外 | `tmux`    | `exec attach-entry <name> --create -c $HOME`                 |
-| tmux 外 | `herdr`   | `exec herdr --session <ws>`                                  |
+| 位置    | 所选 kind | 动作                                                    |
+| ------- | --------- | ------------------------------------------------------- |
+| tmux 内 | `tmux`    | `switch-client -t <name>`（会话不存在则先 detached 建） |
+| tmux 内 | `herdr`   | 在新 tmux 窗口里起 `herdr --session <ws>`               |
+| tmux 外 | `tmux`    | `exec attach-entry <name> --create -c $HOME`            |
+| tmux 外 | `herdr`   | `exec herdr --session <ws>`                             |
 
 位置靠 `$TMUX` 判定，不额外传参：`display-popup` 里的进程继承 `TMUX`，shell 里调用则没有。
 

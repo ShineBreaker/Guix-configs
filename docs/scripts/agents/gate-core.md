@@ -52,18 +52,18 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 `bash` 链（`gate_bash`）：
 
-| #   | 阶段                         | 命中即                                                  |
-| --- | ---------------------------- | ------------------------------------------------------- |
-| 0   | 人工总开关                   | 存在即零输出返回                                        |
-| 0b  | 容器前缀旁路                 | 首词是 podman/docker/distrobox 等时整条放行             |
+| #   | 阶段                         | 命中即                                                                           |
+| --- | ---------------------------- | -------------------------------------------------------------------------------- |
+| 0   | 人工总开关                   | 存在即零输出返回                                                                 |
+| 0b  | 容器前缀旁路                 | 首词是 podman/docker/distrobox 等时整条放行                                      |
 | 1a  | `check_frozen_commands`      | 命令名冻结 + `frozen_command_args` 参数级 + `guix system` 双条件，命中发 `BLOCK` |
-| 1b  | `check_dynamic_shell_source` | 网络内容直接交给 shell/解释器执行发 `BLOCK`             |
-| 1c  | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                         |
-| 1d  | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下） |
-| 1e  | `check_block_device_write`   | 重定向写裸设备发 `BLOCK`                                |
-| 2   | `check_readonly_whitelist`   | 白名单命中发 `AUTO_ALLOW`                               |
-| 3   | `check_protected_rule_files` | 非只读命令触碰 gate 规则源发 `BLOCK`                    |
-| 4   | `apply_rewrites_and_hints`   | 发 `REWRITTEN` / `NOTES` / `REDIRECT`，无拦截语义       |
+| 1b  | `check_dynamic_shell_source` | 网络内容直接交给 shell/解释器执行发 `BLOCK`                                      |
+| 1c  | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                                                  |
+| 1d  | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下）                          |
+| 1e  | `check_block_device_write`   | 重定向写裸设备发 `BLOCK`                                                         |
+| 2   | `check_readonly_whitelist`   | 白名单命中发 `AUTO_ALLOW`                                                        |
+| 3   | `check_protected_rule_files` | 非只读命令触碰 gate 规则源发 `BLOCK`                                             |
+| 4   | `apply_rewrites_and_hints`   | 发 `REWRITTEN` / `NOTES` / `REDIRECT`，无拦截语义                                |
 
 `git commit` 不再要求 `-m`：2026-10 前的硬拦「无 `-m` 的 commit 发 BLOCK」误伤了 `git commit -F <file>` 这类合法消息文件用法，已按用户决定整条移除；裸 commit 拉起交互式编辑器的挂起风险交由会话层自行承担。`add -p` / `rebase -i` 的拦截不变。
 
@@ -151,12 +151,12 @@ rm 的目标边界同理，拦 `~`、`$HOME`、`/` 本身，以及 `/etc`、`/us
 3. **全局** `~/.agents/anchors.json`：跨工作区通用约束（冻结命令、交互式命令、敏感模式等），meta-frozen 人工维护。
 4. **项目级** `<root>/.agents/anchors.json`：从起点向上逐层收集，**含 git 根后停止**（`_find_anchors_files_near_to_root` 最多上溯 64 层，到根目录也停）。收集时跳过 `$HOME/.agents/anchors.json`——它已作为全局层单独加载，cwd 在 `$HOME` 下时若当项目层再加一遍，部署副本的旧规则会覆盖源侧改动。
 
-| 字段类型                                              | 合并规则                                                             |
-| ----------------------------------------------------- | -------------------------------------------------------------------- |
-| 数组（`frozen_commands` 等 7 个）                     | `unique` 并集                                                        |
-| `sensitive_patterns`                                  | 按 `.pattern` 做 `unique_by` 并集，同 pattern 重复时**远层条目保留** |
-| 映射（`redirect_conventions`/`rewrite`/`path_hints`/`frozen_command_args`） | jq `*` 浅合并，近层覆盖远层 |
-| `builtin_rewrite`                                     | 布尔值由显式给出该字段的层覆盖，未给出的层不影响                     |
+| 字段类型                                                                    | 合并规则                                                             |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 数组（`frozen_commands` 等 7 个）                                           | `unique` 并集                                                        |
+| `sensitive_patterns`                                                        | 按 `.pattern` 做 `unique_by` 并集，同 pattern 重复时**远层条目保留** |
+| 映射（`redirect_conventions`/`rewrite`/`path_hints`/`frozen_command_args`） | jq `*` 浅合并，近层覆盖远层                                          |
+| `builtin_rewrite`                                                           | 布尔值由显式给出该字段的层覆盖，未给出的层不影响                     |
 
 **只加不减**：项目层无法移除全局或代码底层的条目，近层要削弱某条只能加 `unless_inside` 条件豁免。任一层损坏或 jq 合并失败 → 回退 DEFAULT 并向 `~/.agents/.load-errors.log` 追加一行（`log_gate_error`，时间戳 + 扩展标签 + 位置 + 原因，标签沿用历史值 `crush-gate`），防静默吞错。
 

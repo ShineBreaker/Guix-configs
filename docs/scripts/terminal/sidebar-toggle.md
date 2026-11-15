@@ -29,13 +29,13 @@ hook 里的调用都走 `run-shell -b`，静默无输出。
 
 ## 调用方
 
-| 调用方              | 动作                                             |
-| ------------------- | ------------------------------------------------ |
-| `bind B`            | 无参 → `toggle`                                  |
-| `bind G`            | `toggle-group`                                   |
-| `bind T` / `bind D` | 写 `@sidebar_window_title` / `_desc` 后 `signal` |
-| `MouseDown1Pane`    | `click`，随后 `signal`                           |
-| `attach-entry --sidebar` | `follow`                                  |
+| 调用方                   | 动作                                             |
+| ------------------------ | ------------------------------------------------ |
+| `bind B`                 | 无参 → `toggle`                                  |
+| `bind G`                 | `toggle-group`                                   |
+| `bind T` / `bind D`      | 写 `@sidebar_window_title` / `_desc` 后 `signal` |
+| `MouseDown1Pane`         | `click`，随后 `signal`                           |
+| `attach-entry --sidebar` | `follow`                                         |
 
 13 个 `set-hook`：
 

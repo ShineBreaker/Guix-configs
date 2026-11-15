@@ -14,16 +14,16 @@
 
 ## blue 本体与仓库工具
 
-| 脚本                            | 源码                                     | 部署                      | 手册                                                |
-| ------------------------------- | ---------------------------------------- | ------------------------- | --------------------------------------------------- |
-| blueprint.scm                   | `blueprint.scm`                          | 仓库根（blue 本体加载）   | [blueprint.md](repo/blueprint.md)                   |
-| bootstrap.sh                    | `tools/bootstrap.sh`                     | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)             |
-| build-image.scm                 | `tools/build-image.scm`                  | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)             |
-| gen-partial.scm                 | `tools/gen-partial.scm`                  | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)             |
-| doc-format.sh                   | `tools/doc-format.sh`                    | 不部署（format 编排）     | [doc-format.md](repo/doc-format.md)                 |
-| doc-punct.py                    | `tools/doc-punct.py`                     | 不部署（format 标点一级） | [doc-punct.md](repo/doc-punct.md)                   |
-| block-{list,extract,replace}.el | `tools/`                                 | 不部署（blueprint 调用）  | [org-block-tools.md](repo/org-block-tools.md)       |
-| toolbox                         | `dotfiles/mutable/tools/toolbox/.local/` | mutable                   | [toolbox.md](repo/toolbox.md)                       |
+| 脚本                            | 源码                                     | 部署                      | 手册                                          |
+| ------------------------------- | ---------------------------------------- | ------------------------- | --------------------------------------------- |
+| blueprint.scm                   | `blueprint.scm`                          | 仓库根（blue 本体加载）   | [blueprint.md](repo/blueprint.md)             |
+| bootstrap.sh                    | `tools/bootstrap.sh`                     | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)       |
+| build-image.scm                 | `tools/build-image.scm`                  | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)       |
+| gen-partial.scm                 | `tools/gen-partial.scm`                  | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)       |
+| doc-format.sh                   | `tools/doc-format.sh`                    | 不部署（format 编排）     | [doc-format.md](repo/doc-format.md)           |
+| doc-punct.py                    | `tools/doc-punct.py`                     | 不部署（format 标点一级） | [doc-punct.md](repo/doc-punct.md)             |
+| block-{list,extract,replace}.el | `tools/`                                 | 不部署（blueprint 调用）  | [org-block-tools.md](repo/org-block-tools.md) |
+| toolbox                         | `dotfiles/mutable/tools/toolbox/.local/` | mutable                   | [toolbox.md](repo/toolbox.md)                 |
 
 ## agent 入口（`~/.local/bin`）
 
@@ -31,6 +31,8 @@
 | ------------------------------------ | -------------------------------------------- | ------- | ----------------------------- |
 | dsh / dsh-web / dsh-update / dsh-tui | `dotfiles/mutable/agents/dsh/.local/`        | mutable | [dsh.md](agents/dsh.md)       |
 | askill                               | `dotfiles/mutable/agents/skills/.local/bin/` | mutable | [askill.md](agents/askill.md) |
+
+> `dsh tui` 自 2026-11 起由独立 CLI [lazydsh](agents/lazydsh.md)（stow 包 `agents/lazydsh`，安装树 `~/.local/share/agents/lazydsh`，挂靠 `dsh tui` 无独立入口）承载，不再走 dsh-tui 插件。
 
 ## 第三方二进制（`~/.local/bin`）
 
@@ -50,21 +52,21 @@
 
 ## 终端：fish
 
-| 脚本                                                                                    | 源码                                                    | 部署                            | 手册                                                 |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------- | ---------------------------------------------------- |
+| 脚本                                                                        | 源码                                                    | 部署                            | 手册                                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------- | ---------------------------------------------------- |
 | 自定义函数（run/retry/screen-off/git-resign/java_tools（jdk·jbuild·jrun）） | `dotfiles/immutable/terminal/.config/fish/functions/`   | immutable（须 `blue home`）     | [fish-functions.md](terminal/fish-functions.md)      |
-| denv                                                                                    | 同上                                                    | 同上                            | [denv.md](terminal/denv.md)                          |
-| conf.d/*.fish（9 个启动碎片）                                                           | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                            | [fish-conf-d.md](terminal/fish-conf-d.md)            |
-| completions/*.fish（19 个补全）                                                         | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
-| livecd fish_greeting / fish_prompt                                                      | `source/files/livecd/.config/fish/functions/`           | Live ISO 内经 `local-file` 引用 | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
+| denv                                                                        | 同上                                                    | 同上                            | [denv.md](terminal/denv.md)                          |
+| conf.d/*.fish（9 个启动碎片）                                               | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                            | [fish-conf-d.md](terminal/fish-conf-d.md)            |
+| completions/*.fish（19 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
+| livecd fish_greeting / fish_prompt                                          | `source/files/livecd/.config/fish/functions/`           | Live ISO 内经 `local-file` 引用 | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
 
 ## 终端：tmux
 
-| 脚本                                                      | 源码                                                | 部署                        | 手册                                            |
-| --------------------------------------------------------- | --------------------------------------------------- | --------------------------- | ----------------------------------------------- |
+| 脚本                                                                                                          | 源码                                                | 部署                        | 手册                                            |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------- | ----------------------------------------------- |
 | terminal-entry / session-hub / session-selector / attach-entry / status-by-terminal / window-jump / which-key | `dotfiles/immutable/terminal/.config/tmux/scripts/` | immutable（须 `blue home`） | [tmux-scripts.md](terminal/tmux-scripts.md)     |
-| sidebar-toggle                                            | 同上                                                | 同上                        | [sidebar-toggle.md](terminal/sidebar-toggle.md) |
-| sidebar-render.scm + sidebar/*.scm                        | 同上                                                | 同上                        | [tmux-sidebar.md](terminal/tmux-sidebar.md)     |
+| sidebar-toggle                                                                                                | 同上                                                | 同上                        | [sidebar-toggle.md](terminal/sidebar-toggle.md) |
+| sidebar-render.scm + sidebar/*.scm                                                                            | 同上                                                | 同上                        | [tmux-sidebar.md](terminal/tmux-sidebar.md)     |
 
 ## 主题
 
@@ -106,12 +108,12 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `mihomo-run`                                        | 解密订阅、渲染模板并 exec mihomo                                                |
 | `nm-dispatcher-trusted-connection`                  | NetworkManager dispatcher：可信 WiFi 接口进出 nftables 集合                     |
 | `tuned-services`                                    | tuned 服务与 tuned-ppd 档位映射（profile 在 `source/files/tuned/`，无内嵌脚本） |
-| `ppd-profile-switch-services`                       | 电源事件驱动 PPD 档位：udev 规则与开机初始化调 `powerprofilesctl set`            |
+| `ppd-profile-switch-services`                       | 电源事件驱动 PPD 档位：udev 规则与开机初始化调 `powerprofilesctl set`           |
 | `usb-power-services`                                | USB autosuspend udev 规则（600s 空闲挂起 + VID:PID 白名单）                     |
 | `root-services`                                     | `beesd-run` 启动包装                                                            |
 | `50-hibernate.rules`                                | polkit 休眠授权规则（JavaScript）                                               |
 | `fish-cfg`                                          | fish 交互 shell 集成模板                                                        |
 | `clipsync`                                          | X11 与 Wayland CLIPBOARD 双向同步守护（Guile）                                  |
-| `logind-lock-bridge`                                | 接住 logind `Session.Lock` / `PrepareForSleep(true)` 信号转调 nosdshell 锁屏     |
+| `logind-lock-bridge`                                | 接住 logind `Session.Lock` / `PrepareForSleep(true)` 信号转调 nosdshell 锁屏    |
 | `kb-backup-script`                                  | 每日提交 ~/Documents/Org 知识库                                                 |
 | `gnupg-home-fixup-script`                           | `tmp/gnupg-home-fixup`：GNUPGHOME 收敛 700 + 清外主机 dotlock 残留              |

@@ -57,6 +57,8 @@
 
 把任何宿主应用里起的交互 fish 接入统一 tmux server：调 `terminal-entry` 求当前终端应有的会话名，再交给 `attach-entry --create` 附着。宿主窗口关掉时 tmux server 与进程继续存活，环境由 server 统一供给而不是逐宿主继承。
 
+会话名只表达「宿主 + 目录」，同一目录再开一个终端时 `attach-entry` 会分流到空闲的序号会话（`<name>-2`…），否则两个终端会镜像同一个 window（tmux 的 current window 是会话级共享）。关掉的终端不会被复用进别人的会话，重开时接回原会话。详见 [tmux-scripts.md](tmux-scripts.md) §attach-entry。
+
 **必须挂在 `fish_prompt` 事件上，不能在 conf.d 顶层直接执行**。实测 fish 4.7.1 的加载顺序是 conf.d → config.fish（vendor 的 `share/config.fish` 在末尾 source conf.d，用户 `~/.config/fish/config.fish` 更晚），顶层 exec 会把 config.fish 里的 `fish_add_path` 一起吞掉。`fish_prompt` 在配置全部就绪、首个提示符渲染前触发，既保顺序又只在交互会话发生。函数体第一行 `functions -e` 自我删除，保证一次会话只跑一次。
 
 守卫链（任一成立即跳过）：`$TMUX` 已设（防嵌套）、`TERMINAL_ENTRY_DISABLE`（逃生门）、`$HERDR_ENV`（herdr 自带 workspace/pane 会话管理，pane 里的 shell 不再叠一层 tmux）、`$SSH_CONNECTION` / `$SSH_TTY`（远程会话默认不接管）、`$CONTAINER_ID`（distrobox / toolbox 内）。设 `TERMINAL_ENTRY_FORCE` 可越过后三条。
