@@ -1,0 +1,11 @@
+# stow-local-ignore for stow/lazydsh — Perl regex, one per line.
+# 包内只托管 agents/lazydsh 安装树的 package.json / pnpm-workspace.yaml
+# （进 git 保证部署可复现）；node_modules 是部署侧运行时产物，
+# pnpm-lock.yaml 进 git 但 pnpm 拒写软链 lockfile，故 stow 侧剪枝。
+
+# --- 包自身文档（不部署到 $HOME） ---
+AGENTS.md
+
+# --- 运行时产物 ---
+node_modules/
+pnpm-lock\.yaml$

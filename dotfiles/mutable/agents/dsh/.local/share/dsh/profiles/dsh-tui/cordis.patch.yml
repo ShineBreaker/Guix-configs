@@ -555,6 +555,5 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: magpie
-    model: auto/deepseek-v4.1-flash
-    reasoningEffort: max
+    model: group/cheap-first
 # @@shared:end

@@ -3,22 +3,26 @@
 #
 # SPDX-License-Identifier: MIT
 #
-# dsh tui — dsh-TUI 插件启动器（bin/dsh 的 tui 子命令与桌面入口共用）。
-# 上游 dsh-tui bin 是双态启动器：全局 npm 那份只是找 profile 副本委托的瘦壳，
-# 本脚本直接执行 profile 内完整副本（DSH_TUI_BIN 可覆盖）。launcher 独有子命令
-# （version/doctor/safe/update/--resume）只在这一层；一包一入口规则下挂靠成
-# dsh 子命令是唯一合规形态。文档：docs/scripts/dsh.md
+# dsh tui — 终端 TUI 启动器（bin/dsh 的 tui 子命令入口）。
+# 2026-11 起从 dsh-tui 插件切到独立 CLI lazydsh：lazydsh 自带 DSH 内核
+# （@deepseek-ai/dsh-* 随包固定），不受 DSH 主版本矩阵牵制——dsh-tui 作为
+# profile 插件曾因 0.19.0 与 dsh 主版本不匹配而打不开。lazydsh 以 pnpm 系
+# agent 形式装在 $AGENTS_ROOT/lazydsh（与 dsh 本体同层，stow 包 agents/lazydsh
+# 管理，见 docs/scripts/agents/new-pnpm-agent.md），本脚本 exec 其 .bin。
+# 旧 dsh-tui profile 保留未删，按需回退见 git 历史。
 set -euo pipefail
 
 : "${DSH_HOME:=${XDG_DATA_HOME:-$HOME/.local/share}/dsh}"
 export DSH_HOME
+: "${AGENTS_ROOT:=${XDG_DATA_HOME:-$HOME/.local/share}/agents}"
+export AGENTS_ROOT
 
-_tui_bin="${DSH_TUI_BIN:-$DSH_HOME/profiles/dsh-tui/node_modules/@deepseek-harness-tui/dsh-tui/bin/dsh-tui.js}"
+_lazydsh_bin="$AGENTS_ROOT/lazydsh/node_modules/.bin/lazydsh"
 
-if [[ ! -r "$_tui_bin" ]]; then
-	printf 'dsh tui: 找不到 %s\n' "$_tui_bin" >&2
-	printf 'dsh tui: 先安装插件：dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@<版本>\n' >&2
+if [[ ! -x "$_lazydsh_bin" ]]; then
+	printf 'dsh tui: 找不到 %s\n' "$_lazydsh_bin" >&2
+	printf 'dsh tui: 请先首装：cd %s/lazydsh && pnpm install\n' "$AGENTS_ROOT" >&2
 	exit 127
 fi
 
-exec node "$_tui_bin" "$@"
+exec "$_lazydsh_bin" "$@"

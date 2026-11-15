@@ -769,15 +769,6 @@
               low: low
               high: high
               max: max
-          - id: stepfun-cn/step-5-preview
-            name: Step 5 Preview · StepFun (China)
-            contextWindow: 1000000
-            maxTokens: 65536
-            input: [text, image]
-            reasoningEfforts:
-              low: low
-              medium: medium
-              high: high
           - id: opencode-go/beam-free
             name: Beam Free · OpenCode Go
             contextWindow: 1048576
@@ -1304,5 +1295,4 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: magpie
-    model: auto/deepseek-v4.1-flash
-    reasoningEffort: max
+    model: group/cheap-first
