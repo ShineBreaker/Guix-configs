@@ -57,6 +57,23 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$ses" ]] || usage
 
+# 会话名是「宿主 + 目录」的身份（terminal-entry 产出），不是终端窗口的身份。
+# 目标会话已有别的客户端在用时不 attach 进去：tmux 的 current window 是会话级
+# 共享的，镜像同一个 window 会让两个终端互相抢视图与尺寸。改为分流到序号会话
+# （<name>-2、-3…），空闲的序号优先复用，避免关窗后的残留无限堆积。
+# 无 --create 的调用方显式要求「必须已存在」，不做分流，保持原契约。
+if [[ $create -eq 1 ]] && tmux has-session -t "$ses" 2>/dev/null; then
+  if [[ -n "$(tmux list-clients -t "$ses" 2>/dev/null)" ]]; then
+    split_base="$ses"
+    n=2
+    while tmux has-session -t "${split_base}-${n}" 2>/dev/null \
+      && [[ -n "$(tmux list-clients -t "${split_base}-${n}" 2>/dev/null)" ]]; do
+      n=$((n + 1))
+    done
+    ses="${split_base}-${n}"
+  fi
+fi
+
 # 预检 + 按需 detached 创建：new-session 重复名退出码不可靠，须 has-session
 # 预检；无 --create 且缺失时即刻非零退出，不做无谓的 set-option/follow。
 if ! tmux has-session -t "$ses" 2>/dev/null; then
