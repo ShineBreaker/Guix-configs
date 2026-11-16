@@ -121,13 +121,6 @@
               low: low
               high: high
               max: max
-          - id: workbuddy/hy4free
-            name: Hy4 · WorkBuddy
-            contextWindow: 960000
-            maxTokens: 64000
-            input: [text, image]
-            reasoningEfforts:
-              high: high
         streamIdleTimeoutMs: 600000
       magpie-anthropic:
         displayName: Magpie · Anthropic

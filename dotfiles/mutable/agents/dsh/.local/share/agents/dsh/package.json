@@ -6,6 +6,6 @@
     "postinstall": "node /home/brokenshine/Projects/ops/dsh/apply-subprocess-patch.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.1"
+    "@deepseek-ai/dsh": "0.2.2-rc.3"
   }
 }

@@ -56,6 +56,9 @@ lspci -nnk -s 00:02                                             # 00:02.0 是 i9
 
 # VF 不应产生 render node
 ls /dev/dri/                                                     # 期望只有 card1 与 renderD128
+
+# kvmfr 设备属组必须是 kvm（QEMU 以 nobody:kvm 运行）
+ls -l /dev/kvmfr0                                                # 期望 root kvm 0660
 ```
 
 `/dev/dri` 出现 `renderD129` 以后的节点，说明 udev 规则没生效，VF 回到了 i915。
@@ -471,11 +474,16 @@ Get-CimInstance Win32_VideoController | Select Name,DriverVersion,AdapterRAM
 | -- | -- |
 | `kernel-loadable-modules` | 加 `kvmfr-linux-module`，由 `package-for-kernel` 绑到本机 `linux-cachyos` |
 | 内核模块服务 | 开机 `modprobe kvmfr`；`/etc/modprobe.d/kvmfr.conf` 设 `static_size_mb=128` |
-| udev 规则 | `99-kvmfr.rules`：`/dev/kvmfr0` 属组 `kvmfr`、`MODE=0660`、`TAG+="uaccess"` |
-| 组与用户 | `udev-rules-service` 的 `#:groups '("kvmfr")` 建组（与 `adbusers` 同一机制），账户加入 `supplementary-groups` |
+| udev 规则 | `99-kvmfr.rules`：`/dev/kvmfr0` 属组 `kvm`、`MODE=0660` |
+| QEMU 运行身份 | Guix 的 `libvirt` 包编译期固定 `-Dqemu_user=nobody -Dqemu_group=kvm`，特权 `libvirtd` 下 QEMU 以 `nobody:kvm` 运行 |
+| qemu.conf | 由 `extra-special-file` 装到 `/etc/libvirt/qemu.conf`，内容只有 `cgroup_device_acl`（含 `/dev/kvmfr0`） |
 | home profile | 装 `looking-glass-client` B7 |
 
-`static_size_mb=128` 与 QEMU 侧 `size=128M` 必须一致，改一侧要同步另一侧。rebuild 后用 `ls -l /dev/kvmfr0` 确认属组是 `kvmfr`。
+`/dev/kvmfr0` 的属组必须与 QEMU 的运行组一致。Guix 的 `libvirt` 在编译期就把 `qemu_user` / `qemu_group` 定为 `nobody` / `kvm`（`gnu/packages/virtualization.scm`），特权 `libvirtd` 启动 QEMU 子进程时据此降权，等价于 NixOS 的 `virtualisation.libvirtd.qemu.runAsRoot = false`。所以设备归 `kvm` 组即可，QEMU 与登录用户都能读写，不需要额外建组，也不需要 `chown`。
+
+`cgroup_device_acl` 是另一道独立的门。libvirt 用 cgroup 设备白名单限制 QEMU 能打开的设备，默认列表不含 `/dev/kvmfr0`，漏掉会报 `Operation not permitted`。该文件由 `special-files-service-type` 装进 `/etc/libvirt/qemu.conf`：`/etc/libvirt` 是 Btrfs 持久子卷，`etc-service-type` 会尝试软链整个目录而撞上挂载点（导致 activation 失败、init 崩溃），`special-files-service-type` 走单文件 rename，不碰目录本身。
+
+`static_size_mb=128` 与 QEMU 侧 `size=128M` 必须一致，改一侧要同步另一侧。rebuild 后用 `ls -l /dev/kvmfr0` 确认属组是 `kvm`。
 
 guest 侧与 QEMU 侧的对接点：
 

@@ -334,6 +334,8 @@ blue build
 
 #+NAME: other-def-packages
 #+begin_src scheme
+(use-modules ((nongnu packages game-client) #:select (steam)))
+
 (define blue-fix
   (package
    (inherit blue)
@@ -344,6 +346,36 @@ blue build
     (substitute-keyword-arguments (package-arguments blue)
                                   [(#:tests? orig #t) #f]))))
 
+(define steam-fixed
+  (package
+    (inherit steam)
+    (arguments
+     (list
+      #:modules '((guix build utils))
+      #:builder
+      #~(begin
+          (use-modules (guix build utils))
+          (let* ((out (assoc-ref %outputs "out"))
+                 (internal-target (string-append (assoc-ref %build-inputs "fhs-internal")
+                                                 "/sbin/fhs-internal"))
+                 (internal-dest (string-append out "/sbin/fhs-internal"))
+                 (manifest-target (assoc-ref %build-inputs "fhs-manifest"))
+                 (manifest-dest (string-append out "/etc/nonguix-container-manifest.scm"))
+                 (wrapper-target (assoc-ref %build-inputs "fhs-wrapper"))
+                 (wrapper-dest (string-append out "/bin/steam")))
+            (mkdir-p (string-append out "/sbin"))
+            (mkdir-p (string-append out "/etc"))
+            (mkdir-p (string-append out "/bin"))
+            (symlink internal-target internal-dest)
+            (symlink manifest-target manifest-dest)
+            (copy-file wrapper-target wrapper-dest)
+            (chmod wrapper-dest #o644)
+            (substitute* wrapper-dest
+              (("\\(find-files xdg-runtime \"pipewire\"\\)")
+               "(filter (lambda (f) (file-exists? f)) (list (string-append xdg-runtime \"/pipewire-0\") (string-append xdg-runtime \"/pipewire-0.lock\") (string-append xdg-runtime \"/pipewire-0-manager\") (string-append xdg-runtime \"/pipewire-0-manager.lock\")))"))
+            (chmod wrapper-dest #o555)
+            (symlink (string-append (assoc-ref %build-inputs "wrap-package") "/share")
+                     (string-append out "/share"))))))))
 #+end_src
 
 **** 包列表
@@ -353,7 +385,8 @@ blue build
 #+NAME: custom-packages-list
 #+begin_src scheme
 (list blue-fix
-      fprintd-next)
+      fprintd-next
+      steam-fixed)
 #+end_src
 
 * 配置文件骨架
@@ -636,6 +669,7 @@ blue build
 - *网络与外设模块* :: 开机自动加载 =ip_tables= / =iptable_nat= （供 Libvirt 与 Podman 容器网络兼容）、 =ntsync= （Wine/Proton 同步所需）、 =v4l2loopback= （OBS 虚拟摄像头）等内核模块。
 - *zswap-zstd 运行时切换* :: 内核命令行解析阶段早于 =zstd= 模块加载，因此启动初期 zswap 会先回退到内置压缩器；待 =kernel-module-loader= 就绪后，由单次服务 =zswap-zstd= 探测 =/proc/crypto= 并将压缩器平滑切换至 =zstd= （探测失败亦以 ~exit 0~ 放行，绝不阻断启动）。
 - *SR-IOV 虚拟功能* :: =vfio-pci= 随开机模块列表预加载；单次服务 =i915-sriov-vfs= 把 =00:02.0= 切出 7 个虚拟功能，udev 规则再把 =00:02.1= 至 =00:02.7= 从宿主驱动摘除并绑到 =vfio-pci= 。PF 始终留在 =i915= 上，宿主桌面与虚拟功能互不干扰，虚拟功能只供虚拟机直通。
+- *kvmfr 共享内存设备* :: udev 规则把 =/dev/kvmfr[0-9]*= 的属组设为 =kvm= 。Guix 的 libvirt 在编译期固定了 ~-Dqemu_user=nobody -Dqemu_group=kvm~ ，特权 =libvirtd= 下 QEMU 一律以 =nobody:kvm= 运行，等同 NixOS 的 ~qemu.runAsRoot = false~ 。设备归属 =kvm= 组后 QEMU 与登录用户都能读写，重建后不需要手工 =chown= 。
 
 #+NAME: v4l2loopback-conf
 #+begin_src conf :tangle ../tmp/v4l2loopback.conf
@@ -674,10 +708,8 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
                           (udev-rule
                            "99-kvmfr.rules"
                            (string-append
-                            "# Looking Glass 的共享内存字符设备，属组 kvmfr 供 looking-glass-client 读写\n"
-                            "KERNEL==\"kvmfr[0-9]*\", "
-                            "GROUP=\"kvmfr\", MODE=\"0660\", TAG+=\"uaccess\"\n"))
-                          #:groups '("kvmfr"))
+                            "# Looking Glass 共享内存设备：QEMU 以 nobody:kvm 运行，属组对齐 kvm\n"
+                            "KERNEL==\"kvmfr[0-9]*\", GROUP=\"kvm\", MODE=\"0660\"\n")))
 
       (root-one-shot-service 'i915-sriov-vfs '(kernel-module-loader)
                              #~(lambda _
@@ -1735,7 +1767,19 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 /dev/binder = aidl2
 /dev/vndbinder = aidl2
 /dev/hwbinder = hidl
-")))))
+"))))
+
+      (extra-special-file "/etc/libvirt/qemu.conf"
+                          (plain-file "libvirt-qemu.conf"
+                                      "cgroup_device_acl = [
+  \"/dev/null\", \"/dev/full\", \"/dev/zero\",
+  \"/dev/random\", \"/dev/urandom\",
+  \"/dev/ptmx\", \"/dev/kvm\", \"/dev/kqemu\",
+  \"/dev/rtc\", \"/dev/hpet\", \"/dev/vfio/vfio\",
+  \"/dev/net/tun\", \"/dev/net/tap\",
+  \"/dev/kvmfr0\"
+]
+")))
 #+end_src
 
 *** 桌面服务
@@ -1984,7 +2028,6 @@ polkit.addRule(function(action, subject) {
                                        "gamemode"
                                        "input"
                                        "kvm"
-                                       "kvmfr"
                                        "libvirt"
                                        "netdev"
                                        "video"
@@ -2049,7 +2092,7 @@ polkit.addRule(function(action, subject) {
    "xdg-utils"
 
    ;; 主题
-   "nosd-themes"
+   "adw-gtk3-theme"
    "bibata-cursor-theme"
    "hicolor-icon-theme"
    "papirus-icon-theme"
@@ -2246,7 +2289,6 @@ polkit.addRule(function(action, subject) {
    "osu-lazer-bin"
 
    "prismlauncher-dolly"
-   "steam"
 
    ;; 命令行工具
    "age"
@@ -3260,7 +3302,7 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
                              "x-scheme-handler/about" "x-scheme-handler/chrome"
                              "x-scheme-handler/unknown"
                              "text/html" "application/xhtml+xml")
-                            ("com.thisisgm.flea.desktop"
+                            ("pcmanfm-qt.desktop"
                              "inode/directory")
                             ("org.nomacs.ImageLounge.desktop"
                              "image/png" "image/jpeg" "image/gif" "image/webp"

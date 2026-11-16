@@ -486,13 +486,6 @@
               low: low
               high: high
               max: max
-          - id: workbuddy/hy4free
-            name: Hy4 · WorkBuddy
-            contextWindow: 960000
-            maxTokens: 64000
-            input: [text, image]
-            reasoningEfforts:
-              high: high
         compat:
           supportsDeveloperRole: false
           supportsStore: false
@@ -555,5 +548,6 @@
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
     provider: magpie
-    model: group/cheap-first
+    model: auto/deepseek-v4.1-flash
+    reasoningEffort: max
 # @@shared:end

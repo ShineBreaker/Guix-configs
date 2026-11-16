@@ -15,4 +15,4 @@ allowBuilds:
   esbuild: true
 
 patchedDependencies:
-  dsh-free-search@0.9.43: patches/dsh-free-search@0.9.43.patch
+  dsh-free-search@0.9.53: patches/dsh-free-search@0.9.53.patch

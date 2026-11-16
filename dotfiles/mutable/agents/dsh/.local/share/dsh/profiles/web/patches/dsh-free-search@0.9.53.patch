@@ -1,0 +1,17 @@
+diff --git a/lib/fetch_provider.js b/lib/fetch_provider.js
+index b9ebe445f58a989e3ddb36c13d6d90c875c222d0..c5852ff52f1dd9861c0796686a1a0590b6b9bbb6 100644
+--- a/lib/fetch_provider.js
++++ b/lib/fetch_provider.js
+@@ -288,10 +288,10 @@ export function httpsGetFollow(url, { headers = {}, timeoutMs = 20000, signal, l
+ // Accept-Language 不在这里：它跟随 lang（#92），由调用方逐次传入，否则日语环境抓到的仍是中文版页面。
+ // 注意：声明了 Accept-Encoding 就必须解压（httpsGetFollow 已支持 gzip/br/deflate）。
+ const BROWSERISH = {
+-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
++  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+   "Accept-Encoding": "gzip, deflate, br",
+-  "sec-ch-ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
++  "sec-ch-ua": '"Chromium";v="141", "Not;A=Brand";v="24", "Google Chrome";v="141"',
+   "sec-ch-ua-mobile": "?0",
+   "sec-ch-ua-platform": '"Windows"',
+   "Sec-Fetch-Dest": "document",

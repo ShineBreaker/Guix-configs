@@ -104,4 +104,5 @@ dsh tui [args...]   # 直 exec lazydsh（$AGENTS_ROOT/lazydsh），不再走 dsh
 | 手机连上但 API 报 403            | 实例没带 `--trusted-host`                        | 跑一次 `dsh web` 自动重启修复；查 `DSH_TS_HOST`                                         |
 | 窗口 app_id 与桌面图标不匹配     | profile 目录名与 `StartupWMClass` 不成对         | 保持 `--profile-directory=dsh` 与 desktop 文件两处同步                                  |
 | 改完 `package.json` 部署侧不生效 | stow 软链被原子写断                              | 下次 `dsh` 调用自动归源重建；或 `ls -la ~/.local/share/dsh/profiles/web/` 抽查          |
+| `ERR_PNPM_UNUSED_PATCH`（更新时） | 带 patch 的插件升级后 patch 版本对不上           | 按新版本重做 `patches/<pkg>@<ver>.patch` 并改 `pnpm-workspace.yaml` 的 `patchedDependencies` key，再跑一次 `blue stow agents/dsh` 把新 patch 部署出去 |
 | `dsh tui` 报 127                 | `$AGENTS_ROOT/lazydsh` 未首装或缺 `.bin/lazydsh` | `cd ~/.local/share/agents/lazydsh && pnpm install`（`blue stow agents/lazydsh` 后首装） |

@@ -32,3 +32,8 @@ sessions/$
 \.dsh-module-fallback/$
 node_modules/$
 pnpm-lock\.yaml$
+
+# --- Python 字节码缓存（源内脚本被直接执行时生成在旁边，不部署） ---
+# 不含 "/" 的规则按 basename 精确匹配（stow 自动加 ^...$ 锚点），故不写下级路径
+__pycache__
+.*\.pyc
