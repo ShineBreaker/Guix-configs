@@ -512,6 +512,12 @@ ol.headlines li::before{content:counter(hl,decimal-leading-zero);
 p.item{font-size:20px;line-height:1.62;margin-bottom:16px;color:@body@}
 p.item code{font-family:ui-monospace,Menlo,monospace;font-size:18px;
   background:@quote@;padding:1px 5px;border-radius:3px}
+a{color:@accent@;text-decoration:none;border-bottom:1px solid @border@}
+ul.blist,ol.blist{margin:0 0 16px;padding-left:28px}
+ul.blist:last-child,ol.blist:last-child{margin-bottom:0}
+ul.blist li,ol.blist li{font-size:20px;line-height:1.6;color:@body@;
+  margin-bottom:6px}
+ul.blist li:last-child,ol.blist li:last-child{margin-bottom:0}
 /* 卡片：靠 ivory 填充从暖纸底上浮起，不加闭合描边（kami 规范） */
 article.card{position:relative;background:@card@;border-radius:6px;
   padding:22px 24px 24px;margin-bottom:16px}
@@ -545,11 +551,30 @@ figure.fig img{display:block;width:100%}
 
 
 def _inline(s: str) -> str:
-    """行内 markdown：`code` 与 **bold**。先反转义避免双重转义。"""
+    """行内 markdown：链接 / `code` / **粗体** / *斜体* / ~~删除线~~。
+
+    先反转义避免双重转义。顺序不可换：链接带 `](`，粗体是双星，
+    斜体必须落在粗体之后、且不吃掉双星；下划线斜体故意不支持，
+    避免误伤 `x_4_0` 这类标识符。
+    """
     s = esc(html.unescape(s))
+    s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+               r'<a href="\2">\1</a>', s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(?<![*\w])\*([^*\n]+)\*(?![*\w])", r"<em>\1</em>", s)
+    s = re.sub(r"~~([^~]+)~~", r"<del>\1</del>", s)
     return s
+
+
+def _block(b) -> str:
+    """渲染一个正文块：str 段落，或 ("ul"|"ol", [条目])。"""
+    if isinstance(b, str):
+        return f'<p class="item">{_inline(b)}</p>'
+    kind, items = b
+    lis = "".join(f"<li>{_inline(x)}</li>" for x in items)
+    return f'<{kind} class="blist">{lis}</{kind}>'
+
 
 
 def render_item(text, state: Path, mmap: dict[int, dict],
@@ -568,7 +593,7 @@ def render_item(text, state: Path, mmap: dict[int, dict],
 
     lede = ""
     src = ""
-    paras: list[str] = []
+    paras: list = []   # str 段落，或 ("ul"|"ol", [条目文本])
     imgs: list[int] = []
 
     for l in raw_lines:
@@ -588,6 +613,16 @@ def render_item(text, state: Path, mmap: dict[int, dict],
             l = re.sub(r"!\[img\d+\]", "", l).strip()
             if not l:
                 continue
+        # 正文里的列表行：连续的 `- x` / `1. x` 合成一个列表块
+        lm = (re.match(r"^[-*+]\s+(.+)$", l)
+              or re.match(r"^\d+[.、)]\s+(.+)$", l))
+        if lm:
+            kind = "ul" if l[0] in "-*+" else "ol"
+            if paras and isinstance(paras[-1], tuple) and paras[-1][0] == kind:
+                paras[-1][1].append(lm.group(1))
+            else:
+                paras.append((kind, [lm.group(1)]))
+            continue
         paras.append(l)
 
     figs = []
@@ -605,7 +640,7 @@ def render_item(text, state: Path, mmap: dict[int, dict],
     num = (f'<span class="cnum">{idx:02d}</span>' if idx else "")
     h = f'<h3 class="ctitle">{_inline(title)}</h3>' if title else ""
     lede_html = f'<div class="cledeg">{_inline(lede)}</div>' if lede else ""
-    body = "".join(f'<p class="item">{_inline(p)}</p>' for p in paras)
+    body = "".join(_block(b) for b in paras)
     src_html = (f'<div class="csrc">来源 · {esc(src)}</div>' if src else "")
     return (f'<article class="card">{num}{h}{lede_html}'
             f'{body}{"".join(figs)}{src_html}</article>')

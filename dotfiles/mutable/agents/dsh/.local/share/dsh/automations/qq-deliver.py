@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """把一份 Markdown 报告投递到 dsh-im 已保存的主动投递目标（QQ 私聊）。
 
-超过阈值的长报告先渲染成等宽长图再发，聊天流里只占一张缩略图；
+超过阈值的长报告先渲染成图片再发，聊天流里只占一张缩略图；
 渲染或发送失败一律回退纯文本，内容不能丢。
+
+图片走 HTML + chromium 截图（与 twitter-digest 同一套字体与渲染路径）：
+标题、列表、表格、引用、代码块都真正排版，彩色 emoji 也能显示。
+早先用 rsvg 渲染等宽 SVG，markdown 标记只能剥掉不能渲染，表格和列表
+全是原文竖线破折号，彩色 emoji 掉成黑白轮廓，故废弃。
 
 配置：与本脚本同目录的 qq-target.json（缺失即视为未配置）
     {"botId": "...", "targetId": "...", "baseUrl": "http://127.0.0.1:3080",
@@ -20,217 +25,318 @@ import re
 import shutil
 import subprocess
 import sys
-import unicodedata
 import urllib.request
 
 # 配置跟着脚本走：仓库源与 stow 部署位（软链）解析到同一份文件
 CFG = pathlib.Path(__file__).resolve().parent / "qq-target.json"
 
-# 渲染参数与 src/channels/qq/text-image.mjs 保持同一套网格，
-# 这样定时任务的图片和以后可能的全局转图看起来是同一种东西。
 WIDTH = 760
 PADDING_X = 36
 PADDING_Y = 32
-FONT_SIZE = 26
 MAX_IMAGE_HEIGHT = 5_000
 MAX_IMAGES = 3
-COLUMNS = (WIDTH - PADDING_X * 2) // (FONT_SIZE // 2)
-FONT_FAMILY = "Sarasa Mono CL, Noto Sans Mono CJK SC, monospace"
+# chromium 画布高度：内容超了会被静默截断，截图后检查底边非白即回退纯文本
+PAGE_HEIGHT = 60_000
+FONT_STACK = ('"Sarasa Gothic SC","Noto Sans CJK SC","Source Han Sans SC",'
+              '"Noto Color Emoji",sans-serif')
+MONO_STACK = '"Sarasa Mono CL","Noto Sans Mono CJK SC",monospace'
 BACKGROUND = "#ffffff"
 DEFAULT_IMAGE_THRESHOLD = 300
-BREAK_AFTER = set(" \t，。、；：！？,.;:!?)]）】」』")
 
+HTML_TPL = """<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:@WIDTH@px;background:@bg@;color:#2d333b;
+  font-family:@SANS@;font-size:@FONT@px;line-height:1.62;
+  padding:@PADY@px @PADX@px;-webkit-font-smoothing:antialiased}
+h1{font-size:29px;line-height:1.35;color:#111827;margin:0 0 16px;
+  padding-bottom:12px;border-bottom:2px solid #4a6d8c}
+h2{font-size:25px;line-height:1.3;color:#111827;margin:26px 0 12px;
+  padding-left:14px;border-left:4px solid #4a6d8c}
+h3{font-size:22px;line-height:1.35;color:#111827;margin:20px 0 10px}
+h4,h5,h6{font-size:21px;color:#111827;margin:16px 0 8px}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 12px;padding-left:24px}
+ul ul,ol ul,ul ol,ol ol{margin:6px 0 0}
+li{margin-bottom:5px}
+li>strong,li>b{color:#111827}
+strong{color:#111827}
+blockquote{margin:0 0 14px;padding:8px 14px;background:#f6f7f8;
+  border-left:3px solid #c9d2db;color:#55606b;font-size:19px}
+code{font-family:@MONO@;font-size:18px;background:#f2f4f6;
+  padding:1px 5px;border-radius:3px}
+pre{margin:0 0 14px;padding:12px 14px;background:#f6f7f8;border-radius:6px;
+  white-space:pre-wrap;word-break:break-all}
+pre code{background:none;padding:0;font-size:17px;line-height:1.5}
+table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:18px}
+th,td{border:1px solid #dfe3e8;padding:8px 10px;text-align:left;
+  vertical-align:top;line-height:1.45;word-break:break-word}
+th{background:#f2f5f8;color:#111827;white-space:nowrap}
+tr:nth-child(even) td{background:#fbfcfd}
+hr{border:none;border-top:1px solid #e3e7eb;margin:16px 0}
+a{color:#1b4f7a;text-decoration:none;border-bottom:1px solid #dde3ea}
+</style></head><body>
+@BODY@
+</body></html>"""
 
-def is_wide(char: str) -> bool:
-    return unicodedata.east_asian_width(char) in ("W", "F")
-
-
-HEADING_LINE = re.compile(r"^(?:={3,}.*={3,}|【.*】|#{1,6}\s+.*)$")
-RULE_LINE = re.compile(r"^-{3,}$")
-
-
-def classify(raw: str) -> str:
-    """行类型：标题、分隔线、正文。靠结构字符判断，不猜语义。"""
-    stripped = raw.strip()
-    if RULE_LINE.match(stripped):
-        return "rule"
-    if HEADING_LINE.match(stripped):
-        return "heading"
-    return "body"
-
-
-def strip_line(line: str) -> str:
-    """Markdown 标记在图片里只会让排版变脏，能剥掉的都剥掉。"""
-    if line.strip().startswith("```"):
-        return ""
-    line = re.sub(r"^ {0,3}#{1,6}\s+", "", line)
-    line = re.sub(r"\*\*(.+?)\*\*", r"\1", line)
-    line = re.sub(r"__(.+?)__", r"\1", line)
-    line = re.sub(r"`([^`]+)`", r"\1", line)
-    line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
-    return line
-
-
-def wrap_row(line: str) -> list[str]:
-    if line == "":
-        return [""]
-    rows = []
-    remaining = line
-    while remaining:
-        width = 0
-        cut = 0
-        for char in remaining:
-            size = 2 if is_wide(char) else 1
-            if width + size > COLUMNS:
-                break
-            width += size
-            cut += 1
-        if cut == 0:
-            cut = 1
-        if cut < len(remaining):
-            floor = int(cut * 0.6)
-            for index in range(cut - 1, floor - 1, -1):
-                if remaining[index] in BREAK_AFTER:
-                    cut = index + 1
-                    break
-        rows.append(remaining[:cut].rstrip())
-        remaining = remaining[cut:].lstrip()
-    return rows or [""]
-
-
-def prepare_rows(text: str) -> list[dict]:
-    rows = []
-    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        kind = classify(raw)
-        if kind == "rule":
-            rows.append({"kind": "rule", "text": ""})
-            continue
-        line = strip_line(raw)
-        if kind == "heading":
-            # `=== 标题 ===` 的等号只是 markdown 的强调手段，色条已经承担了这个角色
-            line = line.strip()
-            if line.startswith("===") and line.endswith("==="):
-                line = line.strip("=").strip()
-        for piece in wrap_row(line):
-            rows.append({"kind": kind, "text": piece})
-    return rows
+TABLE_SEP = re.compile(r"^\|?[\s:|-]+\|?$")
+HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+BULLET = re.compile(r"^[-*+]\s+(.+)$")
+NUMBERED = re.compile(r"^\d+[.)]\s+(.+)$")
+RULE = re.compile(r"^(?:-{3,}|\*{3,}|_{3,})$")
 
 
 def escape_xml(value: str) -> str:
     return (value.replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;"))
+            .replace(">", "&gt;"))
 
 
-def row_height(row: dict) -> int:
-    return {"heading": 48, "rule": 34}.get(row["kind"], 42)
+def inline_md(text: str) -> str:
+    """行内标记 -> HTML。链接先于其余规则，粗体先于斜体。"""
+    s = escape_xml(text)
+    s = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', s)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"(?<![*\w])\*([^*\n]+)\*(?![*\w])", r"<em>\1</em>", s)
+    s = re.sub(r"~~(.+?)~~", r"<del>\1</del>", s)
+    return s
 
 
-def layout_height(rows: list[dict]) -> int:
-    y = PADDING_Y
-    for index, row in enumerate(rows):
-        if row["kind"] == "heading" and index > 0:
-            y += 14
-        y += row_height(row)
-    return y + PADDING_Y
+def table_cells(line: str) -> list[str]:
+    row = line.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|"):
+        row = row[:-1]
+    return [cell.strip() for cell in row.split("|")]
 
 
-def build_svg(rows: list[dict], page: int = 1, pages: int = 1) -> str:
-    height = layout_height(rows)
-    parts = []
-    y = PADDING_Y
-    for index, row in enumerate(rows):
-        kind = row["kind"]
-        if kind == "heading":
-            if index > 0:
-                y += 14
-            # 左侧竖色条替代纯加粗：不依赖字体变体，缩略图里也能看出层级
-            parts.append(
-                f'<rect x="{PADDING_X - 16}" y="{y + 2}" width="4" height="30" rx="2" fill="#4a6d8c"/>')
-            parts.append(
-                f'<text x="{PADDING_X}" y="{y + 30}" font-size="30" font-weight="bold" '
-                f'fill="#111827">{escape_xml(row["text"])}</text>')
-            y += 48
-        elif kind == "rule":
-            y += 14
-            parts.append(
-                f'<line x1="{PADDING_X}" y1="{y}" x2="{WIDTH - PADDING_X}" y2="{y}" '
-                f'stroke="#d8dee4" stroke-width="1"/>')
-            y += 20
+def render_list(items: list[tuple[int, str]], ordered: bool) -> str:
+    """一层缩进就够：缩进项挂成子列表，视觉上缩进，Chromium 容忍 ul 嵌 ul。"""
+    tag = "ol" if ordered else "ul"
+    out: list[str] = []
+    open_sub = False
+    for indent, text in items:
+        if indent > 0:
+            if not open_sub:
+                out.append(f"<{tag}>")
+                open_sub = True
+            out.append(f"<li>{inline_md(text)}</li>")
         else:
-            if row["text"] != "":
-                parts.append(
-                    f'<text x="{PADDING_X}" y="{y + 26}" font-size="{FONT_SIZE}" '
-                    f'fill="#2d333b">{escape_xml(row["text"])}</text>')
-            y += 42
-    if pages > 1:
-        parts.append(
-            f'<text x="{WIDTH - PADDING_X}" y="{height - 10}" font-size="20" '
-            f'text-anchor="end" fill="#9aa4af">{page}/{pages}</text>')
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}">'
-        f'<rect width="100%" height="100%" fill="{BACKGROUND}"/>'
-        f'<g font-family="{FONT_FAMILY}">{"".join(parts)}</g></svg>'
-    )
+            if open_sub:
+                out.append(f"</{tag}>")
+                open_sub = False
+            out.append(f"<li>{inline_md(text)}</li>")
+    if open_sub:
+        out.append(f"</{tag}>")
+    return f"<{tag}>" + "".join(out) + f"</{tag}>"
 
 
-def fontconfig_env() -> dict:
-    """sharp/rsvg 走的 fontconfig 在 Guix 上没有 /etc/fonts/fonts.conf，必须显式指路。"""
-    env = dict(os.environ)
-    if env.get("FONTCONFIG_FILE"):
-        return env
-    for candidate in (pathlib.Path.home() / ".guix-home/profile/etc/fonts/fonts.conf",
-                      pathlib.Path("/etc/fonts/fonts.conf")):
-        if candidate.is_file():
-            env["FONTCONFIG_FILE"] = str(candidate)
-            break
-    return env
+def starts_block(stripped: str, following: str = "") -> bool:
+    return bool(
+        stripped.startswith("```") or stripped.startswith("|")
+        or stripped.startswith(">") or HEADING.match(stripped)
+        or BULLET.match(stripped) or NUMBERED.match(stripped)
+        or RULE.match(stripped))
 
 
-def chunk_rows(rows: list[dict], max_height: int = MAX_IMAGE_HEIGHT) -> list[list[dict]]:
-    """按真实排版高度切片，避免整行数估算导致某张图超上限。"""
-    chunks = []
-    current = []
-    height = PADDING_Y * 2
-    for row in rows:
-        extra = row_height(row) + (14 if row["kind"] == "heading" and current else 0)
-        if current and height + extra > max_height:
-            chunks.append(current)
-            current = []
-            height = PADDING_Y * 2
-            extra = row_height(row)
-        current.append(row)
-        height += extra
-    if current:
-        chunks.append(current)
-    return chunks
+def md_to_html(text: str) -> str:
+    """块级 markdown -> HTML：标题/列表/表格/引用/代码块/分隔线/段落。"""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    i, total = 0, len(lines)
+    while i < total:
+        raw = lines[i]
+        stripped = raw.strip()
+        if not stripped:
+            i += 1
+            continue
+        if stripped.startswith("```"):
+            i += 1
+            body: list[str] = []
+            while i < total and not lines[i].strip().startswith("```"):
+                body.append(lines[i])
+                i += 1
+            i += 1  # 跳过收尾的 ```
+            out.append(f"<pre><code>{escape_xml(chr(10).join(body))}</code></pre>")
+            continue
+        if (stripped.startswith("|") and i + 1 < total
+                and TABLE_SEP.match(lines[i + 1].strip())
+                and "-" in lines[i + 1]):
+            header = table_cells(stripped)
+            i += 2
+            rows: list[list[str]] = []
+            while i < total and lines[i].strip().startswith("|"):
+                rows.append(table_cells(lines[i]))
+                i += 1
+            head = "".join(f"<th>{inline_md(c)}</th>" for c in header)
+            body = "".join(
+                "<tr>" + "".join(f"<td>{inline_md(c)}</td>" for c in row) + "</tr>"
+                for row in rows)
+            out.append(f"<table><thead><tr>{head}</tr></thead>"
+                       f"<tbody>{body}</tbody></table>")
+            continue
+        heading = HEADING.match(stripped)
+        if heading:
+            level = min(len(heading.group(1)), 3)
+            out.append(f"<h{level}>{inline_md(heading.group(2))}</h{level}>")
+            i += 1
+            continue
+        if RULE.match(stripped):
+            out.append("<hr>")
+            i += 1
+            continue
+        bullet = BULLET.match(stripped)
+        numbered = NUMBERED.match(stripped)
+        if bullet or numbered:
+            ordered = numbered is not None
+            pattern = NUMBERED if ordered else BULLET
+            items: list[tuple[int, str]] = []
+            while i < total:
+                row = lines[i]
+                row_stripped = row.strip()
+                m = pattern.match(row_stripped)
+                if not m:
+                    break
+                indent = len(row) - len(row.lstrip())
+                items.append((indent, m.group(1)))
+                i += 1
+            out.append(render_list(items, ordered))
+            continue
+        if stripped.startswith(">"):
+            quoted: list[str] = []
+            while i < total and lines[i].strip().startswith(">"):
+                quoted.append(lines[i].strip().lstrip(">").strip())
+                i += 1
+            out.append("<blockquote>"
+                       + "<br>".join(inline_md(q) for q in quoted)
+                       + "</blockquote>")
+            continue
+        para: list[str] = []
+        while i < total:
+            row_stripped = lines[i].strip()
+            if not row_stripped or starts_block(row_stripped):
+                break
+            para.append(row_stripped)
+            i += 1
+        if para:
+            out.append("<p>" + "<br>".join(inline_md(p) for p in para) + "</p>")
+        else:
+            i += 1  # 兜底：任何没被上面分支吃掉的行都不许原地打转
+    return "\n".join(out)
+
+
+def find_chromium() -> pathlib.Path | None:
+    candidates = sorted(pathlib.Path("/gnu/store").glob("*/bin/chromium"))
+    return candidates[0] if candidates else None
+
+
+def fontconfig_env(work: pathlib.Path) -> dict:
+    """chromium 只认 FONTCONFIG_FILE，而 Guix 上没有 /etc/fonts/fonts.conf。
+
+    基础配置在 profile 里，可它只扫 DejaVu：中文（Sarasa）与彩色 emoji
+    （Noto Color Emoji）都在 profile/share/fonts，必须显式加进去，
+    否则 emoji 掉成黑白轮廓或缺字形。
+    """
+    if os.environ.get("FONTCONFIG_FILE"):
+        return {}
+    extra = sorted(pathlib.Path("/gnu/store").glob(
+        "*-font-adobe-source-han-serif-*/share/fonts"))
+    profile = pathlib.Path.home() / ".guix-home/profile"
+    fonts_dir = profile / "share/fonts"
+    if fonts_dir.is_dir():
+        extra.append(fonts_dir)
+    base = profile / "etc/fonts/fonts.conf"
+    cache = work / "fc-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    conf = work / "fonts.conf"
+    dirs = "".join(f"  <dir>{d}</dir>\n" for d in extra)
+    include = (f'  <include ignore_missing="yes">{base}</include>\n'
+               if base.is_file() else "")
+    conf.write_text(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        "<fontconfig>\n" + dirs + include
+        + f"  <cachedir>{cache}</cachedir>\n</fontconfig>\n",
+        encoding="utf-8")
+    return {"FONTCONFIG_FILE": str(conf)}
+
+
+def _is_blank_row(pixels, width: int, y: int) -> bool:
+    return all(sum(pixels[x, y]) >= 750 for x in range(0, width, 7))
+
+
+def _trim_bottom(image):
+    pixels = image.load()
+    width, height = image.size
+    last = height - 1
+    while last > 0 and _is_blank_row(pixels, width, last):
+        last -= 1
+    return image.crop((0, 0, width, min(last + 40, height)))
+
+
+def _cut_at(image, start: int, limit: int) -> int:
+    """从 limit 向上回退到空白行，避免把一行字切成两半。"""
+    pixels = image.load()
+    width = image.width
+    floor = max(start + MAX_IMAGE_HEIGHT // 2, start + 1)
+    for y in range(limit - 1, floor, -1):
+        if _is_blank_row(pixels, width, y):
+            return y + 1
+    return limit
+
+
+def split_pages(png_path: pathlib.Path, outdir: pathlib.Path) -> list[pathlib.Path]:
+    from PIL import Image
+    image = _trim_bottom(Image.open(png_path).convert("RGB"))
+    width, height = image.size
+    pages = []
+    start = 0
+    while start < height:
+        end = min(start + MAX_IMAGE_HEIGHT, height)
+        if end < height:
+            end = _cut_at(image, start, end)
+        path = outdir / f"page-{len(pages) + 1}.png"
+        image.crop((0, start, width, end)).save(path)
+        pages.append(path)
+        start = end
+    return pages
 
 
 def render_images(text: str, outdir: pathlib.Path) -> tuple[list[pathlib.Path], int]:
-    """渲染成 1..MAX_IMAGES 张 PNG。返回 (路径列表, 未显示的剩余行数)。"""
-    rows = prepare_rows(text)
-    if not rows:
+    """渲染成 1..MAX_IMAGES 张 PNG。返回 (路径列表, 是否有内容未显示)。"""
+    chrome = find_chromium()
+    if chrome is None:
         return [], 0
-    chunks = chunk_rows(rows)
-    env = fontconfig_env()
-    images = []
-    for index, chunk in enumerate(chunks[:MAX_IMAGES]):
-        svg_path = outdir / f"report-{index}.svg"
-        png_path = outdir / f"report-{index}.png"
-        svg_path.write_text(
-            build_svg(chunk, page=index + 1, pages=min(len(chunks), MAX_IMAGES)),
-            encoding="utf-8")
-        try:
-            subprocess.run(
-                ["rsvg-convert", "-o", str(png_path), str(svg_path)],
-                check=True, capture_output=True, env=env, timeout=30,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return [], 0
-        if not png_path.is_file() or png_path.stat().st_size == 0:
-            return [], 0
-        images.append(png_path)
-    omitted = sum(len(chunk) for chunk in chunks[MAX_IMAGES:])
-    return images, omitted
+    html = (HTML_TPL.replace("@BODY@", md_to_html(text))
+            .replace("@WIDTH@", str(WIDTH))
+            .replace("@FONT@", "21")
+            .replace("@PADX@", str(PADDING_X))
+            .replace("@PADY@", str(PADDING_Y))
+            .replace("@SANS@", FONT_STACK)
+            .replace("@MONO@", MONO_STACK)
+            .replace("@bg@", BACKGROUND))
+    html_path = outdir / "report.html"
+    html_path.write_text(html, encoding="utf-8")
+    png_path = outdir / "report.png"
+    env = {**os.environ, **fontconfig_env(outdir)}
+    user_data = outdir / "chromium"
+    user_data.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            [str(chrome), "--headless=new", "--no-sandbox", "--disable-gpu",
+             "--hide-scrollbars", f"--screenshot={png_path}",
+             f"--user-data-dir={user_data}",
+             f"--window-size={WIDTH},{PAGE_HEIGHT}", f"file://{html_path}"],
+            check=True, capture_output=True, timeout=240, env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return [], 0
+    if not png_path.is_file() or png_path.stat().st_size <= 1000:
+        return [], 0
+    pages = split_pages(png_path, outdir)
+    return pages[:MAX_IMAGES], 1 if len(pages) > MAX_IMAGES else 0
 
 
 def post(base: str, path: str, payload: dict, timeout: int = 60,
@@ -290,7 +396,7 @@ def main() -> int:
             if images:
                 notice = f"报告较长，已转为 {len(images)} 张图片"
                 if omitted:
-                    notice += f"，末尾约 {omitted} 行未显示"
+                    notice += "，末尾部分未显示"
                 sent = 0
                 try:
                     for index, image in enumerate(images):
