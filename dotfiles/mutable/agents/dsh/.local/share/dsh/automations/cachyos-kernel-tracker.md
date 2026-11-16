@@ -72,6 +72,29 @@ git ls-remote --tags https://github.com/CachyOS/linux
 - 目标版本等于当前版本 → 报告「无内核更新（当前 <ver>）」并结束。**不要下载、不要构建、不要提交。**
 - 只跟踪 release tag，不要用 GitHub API（本机未认证请求会被 403 限流）。
 
+### 第一步半：i915-sriov 支持窗口（第二道闸，必须先过）
+
+仓库自 2026-11 起在 `kernel-loadable-modules` 里挂了 `i915-sriov-linux-module`（核显 SR-IOV 直通用），它只能针对特定内核版本构建。所以内核版本要同时受 CachyOS 上游与 i915-sriov 支持窗口两边制约，二者取交集。
+
+上游把可用内核写死在 `dkms.conf` 的 `BUILD_EXCLUSIVE_KERNEL` 正则里，直接读它，不要凭 README 描述推断：
+
+```bash
+TARGET=7.4.0-1   # 换成第一步算出的目标 tag（去掉 cachyos- 前缀）
+KVER=${TARGET%-*}
+WINDOW=$(curl -fsSL https://raw.githubusercontent.com/strongtz/i915-sriov-dkms/master/dkms.conf \
+  | sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"$/\1/p')
+echo "内核 $KVER / i915-sriov 窗口 $WINDOW"
+if [ -z "$WINDOW" ]; then echo WINDOW-EMPTY
+elif printf '%s\n' "$KVER" | grep -Eq "$WINDOW"; then echo WINDOW-OK
+else echo WINDOW-BLOCK; fi
+```
+
+- `WINDOW-BLOCK` → 本轮不变更内核。报告「目标 <ver> 超出 i915-sriov 支持窗口（<WINDOW>），保持 <当前版本>；待上游放宽后自动跟进」，结束。不下载、不构建、不提交。
+- `WINDOW-EMPTY`（网络失败或上游改了格式）→ 保守跳过。报告「无法读取 i915-sriov 支持窗口（<原因>），为避免 rebuild 失败本轮不升级」，在报告里单列「待拍板」，结束。
+- `WINDOW-OK` → 继续第二步。
+
+> 窗口是「能编过」的必要条件，不是充分条件：小版本 ABI 漂移仍可能让模块编译失败，所以 2.3.1 还要实际构建一次。
+
 ### 第二步：升级（仅当目标版本更新）
 
 #### 2.1 下载与校验 hash
@@ -109,6 +132,29 @@ guix build -f tmp/kernel-probe.scm
 ```
 
 **调用 bash 时显式传 `timeoutMs: 3600000`（1 小时）**：内核全编约 20 分钟，默认 60 秒超时会被截断。命中缓存时会秒回。若工具还是把命令转入后台，用 `job_output` 等它结束；构建必须完整跑完才能判定成败。
+
+#### 2.3.1 SR-IOV 模块针对新内核的构建验证（必做）
+
+内核本身编过还不够：`kernel-loadable-modules` 里的 i915-sriov 模块要跟着新内核一起重建。它若与新内核 API 漂移，失败会推迟到你手动 `sudo blue rebuild` 时才暴露，那时内核已提交、回滚成本更高。在这里先编一次：
+
+```bash
+cat > tmp/sriov-probe.scm <<'EOF'
+(begin
+  (chdir (dirname (current-filename)))
+  (set! %load-path (cons "." %load-path))
+  (primitive-load "config.scm")
+  (package/inherit i915-sriov-linux-module
+    (arguments
+     (substitute-keyword-arguments (package-arguments i915-sriov-linux-module)
+       ((#:linux _) linux-cachyos)))))
+EOF
+guix build -f tmp/sriov-probe.scm
+```
+
+`timeoutMs: 3600000`。冷构建要编译整个 i915 驱动，可能十几分钟；命中缓存时秒回。
+
+- 成功 → 记下产物路径，继续 2.4 或 2.5。
+- 失败 → 这与 2.4 的 Kconfig 漂移不同，属上游 i915 源码与内核 ABI 不匹配，**改 Kconfig 收敛不了**。按 2.6 回滚，报告里贴失败输出摘要，写「建议等 i915-sriov 发布适配 <ver> 的版本」，并单列「待拍板」。
 
 #### 2.4 verify-config 漂移收敛（构建可能失败在这里）
 
@@ -188,6 +234,7 @@ git checkout -- source/files/kernel/linux-cachyos.scm source/files/kernel/machin
 ### 报告内容
 
 - 当前版本 → 目标版本，是否跨小版本线
+- i915-sriov 支持窗口的检查结果（窗口正则、目标内核、判定），以及 2.3.1 模块构建的成败与产物路径
 - hash 校验结果（两种方法是否一致）
 - 构建结果与产物路径
 - verify-config 漂移符号清单及逐条原因

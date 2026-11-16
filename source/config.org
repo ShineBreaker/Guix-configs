@@ -105,6 +105,7 @@ blue build
              (jeans home services tools)
              (jeans packages android)
              (jeans packages desktop)
+             (jeans packages hardware)
              (jeans services android)
              (jeans services hardware)
              (jeans services nix-ld)
@@ -683,6 +684,9 @@ blue build
 - ~zswap.enabled=1~ + ~zswap.compressor=zstd~ :: 启用内存压缩缓存池（上限 35%），降低突发高负载下的磁盘 swap 写入。
 - ~kvm_intel.nested=1~ 等 KVM 参数 :: 开启嵌套虚拟化并静默未知 MSR 读写日志（因 =kvm_intel= 会被 udev 抢先加载，此类参数必须写在内核命令行而非 =/etc/modprobe.d= ）。
 - ~modprobe.blacklist=wacom,hid_uclogic~ :: 屏蔽内核自带数位板驱动，交由用户态的 =OpenTabletDriver= 接管。
+- ~intel_iommu=on~ + ~i915.max_vfs=7~ :: 开启 IOMMU 并启用 i915 的 SR-IOV 虚拟功能支持。PF 保留给宿主，最多切出 7 个 VF 直通给虚拟机。
+- ~i915.enable_guc=3~ :: SR-IOV 依赖 GuC 提交路径，固件取自 =linux-firmware= 。
+- ~module_blacklist=xe~ :: 核显驱动只保留 i915（SR-IOV 补丁在 i915 侧），同时屏蔽新内核默认的 xe 驱动，避免它抢占 =00:02.0= 。
 
 #+NAME: kernel-configs
 #+begin_src scheme
@@ -692,12 +696,16 @@ blue build
 
 (kernel-arguments
  (cons* (string-append "resume=UUID=" %swap-uuid)
+        "i915.enable_guc=3"
+        "i915.max_vfs=7"
+        "intel_iommu=on"
         "kvm_intel.nested=1"
         "kvm_intel.emulate_invalid_guest_state=0"
         "kvm.ignore_msrs=1"
         "kvm.report_ignored_msrs=0"
         "loglevel=0"
         "modprobe.blacklist=wacom,hid_uclogic"
+        "module_blacklist=xe"
         "nowatchdog"
         "preempt=lazy"
         "quiet"
@@ -708,7 +716,8 @@ blue build
         "zswap.max_pool_percent=35"
         %default-kernel-arguments))
 
-(kernel-loadable-modules (list v4l2loopback-linux-module))
+(kernel-loadable-modules (list i915-sriov-linux-module
+                               v4l2loopback-linux-module))
 #+end_src
 
 *** 内核相关服务设置
@@ -719,6 +728,7 @@ blue build
 
 - *网络与外设模块* :: 开机自动加载 =ip_tables= / =iptable_nat= （供 Libvirt 与 Podman 容器网络兼容）、 =ntsync= （Wine/Proton 同步所需）、 =v4l2loopback= （OBS 虚拟摄像头）等内核模块。
 - *zswap-zstd 运行时切换* :: 内核命令行解析阶段早于 =zstd= 模块加载，因此启动初期 zswap 会先回退到内置压缩器；待 =kernel-module-loader= 就绪后，由单次服务 =zswap-zstd= 探测 =/proc/crypto= 并将压缩器平滑切换至 =zstd= （探测失败亦以 ~exit 0~ 放行，绝不阻断启动）。
+- *SR-IOV 虚拟功能* :: =vfio-pci= 随开机模块列表预加载；单次服务 =i915-sriov-vfs= 把 =00:02.0= 切出 7 个虚拟功能，udev 规则再把 =00:02.1= 至 =00:02.7= 从宿主驱动摘除并绑到 =vfio-pci= 。PF 始终留在 =i915= 上，宿主桌面与虚拟功能互不干扰，虚拟功能只供虚拟机直通。
 
 #+NAME: v4l2loopback-conf
 #+begin_src conf :tangle ../tmp/v4l2loopback.conf
@@ -731,11 +741,32 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
                       kernel-module-loader-service-type
 
                       '("ip_tables" "iptable_nat" "kvm_intel" "ntsync" "sch_fq"
-                        "tcp_bbr" "uhid" "uinput" "v4l2loopback" "zstd"))
+                        "tcp_bbr" "uhid" "uinput" "v4l2loopback" "vfio-pci"
+                        "zstd"))
 
       (simple-service 'modprobe-configs etc-service-type
                       (list `("modprobe.d/v4l2loopback.conf"
                               ,(local-file "./v4l2loopback.conf"))))
+
+      (udev-rules-service 'i915-sriov-vf
+                          (udev-rule
+                           "99-i915-vf-vfio.rules"
+                           (string-append
+                            "# 核显虚拟功能绑定 vfio-pci 供虚拟机直通，PF 留在 i915\n"
+                            "ACTION==\"add\", SUBSYSTEM==\"pci\", KERNEL==\"0000:00:02.[1-7]\", "
+                            "ATTR{vendor}==\"0x8086\", ATTR{device}==\"0x7d55\", "
+                            "DRIVER!=\"vfio-pci\", "
+                            "RUN+=\"/bin/sh -c 'echo $kernel > /sys/bus/pci/devices/$kernel/driver/unbind; "
+                            "echo vfio-pci > /sys/bus/pci/devices/$kernel/driver_override; "
+                            "echo $kernel > /sys/bus/pci/drivers/vfio-pci/bind'\"\n")))
+
+      (root-one-shot-service 'i915-sriov-vfs '(kernel-module-loader)
+                             #~(lambda _
+                                 (system* "/bin/sh" "-c"
+                                          "echo 0 > /sys/devices/pci0000:00/0000:00:02.0/sriov_numvfs 2>/dev/null; echo 7 > /sys/devices/pci0000:00/0000:00:02.0/sriov_numvfs 2>/dev/null; exit 0")
+                                 #t)
+                             #:documentation
+                             "把核显切出 7 个 SR-IOV 虚拟功能，交给 vfio-pci 供虚拟机直通。")
 
       (root-one-shot-service 'zswap-zstd '(kernel-module-loader)
                              #~(lambda _
