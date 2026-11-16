@@ -885,7 +885,15 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
 (define (images-from-arguments arguments)
   (if (null? arguments)
       %images
-      (filter (cut member <> arguments) %images)))
+      (begin
+        ;; 打错变体名时 filter 会得到空表、every 在空表上返回 #t，
+        ;; 命令零构建、不报错、退出 0。显式校验并给出可选值。
+        (for-each (lambda (arg)
+                    (unless (member arg %images)
+                      (error "未知的 ISO 变体（可选：desktop minimal）" arg)))
+                  arguments)
+        ;; 按 %images 的顺序取交集，重复参数只构建一次。
+        (filter (lambda (image) (member image arguments)) %images))))
 
 ;; 拼合 ISO 文件名（不含路径）：<prefix>-<variant>-<YYYYMMDD>.<arch>.iso。
 (define (%live-iso-filename variant)
@@ -920,14 +928,15 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
 
 ;;; ---------- 编辑 ----------
 
-;; 块名只允许字母/数字/连字符/下划线：block-show 的 name 拼进输出路径、
-;; block-replace 的 name 交给 elisp，特殊字符（../ 与空白）会构成
-;; 路径穿越 / 匹配注入面。
+;; 块名允许字母/数字/连字符/下划线/点号：block-show 的 name 拼进输出路径、
+;; block-replace 的 name 交给 elisp。斜杠与空白会构成路径穿越 / 匹配注入面，
+;; 因此仍被拒；单独的 `.` 不含路径分隔符，是安全的（真实块名如
+;; 50-hibernate.rules 需要它）。
 (define (%valid-block-name? name)
   (and (string? name) (not (string-null? name))
        (string-every (lambda (c)
                        (or (char-alphabetic? c) (char-numeric? c)
-                           (memv c '(#\- #\_))))
+                           (memv c '(#\- #\_ #\.))))
                      name)))
 
 ;; 输出文件前两行是 lang/noweb 标记，第三行起是 body（协议见 org-block-tools.md）。
@@ -1073,14 +1082,14 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
   (when (or (dry-build?)
             (pair? (%pipe->lines (%shell-command
                                   `("git" "status" "--porcelain" "--" ,file)))))
-    (catch #t
-      (lambda ()
-        (%run `("git" "commit" "-S" "-m" ,message ,file)))
-      (lambda args
-        (format (current-error-port)
-                "[warn] 签名提交失败（pinentry 不可用？），降级无签名提交: ~a~%"
-                (car args))
-        (%run `("git" "commit" "-m" ,message ,file))))))
+    ;; 用 %run/soft 探测签名：%run 失败走 primitive-exit，不做栈展开，
+    ;; catch #t 拦不住，降级分支会变成死代码。
+    (if (nonzero? (%run/soft `("git" "commit" "-S" "-m" ,message ,file)))
+        (begin
+          (format (current-error-port)
+                  "[warn] 签名提交失败（pinentry 不可用？），降级无签名提交~%")
+          (%run `("git" "commit" "-m" ,message ,file)))
+        #t)))
 
 (define (%lock-commit-message target)
   (match target
@@ -1584,7 +1593,7 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
 (define (%unsigned-commits range)
   (filter-map
    (lambda (line)
-     (and=> (string-match "^([0-9a-f]+) (N) \\[(.*?)\\] (.*)$" line)
+     (and=> (string-match "^([0-9a-f]+) (N) \\[([^]]*)\\] (.*)$" line)
             (lambda (m)
               (and (string=? (match:substring m 3) %signature-email)
                    (list (match:substring m 1) (match:substring m 4))))))
