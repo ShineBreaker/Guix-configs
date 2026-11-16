@@ -3,7 +3,7 @@
 <rules scope="agent-ops">
 
 <rule name="不可逆动作先问再做" priority="critical">
-agent 不自己批准自己执行不可逆动作。逐类清单与判例见 authority-gate skill，本域只留判定内核：
+agent 不自己批准自己执行不可逆动作。本域直接给出判定内核（历史上的 authority-gate skill 已随 hermes 退役，不再引用）：
 
 - 三类判定：文件系统与版本库破坏、凭据与对外发布、跨会话状态。
 - 执行前三条自问：难撤销吗？影响跨会话状态吗？用户不在场时执行合理吗（cron / 后台）？任一条为是，先问再做。

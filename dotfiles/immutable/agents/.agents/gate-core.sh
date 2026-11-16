@@ -580,7 +580,7 @@ check_readonly_whitelist() {
 			local git_only_read=1 word
 			for word in $CMD; do
 				case "$word" in
-				commit | push | merge | rebase | reset | checkout | switch | cherry-pick | bisect | am | apply | clean | format-patch)
+				commit | push | merge | rebase | reset | checkout | switch | cherry-pick | bisect | am | apply | clean | format-patch | rm | mv | restore | stash)
 					git_only_read=0
 					break
 					;;
