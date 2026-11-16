@@ -233,7 +233,12 @@ blue build
                 #:environment-variables #$environment-variables
                 #:log-file #$(if log-file
                                  log-file
-                                 #~(string-append (getenv "XDG_STATE_HOME")
+                                 ;; shepherd 的 %user-log-dir 带 ~/.local/state 回退；
+                                 ;; 这里手写路径必须同样回退，否则 XDG_STATE_HOME
+                                 ;; 未设置时 getenv 返回 #f，所有服务都起不来。
+                                 #~(string-append (or (getenv "XDG_STATE_HOME")
+                                                      (string-append (getenv "HOME")
+                                                                     "/.local/state"))
                                                   "/shepherd/" #$(symbol->string name)
                                                   ".log")))
                args)))
@@ -514,9 +519,9 @@ blue build
 | =%base-file-systems=                 | Guix 内置基础挂载（ =/dev/pts= 、 =/dev/shm= 、 =efivars= 及只读的 =/gnu/store= 等）                 |
 | =%v1-freezer-filesystem=             | 挂载 cgroup v1 的 =freezer= 层级至 =/sys/fs/cgroup/freezer= ，供 Waydroid 容器休眠冻结使用       |
 
-- *子卷挂载的两处特判* :: 在 =%persist-filesystem= 的 18 条记录中，仅 =/tmp= 将 ~needed-for-boot?~ 设为 ~#f~ （无需在 initrd 阶段挂载，开机后由 =cleanup-/tmp= 服务清理），且仅 =/gnu= 将 ~check?~ 设为 ~#t~ （挂载前执行文件系统自检）。
+- *子卷挂载的两处特判* :: 在 =%persist-filesystem= 的 18 条记录中，仅 =/tmp= 将 ~needed-for-boot?~ 设为 ~#f~ （无需在 initrd 阶段挂载，开机后由 =cleanup-/tmp= 服务清理），且仅 =/gnu= 将 ~check?~ 设为 ~#t~ 。注意 btrfs 的离线检查在未强制时直接返回 pass，这个字段并不真正触发自检，只表达「在意 /gnu 的完整性」；~fsck.mode=force~ 启动时才会实际检查。
 - *Waydroid 容器冻结兼容* :: Waydroid 在熄屏挂起容器时依赖 cgroup v1 的 =freezer= 层级。LXC 读取 =/proc/1/cgroup= 枚举到 =elogind= 的 v1 挂载后，会将整个 cgroup 布局判定为 =HYBRID= ，此时 ~lxc_cmd_freeze_callback~ 会拒绝执行冻结操作。因此必须显式挂载 =/sys/fs/cgroup/freezer= ，让 LXC 走 legacy 路径写入 =freezer.state= 。
-- *休眠与独立 Swap* :: 由于 Guile initrd 暂不支持从加密 swap 恢复休眠镜像，此处使用未加密的独立 swap 分区（ =%swap-devices= ），配合内核参数 ~resume=UUID= ……~ 与下文的 =resume-device= 服务实现休眠唤醒。
+- *休眠与独立 Swap* :: 由于 Guile initrd 暂不支持从加密 swap 恢复休眠镜像，此处使用未加密的独立 swap 分区（ =%swap-devices= ），并在内核参数里传裸 UUID（ ~resume=<uuid>~ ， *不能带 =UUID= 前缀*——initrd 的解析器只认裸 UUID，带前缀会退化成按卷标查找并空等约 20 秒）。实际生效的是 initrd 在挂载文件系统之前对 =/sys/power/resume= 的写入；下文的 =resume-device= 服务在挂载之后重试同一设备，时机与上游「必须在挂载前调用」的警告相悖。
 
 #+NAME: filesystem-defines
 #+begin_src scheme
@@ -631,7 +636,9 @@ blue build
 (kernel linux-cachyos)
 
 (kernel-arguments
- (cons* (string-append "resume=UUID=" %swap-uuid)
+ (cons* ;; initrd 的 resume= 解析只认裸 UUID（gnu/system/uuid.scm 的 %uuid-rx 不匹配
+        ;; "UUID=" 前缀）；写成 UUID=<uuid> 会退化成按卷标查找，每次启动空等约 20 秒。
+        (string-append "resume=" %swap-uuid)
         "i915.enable_guc=3"
         "i915.max_vfs=7"
         "intel_iommu=on"
@@ -769,7 +776,8 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
                         ("kernel.numa_balancing" . "0")
                         ("kernel.sched_autogroup_enabled" . "1")
-                        ("kernel.sched_child_runs_first" . "0")
+                        ;; kernel.sched_child_runs_first 已在内核 6.7 移除；写入不存在的键
+                        ;; 会让 sysctl --load 以 1 退出，sysctl one-shot 服务每次开机被判失败。
                         ("kernel.sysrq" . "1"))))
 #+end_src
 
@@ -932,7 +940,11 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 **** /data 权限与 XDG 目录
 
-在系统激活阶段修正 =/data= 分区权限（ =0755= ），并根据 =%data-dirs= 清单在 =/data/<dir>= （源目录）与 =$HOME/<dir>= （挂载点）两侧同步创建目录、归正用户属主，防止 ~bind-mount~ 因源或目标目录缺失而挂载失败。
+在系统激活阶段修正 =/data= 分区权限（ =0755= ），并根据 =%data-dirs= 清单在 =/data/<dir>= （源目录）与 =$HOME/<dir>= （挂载点）两侧同步创建目录、归正用户属主。
+
+#+begin_quote
+*执行时机* ：activation 在 initrd 挂载 =/home= 之后、但 shepherd 挂载 =/data= 与 bind mount 之前运行（ =/data= 与 bind 都不是 ~needed-for-boot?~ ）。因此开机路径上对 =/data= 的 mkdir/chmod 落在根 tmpfs 上、随后被 =/data= 挂载覆盖，对 =$HOME/<dir>= 的操作也随后被 bind 覆盖；真正起作用的是 =blue rebuild= 期间的 reconfigure（那时 =/data= 与 bind 已经挂载），它的价值是补齐 =/data= 下的源目录。
+#+end_quote
 
 #+begin_quote
 *语法陷阱* ：下方 ~'#$%data-dirs~ 最外层的单引号 ~'~ 绝不可省。 ~#$%data-dirs~ 在构建期展开为括号列表，若缺少外层 quote，Guile 会将该列表当作函数调用（把第一个目录名当成运算符）并在激活阶段报错。
@@ -2110,8 +2122,10 @@ polkit.addRule(function(action, subject) {
    "tmux-xpanes"
 
    ;; 命令行工具
+   ;; 不要显式装 binutils：它自己的 bin/ld 会盖掉 gcc-toolchain 的 ld-wrapper，
+   ;; 用 profile 的 gcc 链接第三方库时产物会缺 RUNPATH、运行时找不到 .so。
+   ;; objdump/readelf/as/nm 由 gcc-toolchain 传递的 binutils 提供（同版本同命令集）。
    "bat"
-   "binutils"
    "du-dust"
    "eza"
    "fd"
@@ -2542,8 +2556,11 @@ lalt grv  lctl _  _  _  _  _)
                                             #:requirement '(graphical-session))
 
                        (home-daemon-service 'poweralertd
+                                            ;; -s：跳过启动事件的状态通知。登录时通知服务
+                                            ;; 还没就绪，发送失败会让进程以 1 退出并被禁用。
                                             (list (file-append poweralertd
-                                                               "/bin/poweralertd"))
+                                                               "/bin/poweralertd")
+                                                  "-s")
                                             #:requirement '(graphical-session))
 
                        (home-daemon-service 'clipsync
@@ -2982,9 +2999,11 @@ lock() {
 }
 
 "$gdbus" monitor --system --dest org.freedesktop.login1 | while IFS= read -r line; do
+    # gdbus 的打印格式是 "<path>: <interface>.<Member> <GVariant 文本>"：信号名与参数之间
+    # 有一个空格，无参信号打印 "()"，单布尔参数打印 "(true,)"。按连写匹配永远命中不了。
     case "$line" in
-        *"org.freedesktop.login1.Session.Lock()") lock ;;
-        *"org.freedesktop.login1.Manager.PrepareForSleep(true)") lock ;;
+        *"org.freedesktop.login1.Session.Lock ()"*) lock ;;
+        *"org.freedesktop.login1.Manager.PrepareForSleep (true"*) lock ;;
     esac
 done
 #+end_src
@@ -3127,7 +3146,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 **** 软件相关的环境变量
 
-声明默认浏览器与编辑器、Wayland 原生后端开关（GTK / Qt / Mozilla / Ozone / Java AWT）以及鼠标光标主题参数。
+声明默认浏览器与编辑器、Wayland 原生后端开关（GTK / Qt / Mozilla / Java AWT）以及鼠标光标主题参数。Chromium 的 Ozone 由包自带 wrapper 传入，这里声明的 =CHROMIUM_FLAGS= 目前无消费者（见下方注释）。
 
 #+NAME: extend-environment-variables
 #+begin_src scheme
@@ -3159,24 +3178,24 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 #+NAME: xdg-basedir-env-vars
 #+begin_src scheme
-'(("HISTFILE" . "$XDG_STATE_HOME/bash/history")
+'(("HISTFILE" . "$XDG_STATE_HOME/bash_history")
   ("CLAUDE_CONFIG_DIR" . "$XDG_CONFIG_HOME/claude")
   ("CODEX_HOME" . "$XDG_CONFIG_HOME/codex")
   ("CUA_DRIVER_RS_HOME" . "$XDG_CONFIG_HOME/cua-driver")
   ("DOCKER_CONFIG" . "$XDG_CONFIG_HOME/docker")
   ("DSH_HOME" . "$XDG_DATA_HOME/dsh")
-  ("GDBHISTFILE" . "$XDG_STATE_HOME/gdb/history")
+  ("GDBHISTFILE" . "$XDG_STATE_HOME/gdb_history")
   ("GNUPGHOME" . "$XDG_DATA_HOME/gnupg")
   ("GOMODCACHE" . "$XDG_CACHE_HOME/go/mod")
   ("GOPATH" . "$XDG_DATA_HOME/go")
   ("GRADLE_USER_HOME" . "$XDG_DATA_HOME/gradle")
-  ("GUILE_HISTORY" . "$XDG_STATE_HOME/guile/history")
+  ("GUILE_HISTORY" . "$XDG_STATE_HOME/guile_history")
   ("MINETEST_USER_PATH" . "$XDG_DATA_HOME/luanti")
   ("NPM_CONFIG_USERCONFIG" . "$XDG_CONFIG_HOME/npm/npmrc")
   ("CUDA_CACHE_PATH" . "$XDG_CACHE_HOME/nv")
   ("PASEO_HOME" . "$XDG_DATA_HOME/paseo")
   ("PASSWORD_STORE_DIR" . "$XDG_DATA_HOME/pass")
-  ("PYTHON_HISTORY" . "$XDG_STATE_HOME/python/history")
+  ("PYTHON_HISTORY" . "$XDG_STATE_HOME/python_history")
   ("REASONIX_HOME" . "$XDG_DATA_HOME/reasonix")
   ("CARGO_HOME" . "$XDG_DATA_HOME/cargo")
   ("SQLITE_HISTORY" . "$XDG_STATE_HOME/sqlite_history")
@@ -3204,6 +3223,10 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
                                                "$HOME/.guix-home/profile/lib/qt6/plugins:"
                                                "/run/current-system/profile/lib/qt5/plugins:"
                                                "/run/current-system/profile/lib/qt6/plugins"))
+                         ;; 本机 chromium 的 wrapper 不读 CHROMIUM_FLAGS（它自带
+                         ;; --enable-features=UseOzonePlatform --ozone-platform=wayland）；
+                         ;; 下面 Wayland IME / 窗口装饰开关目前没有消费者，要生效需在
+                         ;; 包装包层实现，别把它当成已经生效的设置。
                          ("CHROMIUM_FLAGS" . ,(string-append
                                                "--enable-features=UseOzonePlatform,WaylandWindowDecorations "
                                                "--enable-wayland-ime "
@@ -3358,7 +3381,10 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
 #+NAME: font-services
 #+begin_src scheme
 (list (simple-service 'extend-fontconfig home-fontconfig-service-type
-                      (list "~/.local/share/fonts"
+                      (list ;; ~/.local/share/fonts 无需显式列举：fontconfig 默认的
+                            ;; <dir prefix="xdg">fonts</dir> 已覆盖。
+                            ;; 系统 profile 字体必须保留：没有 XDG_DATA_DIRS 的进程
+                            ;; （用户服务、cron）只能靠这一条找到系统字体。
                             "/run/current-system/profile/share/fonts"
                             (let ([emoji "Noto Color Emoji"])
                               `((alias (family "sans-serif")
