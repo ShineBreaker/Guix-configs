@@ -100,6 +100,13 @@ print_source_locked() {
 	printf '  升级：确认目标后手动改 package.json 的 spec 并 pnpm install\n'
 }
 
+# 旧 spec 里的 commit 可能是短 sha（pnpm 写回 package.json 时的形态），而
+# git ls-remote 给的是 40 位全 sha——按前缀比较，否则每轮都被误判为有新提交。
+sha_same() {
+	local old="$1" new="$2"
+	[[ "$old" == "${new:0:${#old}}" ]]
+}
+
 # $1: 目录 $2: 包名 $3: 旧 commit $4: 新 commit。
 # pnpm 的 allowBuilds key 绑定 tarball URL（含 commit），换 commit 后旧 key 失配、
 # prepare 不放行。key 形态：<pkg>@https://codeload.github.com/<repo>/tar.gz/<commit>。
@@ -156,9 +163,13 @@ sync_dir() {
 			printf 'dsh update: %s/%s 已同步回仓库源\n' "$rel" "$name"
 		fi
 		if [[ "$name" != pnpm-lock.yaml && ! -L "$dir/$name" ]]; then
+			# 重建的软链必须与 stow 同形态：**相对**链。绝对链 stow 不认（报
+			# "not owned by stow" 并中止整包部署），仓库搬家时也必断。
+			local rel_link
+			rel_link="$(realpath --relative-to="$dir" "$src_file")"
 			# ln 失败（同一文件、只读目录等）不得中止整脚本：更新此时已经生效，
 			# 收尾重建软链失败只该告警——set -e 会让这里直接吞掉后续所有步骤。
-			if ! ln -sfn "$src_file" "$dir/$name" 2>/dev/null; then
+			if ! ln -sfn "$rel_link" "$dir/$name" 2>/dev/null; then
 				printf 'dsh update: %s/%s 软链重建失败（源与部署同文件或目录不可写）——请手动核对\n' "$rel" "$name" >&2
 				continue
 			fi
@@ -294,7 +305,7 @@ for i in "${!picked[@]}"; do
 	[[ -n "${picked[$i]}" ]] && updates=$((updates + 1))
 done
 for j in "${!gh_repo[@]}"; do
-	[[ "${gh_new_sha[$j]}" != "${gh_old_sha[$j]}" ]] && updates=$((updates + 1))
+	sha_same "${gh_old_sha[$j]}" "${gh_new_sha[$j]}" || updates=$((updates + 1))
 done
 
 if ((updates == 0)); then
@@ -320,7 +331,7 @@ for i in "${!name[@]}"; do
 	[[ $i -eq 0 ]] && printf '\n'
 done
 for j in "${!gh_repo[@]}"; do
-	[[ "${gh_new_sha[$j]}" != "${gh_old_sha[$j]}" ]] || continue
+	sha_same "${gh_old_sha[$j]}" "${gh_new_sha[$j]}" && continue
 	printf '  %-*s %s -> %s [github]\n' \
 		"$width" "${gh_repo[j]##*/}" "${gh_old_sha[$j]:0:7}" "${gh_new_sha[$j]:0:7}"
 done
@@ -399,7 +410,7 @@ fi
 
 for j in "${!gh_repo[@]}"; do
 	repo="${gh_repo[$j]}" old_sha="${gh_old_sha[$j]}" new_sha="${gh_new_sha[$j]}"
-	[[ "$new_sha" != "$old_sha" ]] || continue
+	sha_same "$old_sha" "$new_sha" && continue
 	dir="$WEB_DIR"
 	[[ "${gh_scope[$j]}" == tui ]] && dir="$TUI_DIR"
 	printf '\ndsh update: 更新 github 插件 %s#%s\n' "$repo" "${new_sha:0:7}"

@@ -105,16 +105,20 @@ report_start_failure() {
 # profile 三棵树都要在此覆盖；重建必须用相对链——绝对链 stow 拒绝接管，
 # --restow 报 not owned by stow 并整包中止
 _relink_dir() {
-	local label="$1" dir="$2" src_dir="$3" name rel
+	local label="$1" dir="$2" src_dir="$3" name rel target
 	[[ -d "$src_dir" ]] || return 0
 	for name in package.json pnpm-workspace.yaml cordis.patch.yml; do
 		[[ -f "$dir/$name" && -f "$src_dir/$name" ]] || continue
-		if [[ ! -L "$dir/$name" ]]; then
+		# 实体文件先归源；绝对链只需换成相对链（源侧已是真值）
+		if [[ -L "$dir/$name" ]]; then
+			target="$(readlink "$dir/$name")"
+			[[ "$target" == /* ]] || continue
+		else
 			cp "$dir/$name" "$src_dir/$name"
-			rel="$(realpath --relative-to="$dir" "$src_dir/$name")"
-			ln -sfn "$rel" "$dir/$name"
-			printf 'dsh web: [%s] %s 断链已写回仓库源并重建软链\n' "$label" "$name" >&2
 		fi
+		rel="$(realpath --relative-to="$dir" "$src_dir/$name")"
+		ln -sfn "$rel" "$dir/$name"
+		printf 'dsh web: [%s] %s 断链已写回仓库源并重建软链\n' "$label" "$name" >&2
 	done
 	if [[ -f "$dir/pnpm-lock.yaml" && -f "$src_dir/pnpm-lock.yaml" ]] &&
 		! cmp -s "$dir/pnpm-lock.yaml" "$src_dir/pnpm-lock.yaml"; then
