@@ -52,7 +52,7 @@ blue build
 
 除集中导入 Guix 官方与第三方频道（ =nongnu= 、 =rosenthal= 、 =jeans= ）的模块外，文件头部还通过 ~load~ 引入两份本地定义（相对路径均以 =source/= 目录为基准）：
 
-- =source/information.scm= :: 机器身份（主机名、用户名）、磁盘分区 UUID 及 Btrfs 子卷与持久化目录清单，作为全仓共享的单一数据源。
+- =source/information.scm= :: 用户名（machine-id 派生输入）、磁盘分区 UUID 及 Btrfs 子卷与持久化目录清单，作为全仓共享的单一数据源。
 - =source/files/kernel/linux-cachyos.scm= :: 本地定制编译的 CachyOS 内核包定义（详见下文的 [[#sys-kernel][Kernel]] 章节）。
 
 #+NAME: modules
@@ -397,7 +397,6 @@ blue build
 =main= 代码块是整份配置的总装配表，按「模块导入 → 顶层定义 → Home 环境（ =%home= ）→ 系统声明（ =%system= ）」的顺序展开所有 ~<<ref>>~ 引用，并 tangle 输出到 =tmp/config.scm= 。
 
 - *Home 内嵌部署* :: =%home= 通过 ~guix-home-service-type~ 挂入 =%system= 的系统服务列表， =blue rebuild= 一次完成系统与用户态的同步构建。
-- *骨架文件保留* :: ~operating-system~ 的 =skeletons= 字段具有覆盖语义，显式传入 ~(default-skeletons)~ 以保留系统默认的新用户骨架文件。
 
 #+NAME: main
 #+begin_src scheme :tangle ../tmp/config.scm :noweb yes
@@ -475,8 +474,6 @@ blue build
      <<desktop-services>>
      (list (service guix-home-service-type
                     (list (list username %home))))))
-
-   (skeletons (default-skeletons))
 
    (name-service-switch %mdns-host-lookup-nss)))
 #+end_src
@@ -871,7 +868,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 **** 固定 machine-id
 
-因根目录 =/= 在每次重启后清空，这里将 [[./information.scm][source/information.scm]] 中按主机名派生的固定 =fixed-machine-id= 写入 =/etc/machine-id= ，防止日志系统或桌面组件在重启后将本机误判为全新设备。
+因根目录 =/= 在每次重启后清空，这里将 [[./information.scm][source/information.scm]] 中由用户名经 MD5 派生（ =generate-machine-id= ，第 16-22 行）的固定 =fixed-machine-id= 写入 =/etc/machine-id= ，防止日志系统或桌面组件在重启后将本机误判为全新设备。
 
 #+NAME: machine-id-service
 #+begin_src scheme
@@ -1042,7 +1039,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 #+begin_quote
 *辅助函数与占位符契约* ：
-- =spec->pkg= （来自 =rosenthal utils packages= ）按包名字符串查找包对象，省去在顶部为个别工具单独添加 ~use-package-modules~ ； =pkg-bin= 在此基础上拼出包内二进制路径。
+- =spec->pkg= （来自 =rosenthal utils packages= ）按包名字符串查找包对象； =pkg-bin= 在此基础上拼出包内二进制路径。此处仅 =gettext= 不在顶部 ~use-package-modules~ 之列，故只有它经 =spec->pkg= 查表。
 - 占位符替换按字面名字匹配， *构建期不对拼写错误的占位符报错* （写错会原样残留），增改时请核对下方两张映射表。
 #+end_quote
 
@@ -1119,15 +1116,15 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
          "mihomo-run" (local-file "./mihomo-run")
          `(("@AGE_BIN@" . ,age-bin)
            ("@AGE_IDENTITY@" . ,age-key)
-           ("@CHMOD_BIN@" . ,(pkg-bin "coreutils" "/bin/chmod"))
+           ("@CHMOD_BIN@" . ,(file-append coreutils "/bin/chmod"))
            ("@ENVSUBST_BIN@" . ,(pkg-bin "gettext" "/bin/envsubst"))
            ("@MIHOMO_BIN@" . ,(file-append mihomo "/bin/mihomo"))
            ("@MIHOMO_TEMPLATE@"
             . ,(string-append "/home/" username
                               "/.config/mihomo/config.yaml"))
-           ("@MKDIR_BIN@" . ,(pkg-bin "coreutils" "/bin/mkdir"))
-           ("@MV_BIN@" . ,(pkg-bin "coreutils" "/bin/mv"))
-           ("@SED_BIN@" . ,(pkg-bin "sed" "/bin/sed"))
+           ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
+           ("@MV_BIN@" . ,(file-append coreutils "/bin/mv"))
+           ("@SED_BIN@" . ,(file-append sed "/bin/sed"))
            ("@SUBS_CIPHER@" . ,(secret "mihomo-subscriptions"))))])
 
   (list (root-daemon-service 'mihomo-daemon (list mihomo-run-script)
@@ -1325,6 +1322,7 @@ iifname @trusted_ifaces accept
 
 udp dport 41641 accept
 
+# 末条 reject 无匹配条件、已覆盖全部剩余包；上方 policy drop 不可达，仅表意图
 reject with icmpx type port-unreachable
 }
 
@@ -1333,10 +1331,6 @@ type filter hook forward priority filter; policy drop;
 
 iifname @trusted_ifaces accept
 oifname @trusted_ifaces ct state { established, related } accept
-}
-
-chain output {
-type filter hook output priority 0; policy accept;
 }
 }
 
@@ -1446,7 +1440,7 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
 
 **** tuned 调优与电源档位
 
-电源调优交给上游 =tuned= 守护进程（Red Hat 出品，Fedora 41+ 的默认方案），不再自写切换脚本。两个针对本机的 profile（ =source/files/tuned/= ）以声明式 INI 描述各档位参数， =tuned-ppd= 兼容层提供 =net.hadess.PowerProfiles= D-Bus 接口以顶替 =power-profiles-daemon= （两者 Shepherd provision 同名，不可同时启用服务）， =powerprofilesctl= 与桌面电源档 UI 继续可用，并按电池或插电状态自动换档。原「AC 电源联动」的 udev 规则、 =ac-power-init= 开机服务与 =ac-power-profile= 脚本已退役：
+电源调优交给上游 =tuned= 守护进程（Red Hat 出品，Fedora 41+ 的默认方案），不再自写切换脚本。四个针对本机的 profile（ =source/files/tuned/= ）以声明式 INI 描述各档位参数， =tuned-ppd= 兼容层提供 =net.hadess.PowerProfiles= D-Bus 接口以顶替 =power-profiles-daemon= （两者 Shepherd provision 同名，不可同时启用服务）， =powerprofilesctl= 与桌面电源档 UI 继续可用，并按电池或插电状态自动换档。原「AC 电源联动」的 udev 规则、 =ac-power-init= 开机服务与 =ac-power-profile= 脚本已退役：
 
 | 调优维度                        | 插电（ =redmibook-ac= ）                 | 电池（ =redmibook-battery= ）              |
 |---------------------------------+------------------------------------------+--------------------------------------------|
@@ -1669,17 +1663,13 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
                   %default-nix-ld-libraries
                   (list
                    ;; 编译工具链
-                   coreutils
                    gcc-toolchain
-                   gnu-make
-                   strace
 
                    ;; 多媒体与图形
                    ffmpeg
                    gstreamer
                    gst-plugins-base
                    mesa
-                   mesa-utils
 
                    ;; 加密与安全
                    gmp
@@ -1692,7 +1682,6 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
                    e2fsprogs
                    fuse
                    fuse-2
-                   zlib
 
                    ;; 桌面与浏览器引擎
                    cups
@@ -1786,8 +1775,8 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 
 基于 Guix 官方的 =%desktop-services= 进行裁剪与扩展，装配围绕 =Niri= 的系统级桌面服务：
 
-- *会话与登录（Greetd + Elogind）* :: 移除默认的 GDM 与 mingetty，改由 =greetd= 在 =TTY7= 自动拉起 ~dbus-run-session niri --session~ ，登出后回落至 =tuigreet= 终端登录界面。 =elogind= 侧将单击电源键与外接电源合盖设为锁屏（ =lock= ），长按电源键关机由主板固件处理（ =elogind= 不暴露长按配置字段）。
-- *Guix 守护进程调优* :: 绑定本地代理（ =127.0.0.1:7890= ）加速源码与 substitute 拉取，并将 ~--gc-keep-derivations~ 与 ~--gc-keep-outputs~ 均设为 =no= ，让 =guix gc= 彻底回收无主构建产物。
+- *会话与登录（Greetd + Elogind）* :: 移除默认的 GDM 与 mingetty，改由 =greetd= 在 =TTY7= 自动拉起 ~dbus-run-session niri --session~ ，登出后回落至 =tuigreet= 终端登录界面。 =elogind= 侧将单击电源键与外接电源合盖设为锁屏（ =lock= ），长按电源键沿用 =elogind= 默认的 =ignore= 。
+- *Guix 守护进程调优* :: 绑定本地代理（ =127.0.0.1:7890= ）加速源码与 substitute 拉取，并将 ~--gc-keep-outputs~ 设为 =no= （ ~--gc-keep-derivations~ 保持 =guix-daemon= 默认的 =yes= ）。
 - *生物识别认证（Goodix 指纹）* :: 将自定义编译的 =fprintd-next= 的 =pam_fprintd.so= 以 ~sufficient~ 策略插入 =greetd= 、 =login= 与 =polkit-1= 的 PAM 认证链首位（指纹通过即放行，失败回退密码； =sudo= / =su= 保持纯密码认证，避免终端输入密码时与指纹扫描器互相抢占并耗尽设备重试次数）。
 - *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码，钥匙串每次开机都是锁定的，只能在首次访问时交互解锁。交互解锁需要 =org.gnome.keyring.SystemPrompter= 服务。 =gcr= 4 已删掉独立的 =gcr-prompter= 与 =SystemPrompter= 服务，改由 nosDShell 的 =keyringprompter= 基于 =gcr= 4 的 =GcrSystemPrompter= 在 shell 进程内提供该服务，需要时弹出解锁窗口，因此 Home 包不再锁 =gcr@3.41.2= 。前提是 nosDShell 常驻运行；shell 未起时 oo7 的 =Prompt= 无人应答，触碰钥匙串的程序会阻塞到 shell 就绪。
 - *内存与温控保护* :: 启用 =earlyoom= （优先回收浏览器、Electron 与社交软件进程，保护合成器、音频栈与 Emacs 守护进程）以及 =thermald= 自适应散热管理。
@@ -2045,11 +2034,11 @@ polkit.addRule(function(action, subject) {
 :CUSTOM_ID: home-packages
 :END:
 
-用户态软件包按职责拆分为四张清单（桌面、终端、开发、日常应用）及一组 FHS 容器运行时依赖，最终在 [[#main-skeleton][main]] 的 =%home= 中合并安装。
+用户态软件包按职责拆分为四张清单（桌面、终端、开发、日常应用），最终在 [[#main-skeleton][main]] 的 =%home= 中合并安装。
 
 *** 桌面环境相关软件包
 
-图形界面配套组件，涵盖字体、 =Fcitx5= 输入法、剪切板与壁纸工具、XDG Portal 及 GTK/Qt 主题外观。
+图形界面配套组件，涵盖字体、 =Fcitx5= 输入法、剪切板工具、XDG Portal 及 GTK/Qt 主题外观。
 
 #+NAME: desktop-packages-list
 #+begin_src scheme
@@ -2060,10 +2049,6 @@ polkit.addRule(function(action, subject) {
    "font-lxgw-neozhisong"
    "font-maple-font-nf-cn"
 
-   ;; 输入法
-   "fcitx5"
-   "msime-bin"
-
    ;; 工具
    "cliphist"
    "clipnotify"
@@ -2071,7 +2056,6 @@ polkit.addRule(function(action, subject) {
    "looking-glass-client"
    "rofi"
    "solaar"
-   "sunshine-bin"
    "wl-clipboard"
    "xclip"
    "xprop"
@@ -2170,9 +2154,7 @@ polkit.addRule(function(action, subject) {
    "lua-language-server"
    "nixfmt"
    "omnisharp"
-   "python-black"
    "python-lsp-black"
-   "python-lsp-server"
    "rust-analyzer"
    "shfmt"
    "yq"
@@ -2332,7 +2314,6 @@ polkit.addRule(function(action, subject) {
                                                               "direnv"
                                                               "fzf"
                                                               "herdr-bin"
-                                                              "niri"
                                                               "starship"
                                                               "zoxide")))
                             `("fish/functions/fenv.main.fish" ,(file-append
@@ -2351,7 +2332,6 @@ and begin
 $$bin/atuin$$ init fish | source
 $$bin/direnv$$ hook fish | source
 $$bin/herdr$$ completions fish | source
-$$bin/niri$$ completions fish | source
 $$bin/fzf$$ --fish | source
 $$bin/zoxide$$ init fish | source
 $$bin/starship$$ init fish | source
@@ -2405,8 +2385,8 @@ _    _  _  _  _  _  _  _  _  _  _  _  _
 _    _  _  _  _  _  _  _  _  _  _  _  _  _
 @tabesc _  _  _  _  _  _  _  _  _  _  _  _  _
 lctl _  _  _  _  _  _  _  _  _  _  _  _
-_    _  _  _  _  _  _  _  _  _  _
-_    _  _  _ spc (layer-while-held fn) rmet rctl _)
+_    _  _  _  _  _  _  _  _  _  _  _
+_  _  _ spc (layer-while-held fn) rmet rctl _)
 
 (deflayer fn
 _    _  _  _  _  _  _  _  _  _  _  _  _
@@ -2532,7 +2512,7 @@ lalt grv  lctl _  _  _  _  _)
 
 **** 桌面常驻组件
 
-集中声明桌面辅助与容器会话守护进程： =oo7-daemon= （freedesktop Secret Service 服务端，随 =graphical-session= 拉起，登录时由 PAM 递送密码解锁钥匙串）、 =kdeconnect= （默认不自启，按需拉起）、 =mpris-proxy= （蓝牙耳机媒体键转发）、 =poweralertd= （低电量通知）、 =clipsync= （X11/Wayland 剪切板双向桥接）与 =waydroid-session= ：
+集中声明桌面辅助与容器会话守护进程： =oo7-daemon= （freedesktop Secret Service 服务端，随 =graphical-session= 拉起；本机自动登录下 PAM auth 链不执行、拿不到密码，钥匙串每次开机保持锁定，首次访问时经 nosDShell keyringprompter 交互解锁）、 =kdeconnect= （默认不自启，按需拉起）、 =mpris-proxy= （蓝牙耳机媒体键转发）、 =poweralertd= （低电量通知）、 =clipsync= （X11/Wayland 剪切板双向桥接）与 =waydroid-session= ：
 
 =oo7-daemon= 同时被 oo7 包自带的 D-Bus 激活文件（ =org.freedesktop.secrets.service= ）和本服务拉起。激活发生在会话启动时，本服务因要在 =graphical-session= 之后才启动，通常晚几百毫秒，于是抢不到总线名并以 =NameTaken= 退出。这里声明为 =one-shot= ：抢不到名时退出按正常收尾处理，Shepherd 记为 stopped 而不是反复重启后禁用；激活实例若被回收，下一次有程序请求 Secret Service 时会再被激活。
 

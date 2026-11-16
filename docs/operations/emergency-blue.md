@@ -93,7 +93,7 @@ sudo guix time-machine --channels=source/channel.lock -- \
 ```bash
 cp source/channel.lock tmp/channel.lock.bak      # 1. 备份
 blue update                                      # 2. 刷新锁文件（自带 git commit）
-blue --dry-run rebuild                           # 3. 门禁：tangle + 检查 + 构建验证
+blue --dry-run rebuild                           # 3. 门禁：tangle + 括号检查（不构建）
 # 通过 → 手动 blue rebuild 固化；失败 → cp tmp/channel.lock.bak source/channel.lock 回滚
 ```
 

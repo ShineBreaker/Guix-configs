@@ -26,17 +26,6 @@
   args: update web --check --restart --yes --reauth --remote-url --lan-off
   help_cmd: ""
   source: dotfiles/mutable/agents/dsh/.local/bin/dsh
-- name: hermes-install
-  brief: 容器内安装/更新 hermes，并把 gateway 交给宿主 shepherd
-  category: agents
-  usage:
-    - hermes-install
-    - hermes-install --branch main
-    - hermes-install --setup
-    - hermes-install --service-only
-  args: --setup --service-only --branch --check --yes --no-backup --force
-  help_cmd: ""
-  source: dotfiles/mutable/agents/hermes/.local/bin/hermes-install
 - name: askill
   brief: 声明式管理第三方 agent skills（lock 驱动）
   category: agents

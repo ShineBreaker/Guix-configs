@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # toolbox — 自研工具目录：fzf 浏览 → 看帮助 → Tab 补全传参 → 直接运行
-# 文档：docs/scripts/toolbox.md
+# 文档：docs/scripts/repo/toolbox.md
 set -u
 # 捕获而非忽略 SIGINT：read/fzf/被 eval 的工具各自收到信号后落回返回提示，
 # 而不是非交互 bash 默认的整体杀死；子进程不继承"已捕获"，不受影响。

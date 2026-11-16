@@ -34,7 +34,7 @@ cp dotfiles/mutable/agents/dsh/.stow-local-ignore dotfiles/mutable/agents/$PKG/
 ```bash
 #!/usr/bin/env bash
 # <pkg> — <一句话用途>。安装树在 $AGENTS_ROOT/<pkg>，首跑自动 pnpm install，
-# manifest 与 lockfile 回源。文档：docs/scripts/<pkg>.md
+# manifest 与 lockfile 回源。文档：docs/scripts/agents/<pkg>.md
 set -euo pipefail
 
 : "${AGENTS_ROOT:=${XDG_DATA_HOME:-$HOME/.local/share}/agents}"
@@ -94,7 +94,7 @@ blue stow --restow agents/<pkg>    # 确认幂等、无绝对软链/实体文件
 
 **4. 登记（同一次改动内）**
 
-- `docs/scripts/<pkg>.md` 手册 + `docs/scripts/README.md` 登记一行
+- `docs/scripts/agents/<pkg>.md` 手册 + `docs/scripts/README.md` 登记一行
 - 本文件「纳管软件包列表」加一行（部署目标写全：安装树 + 配置 + 入口）
 - 新增 `~/.local/bin` 命令要配 fish 补全 `dotfiles/immutable/terminal/.config/fish/completions/<pkg>.fish`
 

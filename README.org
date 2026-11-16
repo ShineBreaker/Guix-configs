@@ -111,7 +111,7 @@ passwd
 
 ** 常见排障速查
 
-- 修改配置后的标准自检 :: 每次改动 [[./source/config.org][source/config.org]] 后，先执行 =blue check= 排查括号失衡，再执行 =blue --dry-run rebuild= 验证完整 tangle 与依赖解析。
+- 修改配置后的标准自检 :: 每次改动 [[./source/config.org][source/config.org]] 后，先执行 =blue check= 排查括号失衡，再执行 =blue --dry-run rebuild= 验证 tangle 与括号平衡；依赖解析与实际求值需另跑 ~guix time-machine --channels=source/channel.lock -- system build tmp/config.scm --dry-run~。
 - 报 ~unbound variable~ :: 说明缺少对应的 Guix 模块导入；可在 https://search.guix.moe 检索该符号所属模块，补入 =config.org= 顶部的 ~use-modules~ 块。
 - 报 ~invalid field specifier~ :: 通常是配置记录或 =#~(……)= （gexp）内部括号错位，运行 =blue check= 即可直接定位到具体代码块。
 - 新世代异常或文件丢失 :: 若新配置导致桌面或服务无法启动，重启并在 Limine 引导界面选择上一代系统即可无损回滚；若重启后发现新建目录消失，请检查 =/data= 分区是否正常挂载，并确认该目录已登记进 [[./source/information.scm][source/information.scm]] 的 =%data-dirs= 。

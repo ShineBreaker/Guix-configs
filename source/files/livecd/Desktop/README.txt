@@ -14,7 +14,7 @@ tty3-6 是 root 免密 shell（Ctrl-Alt-F3 切换，Ctrl-Alt-F7 回桌面）
   sudo rescue-chroot.sh mount /mnt      # 解密 LUKS + 挂全部子卷（默认 dry-run，确认后执行）
   sudo rescue-chroot.sh chroot /mnt     # 进 chroot 修系统
   sudo rescue-chroot.sh umount /mnt     # 逆序卸载
-详细手册：~/Guix-configs/docs/rescue-chroot.md
+详细手册：~/Guix-configs/docs/operations/rescue-chroot.md
 
 装机（全新安装本仓库配置）
 ------------------------
@@ -22,7 +22,7 @@ tty3-6 是 root 免密 shell（Ctrl-Alt-F3 切换，Ctrl-Alt-F7 回桌面）
   # 分区/加密/挂载好目标盘到 /mnt 后：
   cd ~/cfg && ./tools/emergency-blue.sh init /mnt
   # 或跑图形化安装器：sudo guix-system-installer
-手册：~/Guix-configs/docs/emergency-blue.md
+手册：~/Guix-configs/docs/operations/emergency-blue.md
 
 常用排障
 --------

@@ -11,7 +11,7 @@
 # 覆盖范围边界：kitty/foot 主题由 nosdshell 模板管线 + `nosd-helpers apply`
 # 全权负责（文件先写、reload 后发信号），本脚本不碰；Electron/GTK4 走
 # portal SettingChanged；nosdshell 内部状态由 daemon 侧 ipc 前推。这里只管
-# 模板不覆盖的散件：set-theme.sh（GTK/qt 配置文件渲染）、mako、gsettings
+# 模板不覆盖的散件：set-theme.sh（GTK/qt 配置文件渲染）、gsettings
 # 名称项与 NotifyThemeChange。
 
 set -eu
@@ -76,9 +76,6 @@ log "hook start"
 
 "${HOME}/.config/darkman/script/set-theme.sh" "$mode" >>"$LOG_FILE" 2>&1
 log "set-theme: ok"
-
-makoctl reload || true
-log "mako reload requested"
 
 # gsettings 由 home profile 的 glib:bin 提供，直调；不要再包 guix shell（每次
 # 调用都触发 profile 解析，慢且多一层 guix-daemon 失败面）。

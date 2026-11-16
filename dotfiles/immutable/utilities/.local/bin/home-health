@@ -4,7 +4,7 @@
 #
 # home-health — 只读体检：一页看清 HOME 规模、会长胖的目录、仓库同步债、
 # 可回收空间。不删任何东西；所有"可回收"项仅报告，真清走 trash-put 保持可逆。
-# 文档：docs/scripts/misc-scripts.md §home-health
+# 文档：docs/scripts/desktop/misc-scripts.md §home-health
 
 set -u
 

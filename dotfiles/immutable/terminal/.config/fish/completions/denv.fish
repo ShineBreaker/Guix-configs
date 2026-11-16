@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 # completions for denv — fish Tab 补全
-# 覆盖子命令、flags、--lang 值（含别名）、--lang= 等号形式
+# 覆盖子命令、flags、--lang 值（含别名）
 
 # 子命令（未输入子命令时）
 complete -c denv -f -n "not __fish_seen_subcommand_from init load remove status doctor" -a init -d "初始化项目结构 + direnv 环境"
@@ -21,9 +21,6 @@ complete -c denv -f -n "__fish_seen_subcommand_from init load" -s L -l LLM -d "�
 complete -c denv -f -n "__fish_seen_subcommand_from init load" -l full -d "配合 -L，使用完整 AGENTS.md 模板"
 complete -c denv -f -n "__fish_seen_subcommand_from init load" -l no-guix -d "不注入 guix (manifest.scm / use guix)"
 complete -c denv -f -n "__fish_seen_subcommand_from init load" -s f -l force -d "强制覆盖，跳过确认"
-
-# 等号形式 --lang= 的值补全（fish 会在 = 后触发）
-complete -c denv -f -n "__fish_seen_subcommand_from init load" -l lang -d "语言 (等号形式)" -r -a "python= node= rust= java= c= cpp= csharp="
 
 # remove 专用
 complete -c denv -f -n "__fish_seen_subcommand_from remove" -l all -d "连同 AGENTS.md / .agents/skills / .denv 一起删除"

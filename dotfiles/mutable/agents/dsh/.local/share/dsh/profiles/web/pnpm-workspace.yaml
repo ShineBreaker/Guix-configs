@@ -9,10 +9,7 @@ minimumReleaseAge: 0
 # （dsh-dream-skin/dsh-devin-cli/dsh-opencode-go web 侧）或锁定旧版本
 # （cosmokit 1.8.4/schemastery 3.18.3 已升 1.8.6/3.18.5）；下次显式
 # add 冷却期内版本时 pnpm 会自行重写本表
-allowBuilds:
-  cloudflared: true
-  protobufjs: true
-  esbuild: true
+# 当前 lock 树无需审批任何 build script；出现新的 build script 时 pnpm 会重新询问
 
 patchedDependencies:
   dsh-free-search@0.9.53: patches/dsh-free-search@0.9.53.patch

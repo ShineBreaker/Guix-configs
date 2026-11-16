@@ -5,7 +5,7 @@
 #
 # askill — 声明式管理第三方 agent skills：仓库只跟踪 skills-lock.json +
 # 本脚本，内容按需装到 ~/.agents/skills/（引擎 npx skills project
-# scope）。文档：docs/scripts/askill.md
+# scope）。文档：docs/scripts/agents/askill.md
 set -euo pipefail
 
 WORK="$HOME/.agents/skills"

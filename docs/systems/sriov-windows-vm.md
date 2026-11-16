@@ -9,11 +9,11 @@
 
 ### 0.1 三层配置
 
-| 层 | 位置 | 内容 |
-| --- | --- | --- |
-| 模块 | jeans `i915-sriov-linux-module` | `linux-module-build-system` 包，不写 `#:linux`；`operating-system` 的 `kernel-loadable-modules` 会经 `gnu/services.scm` 的 `package-for-kernel` 把它重绑到 `linux-cachyos` |
-| 内核参数 | `source/config.org` 的 `kernel-configs` 块 | `intel_iommu=on`、`i915.enable_guc=3`、`i915.max_vfs=7`、`module_blacklist=xe` |
-| 运行期 | `kernel-module-services` 块 | 预加载 `vfio-pci`；udev 规则把 `00:02.1`–`00:02.7` 从宿主驱动摘除并绑到 `vfio-pci`；`i915-sriov-vfs` one-shot 服务写入 `sriov_numvfs=7` |
+| 层       | 位置                                       | 内容                                                                                                                                                                       |
+| -------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 模块     | jeans `i915-sriov-linux-module`            | `linux-module-build-system` 包，不写 `#:linux`；`operating-system` 的 `kernel-loadable-modules` 会经 `gnu/services.scm` 的 `package-for-kernel` 把它重绑到 `linux-cachyos` |
+| 内核参数 | `source/config.org` 的 `kernel-configs` 块 | `intel_iommu=on`、`i915.enable_guc=3`、`i915.max_vfs=7`、`module_blacklist=xe`                                                                                             |
+| 运行期   | `kernel-module-services` 块                | 预加载 `vfio-pci`；udev 规则把 `00:02.1`–`00:02.7` 从宿主驱动摘除并绑到 `vfio-pci`；`i915-sriov-vfs` one-shot 服务写入 `sriov_numvfs=7`                                    |
 
 `module_blacklist=xe` 是必需的：SR-IOV 补丁在 i915 侧，xe 抢占物理功能会让 VF 建不出来。
 
@@ -67,24 +67,24 @@ ls -l /dev/kvmfr0                                                # 期望 root k
 
 宿主实测（`lspci` / sysfs，2026-11-16）：
 
-| 项             | 值                                          |
-| -------------- | ------------------------------------------- |
-| PF 地址        | `0000:00:02.0`                              |
-| ID             | `8086:7d55`（Meteor Lake-P Intel Arc）rev 08 |
-| PF 驱动        | `i915`（dkms 版）                           |
-| `sriov_totalvfs` | 7                                         |
-| `sriov_numvfs` | **0**（尚未创建）                           |
-| `sriov_vf_device` | `7d55`（VF 与 PF 同 ID）                 |
-| 显示输出       | eDP-1（内屏）、DP-1/2/3、HDMI-A-1           |
+| 项                | 值                                           |
+| ----------------- | -------------------------------------------- |
+| PF 地址           | `0000:00:02.0`                               |
+| ID                | `8086:7d55`（Meteor Lake-P Intel Arc）rev 08 |
+| PF 驱动           | `i915`（dkms 版）                            |
+| `sriov_totalvfs`  | 7                                            |
+| `sriov_numvfs`    | **0**（尚未创建）                            |
+| `sriov_vf_device` | `7d55`（VF 与 PF 同 ID）                     |
+| 显示输出          | eDP-1（内屏）、DP-1/2/3、HDMI-A-1            |
 
 工具链实测：
 
-| 组件      | 本机版本      | 要求                | 判定 |
-| --------- | ------------- | ------------------- | ---- |
-| `qemu`    | 10.2.1        | ≥ 10.1（见下）      | ✅   |
-| `libvirt` | 11.5.0        | 支持 `hostdev`/`rom` | ✅   |
-| 内核      | 7.3.4         | 6.18.x ~ 7.3.x      | ✅   |
-| `swtpm`   | 0.10.2（频道） | TPM 2.0 给 Win11    | ✅   |
+| 组件      | 本机版本       | 要求                 | 判定 |
+| --------- | -------------- | -------------------- | ---- |
+| `qemu`    | 10.2.1         | ≥ 10.1（见下）       | ✅   |
+| `libvirt` | 11.5.0         | 支持 `hostdev`/`rom` | ✅   |
+| 内核      | 7.3.4          | 6.18.x ~ 7.3.x       | ✅   |
+| `swtpm`   | 0.10.2（频道） | TPM 2.0 给 Win11     | ✅   |
 
 上游 `strongtz/i915-sriov-dkms` 当前 release `2026.11.05` 明确要求内核 `6.18.x ~ 7.3.x`，且 **host 与 guest 双侧都要装该模块**（[README](https://github.com/strongtz/i915-sriov-dkms#required-kernel)）。
 
@@ -115,10 +115,10 @@ romfile 的作用：给 guest 提供 option ROM，内含 VBT（Video BIOS Table�
 
 `LongQT-sea/intel-igpu-passthru` 发布了按平台预提取的 OpROM，BSD-2-Clause 授权，且明确声明兼容 SR-IOV VF 的 Code 43 修复（[仓库](https://github.com/LongQT-sea/intel-igpu-passthru)）。Meteor Lake 对应：
 
-| 文件                          | 大小     | SHA256                                                             |
-| ----------------------------- | -------- | ------------------------------------------------------------------ |
-| `ARL_MTL_GOPv22_igd.rom`      | 162816 B | `96b35a3cc2be0e6ad2fd4e0837303a5491ee7751a8e4f091eef67f79687bc6dc` |
-| `Universal_noGOP_igd.rom`     | 17920 B  | `d1c95f6062eba9d3164263bf11626d5d958d82439525d41570256e5a72d9b18f` |
+| 文件                      | 大小     | SHA256                                                             |
+| ------------------------- | -------- | ------------------------------------------------------------------ |
+| `ARL_MTL_GOPv22_igd.rom`  | 162816 B | `96b35a3cc2be0e6ad2fd4e0837303a5491ee7751a8e4f091eef67f79687bc6dc` |
+| `Universal_noGOP_igd.rom` | 17920 B  | `d1c95f6062eba9d3164263bf11626d5d958d82439525d41570256e5a72d9b18f` |
 
 ```bash
 # 下载并校验（以 MTL 平台 ROM 为例）
@@ -161,12 +161,12 @@ xxd -l 64 out.efi        # PE32 头应以 "MZ" 开头
 
 **固件镜像从哪来**（笔记本与台式的差别所在）：
 
-| 途径 | 命令 | 笔记本可行性 |
-| ---- | ---- | ------------ |
-| 厂商 BIOS 更新包解包 | `7z x BIOS.exe` / `innoextract` / `cabextract`，得到 `.cap`/`.bin` | 中——取决于厂商是否打包纯固件镜像 |
-| 直接读 SPI Flash | `guix shell flashrom -- sudo flashrom -p internal -r fw.bin` | 低——笔记本普遍有 BIOS Lock/PRR/FLOCKDN 写保护，且需关内核 lockdown |
-| sysfs / EFI 运行时 | — | 不可行——`/sys/firmware/efi/` 只暴露 ESRT 与 efivars，没有完整固件镜像 |
-| 现成 ROM 库 | 见 §1.1 | **高——推荐** |
+| 途径                 | 命令                                                               | 笔记本可行性                                                          |
+| -------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| 厂商 BIOS 更新包解包 | `7z x BIOS.exe` / `innoextract` / `cabextract`，得到 `.cap`/`.bin` | 中——取决于厂商是否打包纯固件镜像                                      |
+| 直接读 SPI Flash     | `guix shell flashrom -- sudo flashrom -p internal -r fw.bin`       | 低——笔记本普遍有 BIOS Lock/PRR/FLOCKDN 写保护，且需关内核 lockdown    |
+| sysfs / EFI 运行时   | —                                                                  | 不可行——`/sys/firmware/efi/` 只暴露 ESRT 与 efivars，没有完整固件镜像 |
+| 现成 ROM 库          | 见 §1.1                                                            | **高——推荐**                                                          |
 
 > **推断（未实测）**：Meteor Lake 笔记本（Xiaomi 设备，subsystem `1d72:2309`）的固件大概率只能从厂商 Windows 更新包里取。`flashrom` 在笔记本上读全片通常被 ME 写保护挡住，除非已有 `--ifd -i bios` 且 ME 处于可读状态。若 §1.1 的 `ARL_MTL_GOPv22_igd.rom` 能正常点亮，就不必走这条路。
 
@@ -247,21 +247,21 @@ QEMU 源码给出精确行为（[hw/vfio/pci.c](https://github.com/qemu/qemu/blo
 
 ### 2.2 逐项依据
 
-| 元素 | 取值 | 依据 |
-| ---- | ---- | ---- |
-| `hostdev/@managed` | `no` | 见 §2.3 |
-| `driver/@name` | `vfio` | libvirt 分配 `vfio-pci` 后端（[formatdomain](https://libvirt.org/formatdomain.html#host-device-assignment)） |
-| `source/address` | `bus=0x00 slot=0x02 function=0x1` 起 | 上游规定只能直通 VF（`00:02.1`–`00:02.7`），**绝不直通 PF**，否则会带崩所有 VF（[README](https://github.com/strongtz/i915-sriov-dkms#manually-create-virtual-functions-vfs)） |
-| `rom/@file` | 绝对路径 | 见 §1 |
-| `rom/@bar` | `on` | 与 `file` 同用时意义不大，显式写出便于排查 |
-| `video/model` | `none` | 上游 "Display 设为 none"；等价于 QEMU `-vga none` |
-| `<address type='pci'>` | 建议显式给 | 避免 libvirt 自动分配到意料外的槽位；VF 在 guest 里是普通 PCI 设备，不需在 `00:02.0` |
+| 元素                   | 取值                                 | 依据                                                                                                                                                                          |
+| ---------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hostdev/@managed`     | `no`                                 | 见 §2.3                                                                                                                                                                       |
+| `driver/@name`         | `vfio`                               | libvirt 分配 `vfio-pci` 后端（[formatdomain](https://libvirt.org/formatdomain.html#host-device-assignment)）                                                                  |
+| `source/address`       | `bus=0x00 slot=0x02 function=0x1` 起 | 上游规定只能直通 VF（`00:02.1`–`00:02.7`），**绝不直通 PF**，否则会带崩所有 VF（[README](https://github.com/strongtz/i915-sriov-dkms#manually-create-virtual-functions-vfs)） |
+| `rom/@file`            | 绝对路径                             | 见 §1                                                                                                                                                                         |
+| `rom/@bar`             | `on`                                 | 与 `file` 同用时意义不大，显式写出便于排查                                                                                                                                    |
+| `video/model`          | `none`                               | 上游 "Display 设为 none"；等价于 QEMU `-vga none`                                                                                                                             |
+| `<address type='pci'>` | 建议显式给                           | 避免 libvirt 自动分配到意料外的槽位；VF 在 guest 里是普通 PCI 设备，不需在 `00:02.0`                                                                                          |
 
 **不需要的元素**（常见照抄导致的额外故障）：
 
-- `x-vga=on` / `<video><model type='vga'/></video>` —— MTL 上不成立，见 §前置。
-- `x-igd-lpc=on`、`x-igd-opregion=on`、`x-igd-gms` —— QEMU 的 IGD quirk 只对 VGA class 生效，VF 是 Video device，用不上。
-- `<qemu:commandline>` —— 上面这份 XML 全部是 libvirt 原生表达，不需要注入 QEMU 参数。只有 LookingGlass 的 ivshmem 才需要（§4.3）。
+- `x-vga=on` / `<video><model type='vga'/></video>`——MTL 上不成立，见 §前置。
+- `x-igd-lpc=on`、`x-igd-opregion=on`、`x-igd-gms`——QEMU 的 IGD quirk 只对 VGA class 生效，VF 是 Video device，用不上。
+- `<qemu:commandline>`——上面这份 XML 全部是 libvirt 原生表达，不需要注入 QEMU 参数。只有 LookingGlass 的 ivshmem 才需要（§4.3）。
 
 ### 2.3 `managed='no'` 还是 `'yes'`
 
@@ -337,10 +337,10 @@ Guix 主频道有 `swtpm` 0.10.2；libvirt 需要能调起它，这同样属宿�
 
 这是当前最大的不确定项，按证据强弱分三档：
 
-| 驱动版本 | 证据 | 结论 |
-| -------- | ---- | ---- |
-| `32.0.101.8314` | [issue #426 @kikitux](https://github.com/strongtz/i915-sriov-dkms/issues/426)：明确说"VM 里能用的就是 8314，更新的版本都不行，直到 #1394 修好" | **首选** |
-| `32.0.101.6460` / `32.0.101.6259` | 上游 `install-windows-guest.md` 标题声明实测通过（ADL/RPL + Win11 24H2） | 次选 |
+| 驱动版本                                   | 证据                                                                                                                                                                                                                                                      | 结论       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `32.0.101.8314`                            | [issue #426 @kikitux](https://github.com/strongtz/i915-sriov-dkms/issues/426)：明确说"VM 里能用的就是 8314，更新的版本都不行，直到 #1394 修好"                                                                                                            | **首选**   |
+| `32.0.101.6460` / `32.0.101.6259`          | 上游 `install-windows-guest.md` 标题声明实测通过（ADL/RPL + Win11 24H2）                                                                                                                                                                                  | 次选       |
 | 最新版（`32.0.101.8826`，2026-05-30 WHQL） | [igorslab](https://www.igorslab.de/en/intel-arc-graphics-driver-32-0-101-8826-whql-driver-game-on-support-arc-core-ultra/)、[videocardz](https://videocardz.com/driver/intel-arc-graphics-32-0-101-8826)。但 IGCIT #1394 的 VF 加载故障正是在 8826 上复现 | **先别用** |
 
 下载策略：Intel 官网下载页默认只给最新版，历史版本靠 `downloadmirror.intel.com` 的固定路径，容易失效。两条可走的路：
@@ -356,10 +356,10 @@ Guix 主频道有 `swtpm` 0.10.2；libvirt 需要能调起它，这同样属宿�
 
 策略名、路径与注册表值（来源：[Group Policy Search](https://gpsearch.extrememanual.net/en/computer/WindowsComponents/TS_GP_NODE/TS_TERMINAL_SERVER/TS_SESSIONS/TS_DX_USE_FULL_HWGPU)，策略 ID `TS_DX_USE_FULL_HWGPU`）：
 
-| 项 | 值 |
-| -- | -- |
-| 路径 | 计算机配置 → 管理模板 → Windows 组件 → 远程桌面服务 → 远程桌面会话主机 → 远程会话环境 |
-| 策略 | **Use hardware graphics adapters for all Remote Desktop Services sessions** |
+| 项     | 值                                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| 路径   | 计算机配置 → 管理模板 → Windows 组件 → 远程桌面服务 → 远程桌面会话主机 → 远程会话环境                      |
+| 策略   | **Use hardware graphics adapters for all Remote Desktop Services sessions**                                |
 | 注册表 | `HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services` → `bEnumerateHWBeforeSW`（REG_DWORD）= `1` |
 
 不配这个策略时，RD Session Host 上的会话默认使用 **Microsoft Basic Render Driver**，即 RDP 里看到的是软件渲染，跑不出帧率。Win11 家庭版没有 `gpedit.msc`，用注册表法：
@@ -375,7 +375,7 @@ New-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Se
 
 [issue #426](https://github.com/strongtz/i915-sriov-dkms/issues/426)（ASRock NUC BOX-125H，Core Ultra 125H，Proxmox 9.1.6）**截至 2026-07-25 仍是 OPEN**，没有上游修复。围绕它的三条线索：
 
-**线索一：`x-vga=1` 是负因素。** @tomalta 明确报告移除 Primary GPU 标志后问题消失。与 §前置 的 QEMU 限制吻合。
+**线索一：`x-vga=1` 是负因素。** @tomalta 明确报告移除 Primary GPU 标志后问题消失。与 §前置的 QEMU 限制吻合。
 
 **线索二：驱动版本敏感。** @kikitux 定位到 `32.0.101.8314` 可用，并指向 Intel 官方 tracker 的 [IGCIT #1394](https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1394)。
 
@@ -421,12 +421,12 @@ notepad C:\dxdiag.txt
 
 看 `Display Devices` 段：
 
-| 字段 | 期望 |
-| ---- | ---- |
-| `Card name` | Intel Arc / Intel Graphics（**不是** `Microsoft Basic Display Adapter`） |
-| `Driver Version` | 与 §3.2 选定的版本一致 |
-| `Feature Levels` | 至少 `12_1`（缺 D3D12 说明驱动没真正接管） |
-| `Driver Model` | `WDDM 3.x` |
+| 字段             | 期望                                                                     |
+| ---------------- | ------------------------------------------------------------------------ |
+| `Card name`      | Intel Arc / Intel Graphics（**不是** `Microsoft Basic Display Adapter`） |
+| `Driver Version` | 与 §3.2 选定的版本一致                                                   |
+| `Feature Levels` | 至少 `12_1`（缺 D3D12 说明驱动没真正接管）                               |
+| `Driver Model`   | `WDDM 3.x`                                                               |
 
 **决定性验证**——dxdiag 只证明驱动装了，不证明 3D 能用。跑一条真实负载：
 
@@ -445,12 +445,12 @@ Get-CimInstance Win32_VideoController | Select Name,DriverVersion,AdapterRAM
 
 全部**主频道或已启用频道已有包**，无需自建。
 
-| 包 | 版本 | 频道 / 位置 | 判定 |
-| -- | ---- | ----------- | ---- |
-| `looking-glass-client` | B7 | gnu（`video.scm`） | ✅ 主频道 |
-| `kvmfr-linux-module` | B7 | gnu（`video.scm:4763`） | ✅ 主频道（内核模块，宿主侧用） |
-| `moonlight-qt` | 6.1.0 | gnu（`games.scm:8228`） | ✅ 主频道 |
-| `sunshine-bin` | 2026.914.233613 | **jeans**（`packages/tools.scm:1117`） | ✅ 用户频道已有 |
+| 包                     | 版本            | 频道 / 位置                            | 判定                            |
+| ---------------------- | --------------- | -------------------------------------- | ------------------------------- |
+| `looking-glass-client` | B7              | gnu（`video.scm`）                     | ✅ 主频道                       |
+| `kvmfr-linux-module`   | B7              | gnu（`video.scm:4763`）                | ✅ 主频道（内核模块，宿主侧用） |
+| `moonlight-qt`         | 6.1.0           | gnu（`games.scm:8228`）                | ✅ 主频道                       |
+| `sunshine-bin`         | 2026.914.233613 | **jeans**（`packages/tools.scm:1117`） | ✅ 用户频道已有                 |
 
 （`guix show` 实测，2026-11-16。注意包名是 `moonlight-qt` 不是 `moonlight`，是 `sunshine-bin` 不是 `sunshine`。）
 
@@ -460,24 +460,24 @@ Get-CimInstance Win32_VideoController | Select Name,DriverVersion,AdapterRAM
 
 组件对齐关系（[looking-glass.io/downloads](https://looking-glass.io/downloads)）：
 
-| 侧 | 组件 | 版本 |
-| -- | ---- | ---- |
-| 宿主（Guix） | `looking-glass-client` | **B7**（与 stable 一致，2025-03-06，commit `27fe47cb`） |
-| 宿主（Guix） | `kvmfr-linux-module` | B7 |
-| Guest（Windows） | Looking Glass Host | **必须同为 B7** → [Windows Host 下载](https://looking-glass.io/artifact/stable/host) |
+| 侧               | 组件                   | 版本                                                                                 |
+| ---------------- | ---------------------- | ------------------------------------------------------------------------------------ |
+| 宿主（Guix）     | `looking-glass-client` | **B7**（与 stable 一致，2025-03-06，commit `27fe47cb`）                              |
+| 宿主（Guix）     | `kvmfr-linux-module`   | B7                                                                                   |
+| Guest（Windows） | Looking Glass Host     | **必须同为 B7** → [Windows Host 下载](https://looking-glass.io/artifact/stable/host) |
 
 版本必须成对。**推断（未验证）**：B8 起下载页多出独立的 "Windows IDD" 产物，与 B7 只有 "Windows Host" 的形态不同，架构大概率已从 ivshmem 转向 IDD；混搭 B8 客户端 + B7 host 不成立。
 
 宿主侧已落地在 `source/config.org`：
 
-| 配置项 | 内容 |
-| -- | -- |
-| `kernel-loadable-modules` | 加 `kvmfr-linux-module`，由 `package-for-kernel` 绑到本机 `linux-cachyos` |
-| 内核模块服务 | 开机 `modprobe kvmfr`；`/etc/modprobe.d/kvmfr.conf` 设 `static_size_mb=128` |
-| udev 规则 | `99-kvmfr.rules`：`/dev/kvmfr0` 属组 `kvm`、`MODE=0660` |
-| QEMU 运行身份 | Guix 的 `libvirt` 包编译期固定 `-Dqemu_user=nobody -Dqemu_group=kvm`，特权 `libvirtd` 下 QEMU 以 `nobody:kvm` 运行 |
-| qemu.conf | 由 `extra-special-file` 装到 `/etc/libvirt/qemu.conf`，内容只有 `cgroup_device_acl`（含 `/dev/kvmfr0`） |
-| home profile | 装 `looking-glass-client` B7 |
+| 配置项                    | 内容                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `kernel-loadable-modules` | 加 `kvmfr-linux-module`，由 `package-for-kernel` 绑到本机 `linux-cachyos`                                          |
+| 内核模块服务              | 开机 `modprobe kvmfr`；`/etc/modprobe.d/kvmfr.conf` 设 `static_size_mb=128`                                        |
+| udev 规则                 | `99-kvmfr.rules`：`/dev/kvmfr0` 属组 `kvm`、`MODE=0660`                                                            |
+| QEMU 运行身份             | Guix 的 `libvirt` 包编译期固定 `-Dqemu_user=nobody -Dqemu_group=kvm`，特权 `libvirtd` 下 QEMU 以 `nobody:kvm` 运行 |
+| qemu.conf                 | 由 `extra-special-file` 装到 `/etc/libvirt/qemu.conf`，内容只有 `cgroup_device_acl`（含 `/dev/kvmfr0`）            |
+| home profile              | 装 `looking-glass-client` B7                                                                                       |
 
 `/dev/kvmfr0` 的属组必须与 QEMU 的运行组一致。Guix 的 `libvirt` 在编译期就把 `qemu_user` / `qemu_group` 定为 `nobody` / `kvm`（`gnu/packages/virtualization.scm`），特权 `libvirtd` 启动 QEMU 子进程时据此降权，等价于 NixOS 的 `virtualisation.libvirtd.qemu.runAsRoot = false`。所以设备归 `kvm` 组即可，QEMU 与登录用户都能读写，不需要额外建组，也不需要 `chown`。
 
@@ -520,13 +520,13 @@ guest 侧直接用 [LizardByte 的 Windows 安装包](https://github.com/LizardB
 
 ### 4.3 路线取舍
 
-| 维度 | LookingGlass B7 | Sunshine + Moonlight |
-| ---- | --------------- | -------------------- |
-| 依赖 guest 编码器 | 否 | 是（QSV 可用性存疑） |
-| 延迟 | 最低（共享内存 DMA） | 中（网络 + 编码） |
-| 宿主侧配置量 | 大（kvmfr + ivshmem + 大页） | 极小 |
-| 远程可用 | 否（同机） | 是 |
-| 帧率测试可信度 | 高 | 中 |
+| 维度              | LookingGlass B7              | Sunshine + Moonlight |
+| ----------------- | ---------------------------- | -------------------- |
+| 依赖 guest 编码器 | 否                           | 是（QSV 可用性存疑） |
+| 延迟              | 最低（共享内存 DMA）         | 中（网络 + 编码）    |
+| 宿主侧配置量      | 大（kvmfr + ivshmem + 大页） | 极小                 |
+| 远程可用          | 否（同机）                   | 是                   |
+| 帧率测试可信度    | 高                           | 中                   |
 
 游戏测试优先 **LookingGlass**；Sunshine 作为"远程看画面 / 快速确认渲染正常"的辅助通道。
 
@@ -573,17 +573,17 @@ echo 7 | sudo tee /sys/bus/pci/devices/0000:00:02.0/sriov_numvfs
 
 按这个顺序查，每一步都能独立判定：
 
-| # | 检查 | 命令 | 期望 / 失败含义 |
-| - | ---- | ---- | --------------- |
-| 1 | VF 是否存在 | `lspci -nn -s 00:02` | 只有 `00:02.0` → `sriov_numvfs` 没写成功，回到 §2.5 |
-| 2 | PF 是否在 SR-IOV PF 模式 | `dmesg \| grep -i "SR-IOV PF"` | 出现 `Running in SR-IOV PF mode`；没有 → `i915.max_vfs` 没生效（宿主侧） |
-| 3 | VF 的 device id | `cat /sys/bus/pci/devices/0000:00:02.0/sriov_vf_device` | `7d55`；udev 规则里若写成别值就绑不上 |
-| 4 | VF 当前驱动 | `lspci -nnk -s 00:02` | 期望 `vfio-pci`；若仍是 `i915` → udev 规则没匹配或没重载 |
-| 5 | vfio-pci 模块 | `lsmod \| grep vfio` | `vfio_pci`、`vfio_iommu_type1` 都在；缺 → 模块进 initrd/配置的问题（宿主侧） |
-| 6 | IOMMU 是否真的开了 | `dmesg \| grep -i -E "DMAR\|IOMMU enabled"` | 有 DMAR 表与启用记录；缺 → 宿主内核参数未生效，见上游 README 的 Required Kernel Parameters（宿主侧） |
-| 7 | libvirt 能否看到该设备 | `virsh nodedev-list --cap pci \| grep pci_0000_00_02` | 列出 `pci_0000_00_02_1` 等；没有 → libvirt 权限或设备未就绪 |
-| 8 | 手动 detach 是否成功 | `virsh nodedev-detach pci_0000_00_02_1` | 无输出即成功；报错则设备仍被宿主驱动占用（回到第 4 步）或 libvirt 无权限 |
-| 9 | VM 启动日志 | `journalctl -u libvirtd -n 50` / `virsh start win11 --console` | 看 `Cannot read device rom`（romfile 路径问题）或 `failed to set iommu` |
+| #   | 检查                     | 命令                                                           | 期望 / 失败含义                                                                                      |
+| --- | ------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1   | VF 是否存在              | `lspci -nn -s 00:02`                                           | 只有 `00:02.0` → `sriov_numvfs` 没写成功，回到 §2.5                                                  |
+| 2   | PF 是否在 SR-IOV PF 模式 | `dmesg \| grep -i "SR-IOV PF"`                                 | 出现 `Running in SR-IOV PF mode`；没有 → `i915.max_vfs` 没生效（宿主侧）                             |
+| 3   | VF 的 device id          | `cat /sys/bus/pci/devices/0000:00:02.0/sriov_vf_device`        | `7d55`；udev 规则里若写成别值就绑不上                                                                |
+| 4   | VF 当前驱动              | `lspci -nnk -s 00:02`                                          | 期望 `vfio-pci`；若仍是 `i915` → udev 规则没匹配或没重载                                             |
+| 5   | vfio-pci 模块            | `lsmod \| grep vfio`                                           | `vfio_pci`、`vfio_iommu_type1` 都在；缺 → 模块进 initrd/配置的问题（宿主侧）                         |
+| 6   | IOMMU 是否真的开了       | `dmesg \| grep -i -E "DMAR\|IOMMU enabled"`                    | 有 DMAR 表与启用记录；缺 → 宿主内核参数未生效，见上游 README 的 Required Kernel Parameters（宿主侧） |
+| 7   | libvirt 能否看到该设备   | `virsh nodedev-list --cap pci \| grep pci_0000_00_02`          | 列出 `pci_0000_00_02_1` 等；没有 → libvirt 权限或设备未就绪                                          |
+| 8   | 手动 detach 是否成功     | `virsh nodedev-detach pci_0000_00_02_1`                        | 无输出即成功；报错则设备仍被宿主驱动占用（回到第 4 步）或 libvirt 无权限                             |
+| 9   | VM 启动日志              | `journalctl -u libvirtd -n 50` / `virsh start win11 --console` | 看 `Cannot read device rom`（romfile 路径问题）或 `failed to set iommu`                              |
 
 第 9 步的两个常见输出：
 

@@ -5,7 +5,7 @@
 
 上游 Rust 单文件发行二进制（无仓库源码） · 手动部署到 `~/.local/bin/quicktui-server` + `~/.config/quicktui-server-v2/` · 调用方：手动调用与配对/管理
 
-QuickTUI 提供 HTTP + WebSocket 终端入口，设备配对后可 attach 本机 tmux 会话；AgentBridge2（AB2）另把本机各 agent 宿主（claude / codex / opencode / pi）的生命周期事件转发到同一入口。本机不常驻运行（`source/config.org` 无对应服务定义），需要时手动 `quicktui-server serve`。日志落 `$XDG_STATE_HOME/shepherd/quicktui.log`。
+QuickTUI 提供 HTTP + WebSocket 终端入口，设备配对后可 attach 本机 tmux 会话；AgentBridge2（AB2）另把本机各 agent 宿主（claude / codex / opencode / pi）的生命周期事件转发到同一入口。本机不常驻运行（`source/config.org` 无对应服务定义），需要时手动 `quicktui-server serve` 前台运行，日志即其标准输出。
 
 ## 用法
 
@@ -54,23 +54,21 @@ PY
 
 ### 升级
 
-`quicktui-server upgrade check` 看是否有新 release（按 `update_channel`，当前 `server2`，实测 current == latest `server2-20261002-01`），`upgrade install` 自更新后重启服务。上游 installer 的 `--tag` / `--channel` 只是换下载源，本机不走它。
+`quicktui-server upgrade check` 看是否有新 release（按 `update_channel`，当前 `server2`，实测 current == latest `server2-20261002-01`），`upgrade install` 自更新后重启服务；本机没有常驻服务，正在跑的 `serve` 需手动重启。上游 installer 的 `--tag` / `--channel` 只是换下载源，本机不走它。
 
 ## 实现与约束
 
 - **二进制不进 Guix profile**：server 要 attach 的是本机 tmux 默认 socket（`/tmp/tmux-1000/default`）与 `$HOME` 下的配置/配对状态，store 只读副本拿不到这些；`session_backend` 探测到的 `herdr`（`herdr_bin`）与 tmux 也都只在用户 profile 里。
-- **服务走 `home-daemon-service` 而非 systemd**：上游 `service install` 只认 `systemctl --user`，本机没有 systemd。`source/config.org` 内的路径写成 `#~(string-append (getenv "HOME") …)`，让 HOME 在**服务启动时**求值——去掉 `#~` 会以重建时的用户（可能是 root）取 `/root` 并烘焙进服务闭包（同款约定）。
 - **AB2 hooks 由 server 自管，禁止手改**：`~/.config/claude/settings.json`、`~/.config/codex/hooks.json`、`~/.config/opencode/plugins/agentbridge2.js`、`~/.pi/agent/extensions/agentbridge2.ts` 四处文件里带 `_ab2_managed` 标记的块全部由 `hooks install` / `hooks uninstall` 增删；claude 的 `settings.json` 改写前会留 `settings.json.ab2-backup-<时间戳>` 备份。这些文件本身多由各自应用拥有，手工编辑会与下一次 `hooks install` 冲突。
 - **installer 不认沙箱 HOME**：若 `$HOME` 与 euid 对应的 passwd home 不一致，installer 打 warning 后**改用 passwd home 落盘**（实测 `HOME=/tmp/... ` 时全部写进了真实家目录）。想在隔离环境试跑必须让 `$HOME` 与 passwd 记录一致，或直接手动安装。
-- **监听面**：默认 `addr = "0.0.0.0:8022"`（局域网可达，纯 HTTP + 设备配对 + 端到端加密）。只想本机用时 `quicktui-server config set addr 127.0.0.1:8022` 后 `herd restart quicktui`。
+- **监听面**：默认 `addr = "0.0.0.0:8022"`（局域网可达，纯 HTTP + 设备配对 + 端到端加密）。只想本机用时 `quicktui-server config set addr 127.0.0.1:8022` 后重启正在跑的 `serve`。
 - **依赖探测**：server 用「登录 shell PATH」找 tmux（≥3.2）与 herdr，本机两者都在 `~/.guix-home/profile/bin`；缺失时上游流程会去装 tmux 3.6a 到 `~/.local/tmux/` 或 `curl | sh` 装 Herdr——本机都不需要。
 - **tmux socket 目录必须 0700**：server 启动时校验 socket 所在目录「属主为当前用户且模式 0700」，不满足就拒绝该 backend 并继续跑（不退出）。默认配置的 `/tmp/tmux-1000/` 由 tmux 首次启动时自建，本就是 0700，实测通过；只有把 socket 指到 `/tmp` 这类 1777 目录才会触发拒绝。改 `tmux_socket` 时确保新目录是 0700 且属主是自己。
 - **只读 reconcile**：server 常驻后每 10s 跑一轮 tmux 状态对账（`list-sessions` / `show-options` / `has-session`），不新建、不改写会话（实测对账期间用户既有 `Quake` / `main` 会话无变化）。
 
 ## 排障
 
-| 现象                                | 原因                                          | 处理                                            |
-| ----------------------------------- | --------------------------------------------- | ----------------------------------------------- |
-| `herd status quicktui` 显示反复重启 | `~/.local/bin/quicktui-server` 缺失或不可执行 | 按上方步骤重新落盘二进制                        |
-| agent 宿主事件到不了                | AB2 hooks 被应用重写覆盖                      | `quicktui-server hooks install` 补装            |
-| 端口占用                            | 别的进程占了 8022                             | `config set addr 127.0.0.1:<新端口>` 后重启服务 |
+| 现象                 | 原因                     | 处理                                                |
+| -------------------- | ------------------------ | --------------------------------------------------- |
+| agent 宿主事件到不了 | AB2 hooks 被应用重写覆盖 | `quicktui-server hooks install` 补装                |
+| 端口占用             | 别的进程占了 8022        | `config set addr 127.0.0.1:<新端口>` 后重启 `serve` |

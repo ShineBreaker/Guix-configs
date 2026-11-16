@@ -100,6 +100,20 @@ function __denv_resolve_lang -d "归一单个语言输入，输出 canonical 或
     return 1
 end
 
+function __denv_resolve_lang_list -d "解析逗号分隔的语言列表，输出 canonical 序列"
+    set -l resolved_list
+    for raw in (string split "," -- $argv[1])
+        set -l resolved (__denv_resolve_lang $raw)
+        if test $status -ne 0
+            return 1
+        end
+        if not contains -- $resolved $resolved_list
+            set -a resolved_list $resolved
+        end
+    end
+    printf "%s\n" $resolved_list
+end
+
 function __denv_render_manifest -d "聚合所有 active providers 的 guix_packages 去重渲染 manifest.scm"
     set -l providers $argv
 
@@ -1125,9 +1139,9 @@ function __denv_status -d "Show denv status"
     end
     if test (count $active_status_providers) -eq 0
         # 无 .denv 时全量展示
-        set active_status_providers guix python node rust java c cpp csharp llm
+        set active_status_providers (__denv_all_providers)
     end
-    set -l check_providers guix python node rust java c cpp csharp llm
+    set -l check_providers (__denv_all_providers)
     for p in $check_providers
         if functions -q __denv_provider_$p\_check
             if contains $p $active_status_providers
@@ -1436,11 +1450,9 @@ function __denv_parse_and_run -d "解析 init/load 的 flags 并执行"
                     echo "错误：-l 需要参数" >&2
                     return 1
                 end
-                for raw in (string split "," -- $next)
-                    set -l resolved (__denv_resolve_lang $raw)
-                    if test $status -ne 0
-                        return 1
-                    end
+                set -l resolved_list (__denv_resolve_lang_list $next)
+                or return 1
+                for resolved in $resolved_list
                     if not contains -- $resolved $langs
                         set -a langs $resolved
                     end
@@ -1454,11 +1466,9 @@ function __denv_parse_and_run -d "解析 init/load 的 flags 并执行"
                     echo "错误：-l 需要参数" >&2
                     return 1
                 end
-                for raw in (string split "," -- $val)
-                    set -l resolved (__denv_resolve_lang $raw)
-                    if test $status -ne 0
-                        return 1
-                    end
+                set -l resolved_list (__denv_resolve_lang_list $val)
+                or return 1
+                for resolved in $resolved_list
                     if not contains -- $resolved $langs
                         set -a langs $resolved
                     end
@@ -1469,11 +1479,9 @@ function __denv_parse_and_run -d "解析 init/load 的 flags 并执行"
                     echo "错误：--lang 需要参数" >&2
                     return 1
                 end
-                for raw in (string split "," -- $next)
-                    set -l resolved (__denv_resolve_lang $raw)
-                    if test $status -ne 0
-                        return 1
-                    end
+                set -l resolved_list (__denv_resolve_lang_list $next)
+                or return 1
+                for resolved in $resolved_list
                     if not contains -- $resolved $langs
                         set -a langs $resolved
                     end
@@ -1487,11 +1495,9 @@ function __denv_parse_and_run -d "解析 init/load 的 flags 并执行"
                     echo "错误：--lang 需要参数" >&2
                     return 1
                 end
-                for raw in (string split "," -- $val)
-                    set -l resolved (__denv_resolve_lang $raw)
-                    if test $status -ne 0
-                        return 1
-                    end
+                set -l resolved_list (__denv_resolve_lang_list $val)
+                or return 1
+                for resolved in $resolved_list
                     if not contains -- $resolved $langs
                         set -a langs $resolved
                     end

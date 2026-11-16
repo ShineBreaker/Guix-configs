@@ -25,7 +25,7 @@
 
 ## nosd-portal-run
 
-`~/.local/libexec/nosd-portal-run` 是 daemon 的唯一启动入口，本体只有两段：PATH 补齐 Guix profile bin → `exec nosd-helpers portal run`。单实例逻辑全在 daemon 内部，wrapper 只为解决 activation 环境缺 PATH 的问题（mode.d 钩子要调 gsettings/makoctl/dbus-send/jq）。
+`~/.local/libexec/nosd-portal-run` 是 daemon 的唯一启动入口，本体只有两段：PATH 补齐 Guix profile bin → `exec nosd-helpers portal run`。单实例逻辑全在 daemon 内部，wrapper 只为解决 activation 环境缺 PATH 的问题（mode.d 钩子要调 gsettings/dbus-send/jq）。
 
 四处部署配合：
 
@@ -63,15 +63,14 @@ theme-common.sh <dark|light>   # 参数不对 → usage + exit 1
 
 本脚本只管模板管线与 portal 覆盖不到的散件：
 
-| 步骤                    | dark             | light            | 取值来源     |
-| ----------------------- | ---------------- | ---------------- | ------------ |
-| 日志标签 `log_tag`      | `dark`           | `light`          | `case` 分支  |
-| `set-theme.sh` 渲染模板 | dark 变量组      | light 变量组     | 参数 `$mode` |
-| gsettings color-scheme  | `prefer-dark`    | `prefer-light`   | `case` 分支  |
-| gsettings gtk-theme     | `adw-gtk3-dark`  | `adw-gtk3`       | `case` 分支  |
-| gsettings icon-theme    | `Papirus-Dark`   | `Papirus-Light`  | `case` 分支  |
-| mako 重载               | `makoctl reload` | `makoctl reload` | 字面量       |
-| GTK NotifyThemeChange   | `dbus-send`      | `dbus-send`      | 字面量       |
+| 步骤                    | dark            | light           | 取值来源     |
+| ----------------------- | --------------- | --------------- | ------------ |
+| 日志标签 `log_tag`      | `dark`          | `light`         | `case` 分支  |
+| `set-theme.sh` 渲染模板 | dark 变量组     | light 变量组    | 参数 `$mode` |
+| gsettings color-scheme  | `prefer-dark`   | `prefer-light`  | `case` 分支  |
+| gsettings gtk-theme     | `adw-gtk3-dark` | `adw-gtk3`      | `case` 分支  |
+| gsettings icon-theme    | `Papirus-Dark`  | `Papirus-Light` | `case` 分支  |
+| GTK NotifyThemeChange   | `dbus-send`     | `dbus-send`     | 字面量       |
 
 全部输出（含各子命令的 stdout/stderr）追加记到 `$XDG_STATE_HOME/darkman/hook.log`，缺省 `~/.local/state/darkman/hook.log`。
 
@@ -83,12 +82,11 @@ theme-common.sh <dark|light>   # 参数不对 → usage + exit 1
 
 ### 失败降级
 
-桌面刷新 hook 是「尽力而为」的刷新动作，不是构建管线——单步失败只记一行 `failed (exit N)`，不中断后续步骤。分三档：
+桌面刷新 hook 是「尽力而为」的刷新动作，不是构建管线——单步失败只记一行 `failed (exit N)`，不中断后续步骤。分两档：
 
 | 调用                       | 降级方式                                 |
 | -------------------------- | ---------------------------------------- |
 | `set-theme.sh`（渲染模板） | 裸调用；失败在 `set -eu` 下直接终止 hook |
-| `makoctl reload`           | `\|\| true`，允许无目标                  |
 | gsettings / dbus 通知      | `run_optional` 包装，失败只记日志        |
 
 `run_optional` 还会把「命令不存在」当降级：`gsettings`、`dbus-send` 各自 `command -v` 探测后写一条 `skipped` 日志。`gsettings` 来自 home profile 的 `glib:bin`（直调，不包 `guix shell`——后者每次都要过一遍 profile 解析）。

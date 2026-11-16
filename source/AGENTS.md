@@ -107,7 +107,7 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 ## 验证
 
 ```bash
-blue --dry-run rebuild     # 完整构建验证：真执行 tangle 与语法检查，不写入系统
+blue --dry-run rebuild     # 只做 tangle + 括号检查（不构建）；语义验证用 blue prebuild
 blue check                 # 最快：逐块括号平衡检查，定位到具体块名
 blue home                  # 仅构建并切换 Home 层（含 dotfiles），无需 sudo，供 agent 调试
 ```

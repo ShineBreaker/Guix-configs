@@ -10,7 +10,7 @@
 
 本仓库自研脚本的手册索引。编写与维护规范（注释与文档的分工、单篇模板、同族归并规则、排版要求）：[`CONVENTIONS.md`](repo/CONVENTIONS.md)。
 
-同一族同构脚本合并为一篇，族文档用 `## <脚本名>` 分节；脚本头注释的文档指针相应写成 `docs/scripts/<族文档>.md §<脚本名>`。
+同一族同构脚本合并为一篇，族文档用 `## <脚本名>` 分节；脚本头注释的文档指针相应写成 `docs/scripts/<分组>/<族文档>.md §<脚本名>`。
 
 ## blue 本体与仓库工具
 
@@ -116,4 +116,3 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `clipsync`                                          | X11 与 Wayland CLIPBOARD 双向同步守护（Guile）                                  |
 | `logind-lock-bridge`                                | 接住 logind `Session.Lock` / `PrepareForSleep(true)` 信号转调 nosdshell 锁屏    |
 | `kb-backup-script`                                  | 每日提交 ~/Documents/Org 知识库                                                 |
-| `gnupg-home-fixup-script`                           | `tmp/gnupg-home-fixup`：GNUPGHOME 收敛 700 + 清外主机 dotlock 残留              |

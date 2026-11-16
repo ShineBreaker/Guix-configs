@@ -31,4 +31,4 @@ find ~/.local/share/agents/lazydsh -xtype l   # 无断链
 
 ## 回退 / 退役
 
-旧 `dsh-tui` profile 与插件未删，`dsh update` 仍维护它。回退：把 `.local/libexec/dsh-tui` 换回旧实现（git 历史可取）。确认不再回退后的退役：`blue unstow agents/lazydsh` 并删包，删除已部署的 `~/.local/share/agents/lazydsh`，清理 `dsh-tui` profile（三处同清：dependencies、`dsh.profile.bundles`、workspace 的 `minimumReleaseAgeExclude`）。
+旧 `dsh-tui` profile 与插件未删，`dsh update` 仍维护它。回退：把 `.local/libexec/dsh-tui` 换回旧实现（git 历史可取）。确认不再回退后的退役：`blue stow --delete agents/lazydsh` 并删包，删除已部署的 `~/.local/share/agents/lazydsh`，清理 `dsh-tui` profile（三处同清：dependencies、`dsh.profile.bundles`、workspace 的 `minimumReleaseAgeExclude`）。

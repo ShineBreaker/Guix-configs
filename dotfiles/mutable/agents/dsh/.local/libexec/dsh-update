@@ -9,7 +9,7 @@
 # 其余锁定源码依赖只提示。版本声明靠 pnpm -E + saveExact 写精确值（^ 范围曾是
 # 静默升级到不兼容版本的成因）。选版按通道稳定性 latest→next→beta→alpha，不跟
 # npm latest tag。更新成功后默认经公共入口自动重启 dsh web 并核验新 boot（成败
-# 并入退出码，--no-restart 跳过）。文档：docs/scripts/dsh.md §dsh update
+# 并入退出码，--no-restart 跳过）。文档：docs/scripts/agents/dsh.md §dsh update
 set -euo pipefail
 
 : "${DSH_HOME:=${XDG_DATA_HOME:-$HOME/.local/share}/dsh}"

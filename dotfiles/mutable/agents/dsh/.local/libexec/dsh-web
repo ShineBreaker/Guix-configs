@@ -5,7 +5,7 @@
 #
 # dsh web — DeepSeek Harness Web UI 启动实体（bin/dsh 的 web 子命令与
 # desktop 入口共用）：chromium --app 窗口 + 尾网远程信任 + launch token 认证。
-# 文档：docs/scripts/dsh.md §dsh web（token/cookie/app_id/远程机制与全部环境变量）
+# 文档：docs/scripts/agents/dsh.md §dsh web（token/cookie/app_id/远程机制与全部环境变量）
 set -euo pipefail
 
 : "${DSH_HOME:=${XDG_DATA_HOME:-$HOME/.local/share}/dsh}"

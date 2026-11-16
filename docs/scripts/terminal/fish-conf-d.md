@@ -27,7 +27,7 @@
 
 ## 01-guix.fish
 
-`status --is-login` + `not set -q __fish_login_config_sourced` 是**双守卫**，保证 `~/.profile` 只被 source 一次。source 完立刻 `set -e fish_function_path[1]`——fenv 会把自己的路径插到 `fish_function_path` 首位，不删会盖掉本包的 `functions/`。
+`status --is-login` + `not set -q __fish_login_config_sourced` 是**双守卫**，保证 `~/.profile` 只被 source 一次。`fenv` 由 fish 从 `functions/` 原生 autoload（fish-foreign-env 只提供函数，不往 `fish_function_path` 插路径），无需事后清理路径。
 
 ## 20-greeting.fish
 

@@ -5,7 +5,7 @@
 #
 # dsh — DeepSeek Harness CLI wrapper：注入 DSH_HOME（niri 会话不经 fish
 # conf.d），分发 update/web/tui 到同包 libexec 实体（一包一入口），CLI 本体在
-# $AGENTS_ROOT/dsh 经 pnpm 安装。文档：docs/scripts/dsh.md
+# $AGENTS_ROOT/dsh 经 pnpm 安装。文档：docs/scripts/agents/dsh.md
 #
 # dsh-tui 的宿主包探测（host-dsh.js followLauncher）靠扫描启动器文本里的
 # .js 路径定位 @deepseek-ai/dsh——找不到则退化为 `dsh --profile` 委托启动并

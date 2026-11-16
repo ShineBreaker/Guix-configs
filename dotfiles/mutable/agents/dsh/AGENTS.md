@@ -24,7 +24,7 @@
 ## 安装通道与 workspace 策略
 
 - **安装机制**：CLI 本体经 pnpm 装在 `$AGENTS_ROOT/dsh/`，配置与状态留 `$DSH_HOME` 不动。手动升级路径是改源 `package.json` 版本 → 在安装树跑 `pnpm install` → 跑任意 `dsh` 命令触发 lockfile 回源；日常更新走 `dsh update`（见 [docs/scripts/agents/dsh.md §dsh update](../../../../docs/scripts/agents/dsh.md)）。`dsh update` 一条命令覆盖**本体 + web profile + dsh-tui profile** 三处 pnpm 项目，每处 `pnpm add` 后即刻回源 lockfile 并重建 stow 软链。
-- **`pnpm-workspace.yaml` 三项策略**（本体、web profile、dsh-tui profile 各一份）：`minimumReleaseAge: 0` 适配预览期的日更版本（避开 pnpm 12 默认 1440 分钟 = 24h 的供应链冷却拦截）；`saveExact: true` 让一切 pnpm add 通道（含 `dsh plugin add`、上游 `dsh tui update` 走的也是 `dsh plugin add`）都写精确版本，根治 `^` 范围漂移；`allowBuilds` 批准 node-pty、koffi、protobufjs 等原生编译依赖。显式 `pnpm add <pkg>@<ver>` 时 pnpm 会自行把冷却期内的版本写进 `minimumReleaseAgeExclude`，豁免不用手写。
+- **`pnpm-workspace.yaml` 三项策略**（本体、web profile、dsh-tui profile 各一份）：`minimumReleaseAge: 0` 适配预览期的日更版本（避开 pnpm 12 默认 1440 分钟 = 24h 的供应链冷却拦截）；`saveExact: true` 让一切 pnpm add 通道（含 `dsh plugin add`、上游 `dsh tui update` 走的也是 `dsh plugin add`）都写精确版本，根治 `^` 范围漂移；`allowBuilds` 批准 node-pty、koffi、protobufjs 等原生编译依赖（仅本体安装树；web 与 dsh-tui 两个 profile 当前 lock 树无需审批，只留注释）。显式 `pnpm add <pkg>@<ver>` 时 pnpm 会自行把冷却期内的版本写进 `minimumReleaseAgeExclude`，豁免不用手写。
 
 ## 插件管理（Web Profile）
 
@@ -36,7 +36,9 @@
 | `dshmarket`                 | 1.73.20                 | 插件市场：浏览、安装与更新社区插件                                                                                                                                                                                                                                               |
 | `@xmanrui/dsh-im`           | `github:` 锁 commit     | IM 接入：微信、飞书、企微、钉钉、QQ、Telegram、WhatsApp、Slack、Discord、Matrix 连进 DSH；源 `github:ShineBreaker/dsh-im#<commit>`（用远端源而非 `link:` 本地路径，仓库搬家不断链）                                                                                              |
 | `cc-safety-net`             | 2.7.13                  | 安全网：拦截敏感路径访问（`.env` 等 secret 文件）与危险命令模式                                                                                                                                                                                                                  |
-| `dsh-claude-style`          | 0.19.8                  | Claude 风格 UI 皮肤（`ui-skin-claude-style` 行配置品牌、动效、吉祥物）                                                                                                                                                                                                           |
+| `dsh-dream-skin`            | 11.16.0                 | 换肤插件（`dream-skin` 行）                                                                                                                                                                                                                                                      |
+| `dsh-skillopt`              | `github:` 锁 commit     | SkillOpt-Sleep：会话经验挖掘（monorepo 子目录 `plugins/dsh`）                                                                                                                                                                                                                    |
+| `@local/dsh-process-guard`  | `link:` 本地            | 进程护栏（`link:` 外部绝对路径）                                                                                                                                                                                                                                                 |
 | `dsh-soul-md`               | 0.12.5                  | 人设卡托管：persona card + 分层记忆注入（`soul:memory`），配置含瑞树人设卡                                                                                                                                                                                                       |
 | `dsh-better-sidebar`        | 0.32.1                  | 侧栏增强：agent open tools 等                                                                                                                                                                                                                                                    |
 | `ds-harness-remote`         | 0.6.5                   | 远程 Web UI（手机/平板远程访问）                                                                                                                                                                                                                                                 |
@@ -48,7 +50,7 @@
 | `@michengai/dsh-automation` | 1.0.27                  | 定时任务：每次触发开**全新会话**执行 prompt，逐任务工作区/模型/技能/权限，暂停/立即运行/运行历史；补 `dsh-schedule`（绑定原会话的提醒）缺的无人值守执行面                                                                                                                        |
 | `dsh-opencode-go`           | 0.4.4（仅 TUI profile） | 订阅额度显示（Web profile 不装）                                                                                                                                                                                                                                                 |
 
-> 表中在装版本与 `profiles/web/package.json` 一致（TUI 侧条目对 `profiles/dsh-tui/package.json`）；`dsh update` 写精确值，不带 `^`。以 `package.json` 为准。
+> `dsh update` 写的精确版本（不带 `^`）与 `profiles/web/package.json` 一致（TUI 侧条目对 `profiles/dsh-tui/package.json`）；**表为本文件的静态快照**，与 `package.json` 不符时以后者为准。
 
 > **本地 pnpm patch**：`dsh-free-search` 带一条 patch（`profiles/web/patches/dsh-free-search@0.9.53.patch`），把插件写死的 Chrome/128 UA 提到 141——Codeberg 按 UA 版本拦截，128 恒 403（`Access denied, old Chrome version.`），141 正常 200。升级该插件必须同步重做或移除这条 patch，否则 spec 对不上会让安装失败。pnpm 12 起 `patchedDependencies` 只读 `pnpm-workspace.yaml`，写进 `package.json` 的 `pnpm` 字段会被静默忽略。
 

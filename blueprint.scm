@@ -385,8 +385,8 @@
     (error "配置括号平衡检查失败"))
   %config-scm)
 
-;; 步骤 3：reconfigure；dry-run 降级为 `guix <subsystem> build --dry-run'
-;; （只验证不写入）。成功后清掉 tmp/ 中间产物。
+;; 步骤 3：reconfigure；dry-run 走 `guix <subsystem> build --dry-run' 分支，
+;; 但该调用本身也经 %run 被短路成 [预演] 打印，实际不构建。成功后清掉 tmp/ 中间产物。
 (define* (apply-config subsystem tail-expression #:key sudo? after)
   (let ([scm (prepare-config tail-expression)])
     (if (dry-build?)
@@ -806,7 +806,7 @@
   ((invoke "rebuild")
    (category 'deployment)
    (synopsis "应用 Guix System 配置")
-   (help "应用 operating-system 表。blue --dry-run rebuild 仅构建验证、不写入系统。"))
+   (help "应用 operating-system 表。blue --dry-run 只做 tangle + 括号检查、不构建；要真验证用 blue prebuild 或手工 guix system build tmp/config.scm。"))
   (%prune-system-generations)
   ((command-procedure clean-artifacts-command) '())
   (apply-config "system" "%system"
@@ -857,7 +857,7 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
   ((invoke "home")
    (category 'deployment)
    (synopsis "应用 Guix Home 配置")
-   (help "应用 home-environment 表。blue --dry-run home 仅构建验证、不写入系统。"))
+   (help "应用 home-environment 表。blue --dry-run 只做 tangle + 括号检查、不构建；要真验证用 blue prebuild 或手工 guix home build tmp/config.scm。"))
   ((command-procedure clean-artifacts-command) '())
   (apply-config "home" "%home"))
 

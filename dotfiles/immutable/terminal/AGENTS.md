@@ -1,6 +1,6 @@
 # 终端工具链配置
 
-本目录部署到 `~/.config/` 与 `~/.local/`，覆盖 Fish、Kitty、Tmux、Btop、Broot、Fastfetch、Atuin 与 Starship。
+本目录部署到 `~/.config/`，覆盖 Fish、Kitty、Tmux、Btop、Fastfetch、Atuin 与 Starship。
 
 ## 目录结构
 
