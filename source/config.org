@@ -81,6 +81,7 @@ blue build
              (gnu packages image)
              ((gnu packages power) #:hide (tuned))
              (gnu packages rust-apps)
+             ((gnu packages video) #:select (kvmfr-linux-module))
              (gnu services)
              (gnu services linux)
              (gnu services networking)
@@ -622,7 +623,8 @@ blue build
         %default-kernel-arguments))
 
 (kernel-loadable-modules (list i915-sriov-linux-module
-                               v4l2loopback-linux-module))
+                               v4l2loopback-linux-module
+                               kvmfr-linux-module))
 #+end_src
 
 *** 内核相关服务设置
@@ -645,13 +647,16 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 (list (simple-service 'extend-kernel-module-loader
                       kernel-module-loader-service-type
 
-                      '("ip_tables" "iptable_nat" "kvm_intel" "ntsync" "sch_fq"
-                        "tcp_bbr" "uhid" "uinput" "v4l2loopback" "vfio-pci"
-                        "zstd"))
+                      '("ip_tables" "iptable_nat" "kvm_intel" "kvmfr" "ntsync"
+                        "sch_fq" "tcp_bbr" "uhid" "uinput" "v4l2loopback"
+                        "vfio-pci" "zstd"))
 
       (simple-service 'modprobe-configs etc-service-type
                       (list `("modprobe.d/v4l2loopback.conf"
-                              ,(local-file "./v4l2loopback.conf"))))
+                              ,(local-file "./v4l2loopback.conf"))
+                            `("modprobe.d/kvmfr.conf"
+                              ,(plain-file "kvmfr.conf"
+                                           "options kvmfr static_size_mb=128\n"))))
 
       (udev-rules-service 'i915-sriov-vf
                           (udev-rule
@@ -664,6 +669,15 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
                             "RUN+=\"/bin/sh -c 'echo $kernel > /sys/bus/pci/devices/$kernel/driver/unbind; "
                             "echo vfio-pci > /sys/bus/pci/devices/$kernel/driver_override; "
                             "echo $kernel > /sys/bus/pci/drivers/vfio-pci/bind'\"\n")))
+
+      (udev-rules-service 'kvmfr
+                          (udev-rule
+                           "99-kvmfr.rules"
+                           (string-append
+                            "# Looking Glass 的共享内存字符设备，属组 kvmfr 供 looking-glass-client 读写\n"
+                            "KERNEL==\"kvmfr[0-9]*\", "
+                            "GROUP=\"kvmfr\", MODE=\"0660\", TAG+=\"uaccess\"\n"))
+                          #:groups '("kvmfr"))
 
       (root-one-shot-service 'i915-sriov-vfs '(kernel-module-loader)
                              #~(lambda _
@@ -1970,6 +1984,7 @@ polkit.addRule(function(action, subject) {
                                        "gamemode"
                                        "input"
                                        "kvm"
+                                       "kvmfr"
                                        "libvirt"
                                        "netdev"
                                        "video"
@@ -2010,16 +2025,20 @@ polkit.addRule(function(action, subject) {
    "cliphist"
    "clipnotify"
    "dex"
-   "flea-bin"
-   "pcmanfm-qt"
+   "looking-glass-client"
    "rofi"
    "solaar"
    "sunshine-bin"
    "wl-clipboard"
-   "xarchiver"
    "xclip"
    "xprop"
    "xvfb-run"
+
+   ;; 文件管理
+   "disktree-bin"
+   "flea-bin"
+   "pcmanfm-qt"
+   "xarchiver"
 
    ;; XDG 相关组件
    "nosd-helpers"

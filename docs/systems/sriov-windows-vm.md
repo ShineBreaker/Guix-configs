@@ -465,7 +465,19 @@ Get-CimInstance Win32_VideoController | Select Name,DriverVersion,AdapterRAM
 
 版本必须成对。**推断（未验证）**：B8 起下载页多出独立的 "Windows IDD" 产物，与 B7 只有 "Windows Host" 的形态不同，架构大概率已从 ivshmem 转向 IDD；混搭 B8 客户端 + B7 host 不成立。
 
-宿主侧还需要（属 Lead 范围，这里只列 guest 侧的对接点）：
+宿主侧已落地在 `source/config.org`：
+
+| 配置项 | 内容 |
+| -- | -- |
+| `kernel-loadable-modules` | 加 `kvmfr-linux-module`，由 `package-for-kernel` 绑到本机 `linux-cachyos` |
+| 内核模块服务 | 开机 `modprobe kvmfr`；`/etc/modprobe.d/kvmfr.conf` 设 `static_size_mb=128` |
+| udev 规则 | `99-kvmfr.rules`：`/dev/kvmfr0` 属组 `kvmfr`、`MODE=0660`、`TAG+="uaccess"` |
+| 组与用户 | `udev-rules-service` 的 `#:groups '("kvmfr")` 建组（与 `adbusers` 同一机制），账户加入 `supplementary-groups` |
+| home profile | 装 `looking-glass-client` B7 |
+
+`static_size_mb=128` 与 QEMU 侧 `size=128M` 必须一致，改一侧要同步另一侧。rebuild 后用 `ls -l /dev/kvmfr0` 确认属组是 `kvmfr`。
+
+guest 侧与 QEMU 侧的对接点：
 
 - QEMU 侧 ivshmem 共享内存设备。libvirt 只能通过 `qemu:commandline` 注入，参考实现：
   ```xml
