@@ -11,7 +11,6 @@
 ```
 desktop/
 ├── .config/
-│   ├── Kvantum/
 │   ├── niri/
 │   ├── rofi/
 │   ├── swappy/
