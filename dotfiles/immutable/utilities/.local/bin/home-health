@@ -42,7 +42,9 @@ done
 
 hr "仓库同步债（只列有问题的）"
 printf '%-46s %-6s %-9s %s\n' 仓库 dirty unpushed behind
-find "$HOME/Projects" -maxdepth 3 -type d -name .git 2>/dev/null \
+# -maxdepth 6：~/Projects 下的仓库按 <组>/<项目> 分层，3 层扫不到任何 .git；
+# 6 层只覆盖顶层仓库，不会把 elpaca 源码等嵌套仓库算成同步债。
+find "$HOME/Projects" -maxdepth 6 -type d -name .git 2>/dev/null \
   | sed 's|/.git$||' | sort | while read -r r; do
   cd "$r" 2>/dev/null || continue
   dirty=$(git status --porcelain 2>/dev/null | wc -l)
