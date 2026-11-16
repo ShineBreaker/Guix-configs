@@ -41,7 +41,7 @@ niri-app-switcher    # 呼出 rofi 菜单，选中后聚焦该应用最近聚焦
 
 ### niri-quake-toggle
 
-Mod+grave 的薄壳入口，呼出 / 收起 kitty 的 quick-access 下拉面板：
+Mod+A 的薄壳入口，呼出 / 收起 kitty 的 quick-access 下拉面板：
 
 ```bash
 niri-quake-toggle    # exec kitten quick-access-terminal "$@"
