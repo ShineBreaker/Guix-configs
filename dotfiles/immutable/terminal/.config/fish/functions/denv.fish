@@ -614,7 +614,7 @@ end
 # --- csharp ---
 
 function __denv_provider_csharp_init
-    set -l existing_csproj (find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null | head -n 1)
+    set -l existing_csproj (command find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null | head -n 1)
     if test -n "$existing_csproj"
         echo "· $existing_csproj 已存在，跳过"
         return 0
@@ -668,7 +668,7 @@ end
 
 function __denv_provider_csharp_check
     set -l found false
-    for f in (find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null)
+    for f in (command find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null)
         if test -f "$f"
             echo "  ✔ "(basename $f)
             set found true
@@ -966,13 +966,13 @@ function __denv_remove -d "Remove denv managed files"
     end
     set -a files (__denv_config_file)
     # csharp 产物名动态，须用 find 避免通配符未匹配
-    for f in (find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null)
+    for f in (command find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null)
         if test -f "$f"
             set -a files (basename $f)
         end
     end
     if test -f Program.cs
-        set -l has_csproj (find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null | head -n 1)
+        set -l has_csproj (command find . -maxdepth 1 -name '*.csproj' -type f 2>/dev/null | head -n 1)
         if test -n "$has_csproj"
             set -a files Program.cs
         end
