@@ -42,7 +42,7 @@
        (name 'nosd)
        (url "https://github.com/nosDshell/nosd-pkgs")
        (branch "main")
-       (commit "d1e028c8fa4a989278caba2ed9ba1d1bbcc1b089")
+       (commit "27ec2f3b125b2c32917cd15dfa717d2dbd9c7922")
        (introduction
         (make-channel-introduction
          "ffed3941b88829b250a67ce6f8ff0fc6c5d189a0"
