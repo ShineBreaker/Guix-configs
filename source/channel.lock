@@ -2,7 +2,7 @@
        (name 'guix)
        (url "https://git.guix.gnu.org/guix.git")
        (branch "master")
-       (commit "3f81f6643f69194f7b0c3243c214e3dbbdc3b805")
+       (commit "f66a84a925f3dcd4533bee591193f24e056db1cd")
        (introduction
         (make-channel-introduction
          "9edb3f66fd807b096b48283debdcddccfea34bad"
@@ -22,7 +22,7 @@
        (name 'jeans)
        (url "https://github.com/ShineBreaker/jeans.git")
        (branch "main")
-       (commit "cd5ba4a0ff86fe8a021da16f2b1491f6621e46b9")
+       (commit "1d1ea9b7f4c33e8b37faae84310ae1de8601768c")
        (introduction
         (make-channel-introduction
          "35d1811c26daf2c132880fe304149b1363064a79"
