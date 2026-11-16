@@ -14,11 +14,12 @@
 ## 交付（每次运行收尾必做）
 
 1. 报告落盘到 `.automation-state/reports/cachyos-kernel-tracker/<YYYY-MM-DD>.md`（相对仓库根，git 已忽略；目录不存在先创建）。
-2. 投递 QQ：`python3 /home/brokenshine/.local/share/dsh/automations/qq-deliver.py .automation-state/reports/cachyos-kernel-tracker/<YYYY-MM-DD>.md`
+2. 投递：调用 `dsh_im_send_report` 工具（`botId=qq_22a2f1c6ed31326c0db05084`、`targetId=tgt_7fac8f78eeeae510`、`path=.automation-state/reports/cachyos-kernel-tracker/<YYYY-MM-DD>.md`）。返回 `sent=true` 即成功；报告末尾如实写投递结果。
+   - 该工具不存在时回退：`python3 /home/brokenshine/.local/share/dsh/automations/qq-deliver.py .automation-state/reports/cachyos-kernel-tracker/<YYYY-MM-DD>.md`
    - 输出含 `"sent": true` → 报告末尾写一行「已投递 QQ」。
    - 输出含 `"reason": "no-target"` → 写「未投递：QQ 投递目标未配置」。
    - 其它失败 → 写「投递失败：<原因>」，最多重试一次。
-3. **排查投递链路一律加 `--dry-run`**（`python3 .../qq-deliver.py --dry-run <报告>`）：只做配置检查与渲染，不发起任何投递请求。
+3. **排查投递链路一律加 `--dry-run`**：走回退脚本时用 `python3 .../qq-deliver.py --dry-run <报告>`，只做配置检查与渲染，不发起任何投递请求。
    - 禁止绕过脚本直接 POST `/api/dsh-im/delivery/*`，也禁止拿真实报告或自造的测试文本/图片当探针——那是用户的聊天窗口，发出去收不回。
    - 2026-11-10 事故：400 排查时向用户窗口发了一条 `probe` 文本和一张整报告图，修好后又正式投递一次，用户收到两遍同样的报告。
 4. 最终回复保持简短：3-5 行以内，只写结论、关键数字和需要用户拍板的事项。完整内容已经在报告文件里（长报告会自动转成图片投递），不要复述全文，不要汇报执行过程。

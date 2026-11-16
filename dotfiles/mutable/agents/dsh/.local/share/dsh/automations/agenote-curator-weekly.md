@@ -13,7 +13,8 @@
 ## 交付（每次运行收尾必做）
 
 1. 报告先落盘到 `/home/brokenshine/Documents/Org/agenote-curator/reports/<YYYY-MM-DD>.md`（目录不存在先创建）。
-2. 再投递：`python3 /home/brokenshine/.local/share/dsh/automations/qq-deliver.py /home/brokenshine/Documents/Org/agenote-curator/reports/<YYYY-MM-DD>.md`
+2. 投递：调用 `dsh_im_send_report` 工具（`botId=qq_22a2f1c6ed31326c0db05084`、`targetId=tgt_7fac8f78eeeae510`、`path=/home/brokenshine/Documents/Org/agenote-curator/reports/<YYYY-MM-DD>.md`）。返回 `sent=true` 即成功；报告末尾如实写投递结果。
+   - 该工具不存在时回退：`python3 /home/brokenshine/.local/share/dsh/automations/qq-deliver.py /home/brokenshine/Documents/Org/agenote-curator/reports/<YYYY-MM-DD>.md`
    - 输出含 `"sent": true` → 报告末尾写一行「已投递 QQ」。
    - 输出含 `"reason": "no-target"` → 报告末尾写一行「未投递：QQ 投递目标未配置」。
    - 其它失败 → 报告末尾照实写「投递失败：<原因>」，最多重试一次。

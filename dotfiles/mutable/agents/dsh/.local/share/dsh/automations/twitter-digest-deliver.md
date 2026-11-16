@@ -14,7 +14,7 @@
 ## 交付（每次运行收尾必做）
 
 1. 报告先落盘到 `/home/brokenshine/Projects/agents/workspace/twitter-digest/reports/twitter-digest-deliver/<YYYY-MM-DD>.md`（目录不存在先创建）。
-2. 投递（**图片优先，文本回退**）：主通道是 `dsh_im_push_media` 工具，返回 `sent=true` 即成功；主通道失败才回退 `qq-deliver.py` 发文本。报告末尾如实写投递结果与用了哪条通道。
+2. 投递（**图片优先，文本回退**）：主通道是 `dsh_im_push_media` 工具，返回 `sent=true` 即成功；主通道失败才用 `dsh_im_send_report`（`botId=qq_22a2f1c6ed31326c0db05084`、`targetId=tgt_7fac8f78eeeae510`、`path="$STATE/daily/<last_date>.md"`）发文本。报告末尾如实写投递结果与用了哪条通道。
 3. 最终回复保持简短：3-5 行以内，只写结论、关键数字和需要用户拍板的事项。完整内容已经在报告文件里（长报告会自动转成图片投递），不要复述全文，不要汇报执行过程。
 
 ## 任务书（迁移自 hermes cron `twitter-digest-deliver`，铁则照旧）
