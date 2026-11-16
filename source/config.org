@@ -79,7 +79,7 @@ blue build
              (gnu packages freedesktop)
              (gnu packages guile)
              (gnu packages image)
-             (gnu packages power)
+             ((gnu packages power) #:hide (tuned))
              (gnu packages rust-apps)
              (gnu services)
              (gnu services linux)
@@ -199,7 +199,6 @@ blue build
 <<root-one-shot-service-helpers>>
 
 <<cachyos-kernel>>
-<<fingerprint-packages>>
 <<other-def-packages>>
 #+end_src
 
@@ -324,81 +323,13 @@ blue build
 
 ***** 指纹识别栈
 
-本机搭载的 Goodix 指纹传感器（ =27c6:689a= ）需要 =libfprint= ≥ 1.94.9 的 =goodixmoc= 驱动支持，因此在此派生新版本 =libfprint-1.94= 与配套的 =fprintd-1.94= 。用户态 CLI（如 =fprintd-enroll= ）随下方的包列表安装，系统守护进程与 PAM 认证规则则在系统层的「桌面服务」中挂载。
-
-#+NAME: fingerprint-packages
-#+begin_src scheme
-(define %libfprint-version "1.94.100")
-
-(define libfprint-1.94
-  (package
-   (inherit libfprint)
-   (version %libfprint-version)
-   (source
-    (origin
-     (method git-fetch)
-     (uri (git-reference
-           (url "https://gitlab.freedesktop.org/libfprint/libfprint")
-           (commit (string-append "v" %libfprint-version))))
-     (file-name (git-file-name "libfprint" %libfprint-version))
-     (hash (content-hash
-            "1c5n1xl7b32hssfs6yl4ndn1dfs6aqa26igmpahpym53l19zq017"))))
-   (arguments
-    (list #:configure-flags
-          #~(list "-Dudev_hwdb=enabled"
-                  (string-append "-Dudev_hwdb_dir=" #$output
-                                 "/lib/udev/hwdb.d")
-                  (string-append "-Dudev_rules_dir=" #$output
-                                 "/lib/udev/rules.d"))))
-   (inputs
-    (modify-inputs (package-inputs libfprint)
-                   (replace "nss" openssl)))))
-
-(define %fprintd-version "1.94.5")
-
-(define fprintd-1.94
-  (package
-   (inherit fprintd)
-   (version %fprintd-version)
-   (source
-    (origin
-     (method git-fetch)
-     (uri (git-reference
-           (url "https://gitlab.freedesktop.org/libfprint/fprintd")
-           (commit (string-append "v" %fprintd-version))))
-     (file-name (git-file-name "fprintd" %fprintd-version))
-     (hash (content-hash
-            "1rf80qzx4fx5y3x04n7wb58ywga34agjd42ymlvz3kdl8kkk6qk8"))))
-   (arguments
-    (list #:configure-flags
-          #~(list "-Dsystemd_system_unit_dir=/tmp"
-                  "-Dlibsystemd=libelogind"
-                  (string-append "-Ddbus_service_dir=" #$output
-                                 "/share/dbus-1/system-services")
-                  (string-append "-Dpam_modules_dir=" #$output
-                                 "/lib/security"))
-          #:phases
-          #~(modify-phases %standard-phases
-                           (add-before 'configure 'patch-output-directories
-                                       (lambda* (#:key outputs #:allow-other-keys)
-                                         (let ([out (assoc-ref outputs "out")])
-                                           (substitute* "meson.build"
-                                                        (("(dbus_interfaces_dir = ).*" _ set)
-                                                         (string-append set "'" out "/share/dbus-1/interfaces'\n"))
-                                                        (("(polkit_policy_directory = ).*" _ set)
-                                                         (string-append set "'" out "/share/polkit-1/actions/'\n"))
-                                                        (("(dbus_data_dir = ).*" _ set)
-                                                         (string-append set "get_option('prefix')"
-                                                                        " / get_option('datadir')\n")))))))
-          #:tests? #f))
-   (inputs
-    (modify-inputs (package-inputs fprintd)
-                   (replace "libfprint" libfprint-1.94)))))
-#+end_src
+本机搭载的 Goodix 指纹传感器（ =27c6:689a= ）需要 =libfprint= ≥ 1.94.9 的 =goodixmoc= 驱动支持，主线 libfprint 与 fprintd 都早于该版本。两个派生定义已迁至 jeans 频道，这里直接用 =libfprint-next= 与 =fprintd-next= 。用户态 CLI（如 =fprintd-enroll= ）随下方的包列表安装，系统守护进程与 PAM 认证规则则在系统层的「桌面服务」中挂载。
 
 ***** 其他自定义包
 
 将 =blue= 任务运行器的 Guile 运行时替换为 =guile-3.0-latest= ，以保持与系统字节码版本一致。
+
+=tuned= 的主线修正同样已迁至 jeans 频道：主线在 =patch-paths= 阶段把 =tuned/consts.py= 里的 =/etc/tuned= 改写成 =$out/etc/tuned= ，而 =tuned-service-type= 的 activation 把配置写到 =/etc/tuned= ，两条路径不搭界，activation 产物从未被读取。jeans 的同名 =tuned= 在 install 后把路径整体还原，覆盖主线包，这里直接引用即可。
 
 #+NAME: other-def-packages
 #+begin_src scheme
@@ -412,32 +343,6 @@ blue build
     (substitute-keyword-arguments (package-arguments blue)
                                   [(#:tests? orig #t) #f]))))
 
-(define tuned-etc-ppd
-  ;; Guix 的 tuned 包在 patch-paths 阶段把 tuned/consts.py 里所有
-  ;; /etc/tuned 换成 $out/etc/tuned，覆盖 GLOBAL_CONFIG_FILE、
-  ;; USER_PROFILES_DIR、PPD_CONFIG_FILE 等全部运行时路径；而
-  ;; tuned-service-type 的 activation 把配置写到 /etc/tuned。两条路径
-  ;; 不搭界，导致 activation 生成的 tuned-main.conf、profiles 与
-  ;; ppd.conf 从未被读取，本机一直跑内置的 balanced 与
-  ;; balanced-battery，redmibook-* 从未可见。此处把 $out/etc/tuned
-  ;; 整体替换回 /etc/tuned，让 activation 产物真正生效。
-  (package
-   (inherit tuned)
-   (arguments
-    (substitute-keyword-arguments (package-arguments tuned)
-      ((#:phases phases '%standard-phases)
-       #~(begin
-           (use-modules (guix build utils))
-           (modify-phases #$phases
-             (add-after 'install 'point-tuned-at-etc
-               (lambda* (#:key outputs #:allow-other-keys)
-                 (let ((consts (car (find-files
-                                     (string-append (assoc-ref outputs "out")
-                                                    "/lib")
-                                     "^consts\\.py$"))))
-                   (substitute* consts
-                     (("/gnu/store/[^/]+/etc/tuned")
-                      "/etc/tuned"))))))))))))
 #+end_src
 
 **** 包列表
@@ -447,7 +352,7 @@ blue build
 #+NAME: custom-packages-list
 #+begin_src scheme
 (list blue-fix
-      fprintd-1.94)
+      fprintd-next)
 #+end_src
 
 * 配置文件骨架
@@ -1517,7 +1422,7 @@ Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-f
 (list
  (service tuned-service-type
           (tuned-configuration
-           (tuned tuned-etc-ppd)
+           (tuned tuned)
            (power-profiles-daemon-support? #t)
            (profiles
             (list (list "redmibook-ac"
@@ -1825,7 +1730,7 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 
 - *会话与登录（Greetd + Elogind）* :: 移除默认的 GDM 与 mingetty，改由 =greetd= 在 =TTY7= 自动拉起 ~dbus-run-session niri --session~ ，登出后回落至 =tuigreet= 终端登录界面。 =elogind= 侧将单击电源键与外接电源合盖设为锁屏（ =lock= ），长按电源键关机由主板固件处理（ =elogind= 不暴露长按配置字段）。
 - *Guix 守护进程调优* :: 绑定本地代理（ =127.0.0.1:7890= ）加速源码与 substitute 拉取，并将 ~--gc-keep-derivations~ 与 ~--gc-keep-outputs~ 均设为 =no= ，让 =guix gc= 彻底回收无主构建产物。
-- *生物识别认证（Goodix 指纹）* :: 将自定义编译的 =fprintd-1.94= 的 =pam_fprintd.so= 以 ~sufficient~ 策略插入 =greetd= 、 =login= 与 =polkit-1= 的 PAM 认证链首位（指纹通过即放行，失败回退密码； =sudo= / =su= 保持纯密码认证，避免终端输入密码时与指纹扫描器互相抢占并耗尽设备重试次数）。
+- *生物识别认证（Goodix 指纹）* :: 将自定义编译的 =fprintd-next= 的 =pam_fprintd.so= 以 ~sufficient~ 策略插入 =greetd= 、 =login= 与 =polkit-1= 的 PAM 认证链首位（指纹通过即放行，失败回退密码； =sudo= / =su= 保持纯密码认证，避免终端输入密码时与指纹扫描器互相抢占并耗尽设备重试次数）。
 - *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码，钥匙串每次开机都是锁定的，只能在首次访问时交互解锁。交互解锁需要 =org.gnome.keyring.SystemPrompter= 服务。 =gcr= 4 已删掉独立的 =gcr-prompter= 与 =SystemPrompter= 服务，改由 nosDShell 的 =keyringprompter= 基于 =gcr= 4 的 =GcrSystemPrompter= 在 shell 进程内提供该服务，需要时弹出解锁窗口，因此 Home 包不再锁 =gcr@3.41.2= 。前提是 nosDShell 常驻运行；shell 未起时 oo7 的 =Prompt= 无人应答，触碰钥匙串的程序会阻塞到 shell 就绪。
 - *内存与温控保护* :: 启用 =earlyoom= （优先回收浏览器、Electron 与社交软件进程，保护合成器、音频栈与 Emacs 守护进程）以及 =thermald= 自适应散热管理。
 - *外设与挂载细节* :: 补充 =udisks2= 的 =ntfs3= 内核驱动挂载参数白名单，并在 =/etc/hosts= 中屏蔽 LinuxQQ 的自动更新检测域名。
@@ -1902,7 +1807,7 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
                                           (pam-entry
                                            (control "sufficient")
                                            (module (file-append
-                                                    fprintd-1.94
+                                                    fprintd-next
                                                     "/lib/security/pam_fprintd.so")))])
                                      (if (member (pam-service-name pam)
                                                  '("greetd" "login" "polkit-1"))
@@ -1913,10 +1818,10 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
                                          pam)))))))
 
          (simple-service 'fingerprint-udev udev-service-type
-                         (list libfprint-1.94))
+                         (list libfprint-next))
 
          (service fprintd-service-type
-                  (fprintd-configuration (fprintd fprintd-1.94)))
+                  (fprintd-configuration (fprintd fprintd-next)))
 
          (service gamemode-service-type)
 
