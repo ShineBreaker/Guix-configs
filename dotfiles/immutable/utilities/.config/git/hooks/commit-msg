@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+
+# commit Header 骨架校验：机器化执行 ~/.config/git/gitmessage 与
+# .agents/context/domains/coding.md「commit 规范」中可静态判定的部分。
+#
+# 校验项（Header 首行）：
+#   <type>(<scope>)?!?: <subject>
+#   - type 在 gitmessage 类型表内（feat/fix/refactor/perf/style/chore/
+#     build/ci/docs/test/revert）
+#   - ! 仅作为不兼容标记紧跟 scope 或 type
+#   - subject 非空且不以句号结尾
+# 放行：Merge/Revert/fixup/squash 开头（git 自身生成）、空消息以外的
+# 全角句号与中文正文不校验（语义类规则留给人与模型）。
+# 校验通过后转发仓库自身 commit-msg hook（forward-to-repo-hook 语义）。
+
+set -u
+
+msg="$1"
+
+header="$(head -n1 "$msg")"
+
+# git 自身生成的消息骨架直接放行
+case "$header" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*)
+    exit 0
+    ;;
+esac
+
+die() {
+  printf 'commit-msg: %s\n' "$1" >&2
+  exit 1
+}
+
+# <type>[!]: <subject> 或 <type>(<scope>)[!]: <subject>
+types='feat|fix|refactor|perf|style|chore|build|ci|docs|test|revert'
+header_re="^(${types})(\\([a-zA-Z0-9._/-]+\\))?!?: .+$"
+
+if ! printf '%s' "$header" | grep -Eq "$header_re"; then
+  die "Header 不符合 <type>(<scope>)?!?: <subject> 骨架（type 见 ~/.config/git/gitmessage）。当前首行：${header:0:60}"
+fi
+# subject 末字符不得为句号（半角 . 或全角 。）
+if printf '%s' "$header" | grep -Eq '[.。]$'; then
+  die "subject 末尾不加句号：${header:0:60}"
+fi
+
+# 通过后转发仓库自身 commit-msg hook（与 forward-to-repo-hook 语义一致）
+fwd="${XDG_CONFIG_HOME:-$HOME/.config}/git/hooks/forward-to-repo-hook"
+if [ -x "$fwd" ]; then
+  "$fwd" commit-msg "$@" || exit 0   # 仓库 hook 失败不阻断（同转发器语义）
+fi
+exit 0

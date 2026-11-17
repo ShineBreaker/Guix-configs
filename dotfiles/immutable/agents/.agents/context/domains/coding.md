@@ -17,8 +17,8 @@
 <rule name="Git 操作规范" priority="high">
 边界约束：
 - 严禁整文件重写实现局部小改动。
-- 严禁全量回滚 `git checkout HEAD -- .` 或 `git clean -fd`（丢弃改动不可逆，回滚必须逐文件明确执行）。
 - 严禁在 commit 流程中自动执行 `git push`。
+- 全量回滚已由 anchors 机器冻结（`git clean`、`git checkout -- .`、`git checkout HEAD*` 全量形态），不要尝试改写绕过；回滚只能逐文件明确执行。
 
 执行流程：
 
@@ -32,16 +32,10 @@
 </rule>
 
 <rule name="commit 规范" priority="high">
-提交遵循 `~/.config/git/gitmessage` 规范：
-1. Header: `<type>(<scope>): <subject>`（不兼容变更使用 `<type>!:`）
-   - 单文件 scope 为文件名（如 `feat(core.ts): ...`），多文件 scope 为模块名（如 `feat(auth): ...`）。
-   - 动词开头，祈使语气，首字母小写，末尾不加句号。
-2. Body: 空一行后阐述「为什么改」（Why），保持简明扼要。
-3. Footer: `BREAKING CHANGE: <说明>` 或 `Closes #<issue>`。
-4. Assisted-by 标签（AI 辅助时必填）：
-   - 格式：`Assisted-by: NAME <EMAIL>`
-   - NAME 按当轮 runtime 填实际 agent 名及模型名（`宿主 (模型)` 形态），EMAIL 用该宿主约定的 noreply 地址；历史 commit 与文档示例只是快照，禁止照抄。
-   - 多作者各占一行，尖括号不可省略。
+Header 骨架 `<type>(<scope>)?!?: <subject>`（类型表见 `~/.config/git/gitmessage`，subject 不以句号结尾）由全局 commit-msg hook 机器校验，写错会被拒。另需遵守：
+- scope 取值：单文件为文件名（`feat(core.ts)`），多文件为模块名（`feat(auth)`）。
+- 祈使句、首字母小写；Body 空一行后写「为什么改」（Why）；Footer 按需 `BREAKING CHANGE:` / `Closes #<issue>`。
+- Assisted-by（AI 辅助必填）：`Assisted-by: NAME <EMAIL>`，NAME 按当轮 runtime 填实际宿主与模型名（`宿主 (模型)`），EMAIL 用该宿主 noreply；prepare-commit-msg 会兜底宿主级 trailer，模型名缺失时由 agent 补全。多作者各占一行。
 </rule>
 
 </rules>

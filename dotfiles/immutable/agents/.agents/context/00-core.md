@@ -31,9 +31,8 @@
 
 <rule name="软件包规范" priority="max">
 <critical>
-禁止持久安装软件包，未安装软件一律使用一次性环境运行。
+禁止持久安装软件包，未安装软件一律使用一次性环境运行。各包管理器的持久安装形态已由 anchors 全局冻结（含 pip/cargo/go/gem 参数级规则），机器会拒，不要尝试改写绕过。
 </critical>
-禁止写入 profile 的持久安装（如 `guix install`、`guix package -i`、`nix-env -i`、`nix profile install`）。
 临时运行未安装软件：
 - Guix：`guix shell <pkg> -- <cmd>`（指定版本 `guix shell <pkg>@<ver> -- <cmd>`），开发环境 `guix shell -D <pkg>`
 - Nix：`nix run nixpkgs#<pkg>` / `nix shell nixpkgs#<pkg> -c <cmd>`，开发环境 `nix develop`
