@@ -509,12 +509,59 @@ check_protected_rule_files() { # $1=片段流
 		      $0 !~ /(^|[[:space:]])-[a-zA-Z]*c[a-zA-Z]*([[:space:]]|$)/) next
 		  if (w == "shfmt" && $0 !~ /(^|[[:space:]])-[a-zA-Z]*w[a-zA-Z]*([[:space:]]|$)/) next
 		  if ((w == "echo" || w == "printf") && $0 !~ /(^|[^0-9&])>>?/) next
-		  if (w == "git" && $0 !~ /(^|[[:space:]])(checkout|switch|restore|reset|clean|stash|merge|rebase|rm|mv|apply|am|cherry-pick)([[:space:]]|$)/) next
+		  # git 走正向白名单：取子命令后判断，未列出的按写操作处理
+		  if (w == "git") {
+		    gc = ""; gs = 0
+		    for (i = 2; i <= NF; i++) {
+		      if (gs) { gs = 0; continue }
+		      if ($i == "-C" || $i == "-c" || $i == "--git-dir" || $i == "--work-tree" || $i == "--namespace" || $i == "--exec-path" || $i == "--config-env") { gs = 1; continue }
+		      if ($i ~ /^-/) continue
+		      gc = $i; break
+		    }
+		    if (gc ~ /^(status|diff|log|show|blame|shortlog|describe|rev-parse|rev-list|ls-files|ls-tree|cat-file|name-rev|merge-base|count-objects|grep|reflog|whatchanged|version|help)$/) next
+		  }
 		  hit = 1 }
 		END { exit hit ? 0 : 1 }'; then
 		emit BLOCK '禁止 agent 修改 gate 规则源（anchors.json / anchors-lib.sh / gate-core.sh）：护栏不能自己批准自己。调整规则请提醒用户人工编辑源文件后 blue home。'
 		return 0
 	fi
+	return 1
+}
+
+# 取命令行里的子命令：跳过程序名、无参选项，以及会吃掉参数的全局选项。
+# 解析不出时返回 1（调用方按「非只读」处理）。
+_cmd_subcommand() {
+	local -a words
+	read -r -a words <<< "$1"
+	local i=1 skip=0 w
+	while (( i < ${#words[@]} )); do
+		w="${words[$i]}"
+		if (( skip )); then skip=0; ((i++)); continue; fi
+		case "$w" in
+		-C | -c | --git-dir | --work-tree | --namespace | --exec-path | --config-env | -L | --channels | --profile | --manifest | -e | --expression | -f | --file)
+			skip=1
+			;;
+		-*) ;;
+		*)
+			printf '%s' "$w"
+			return 0
+			;;
+		esac
+		((i++))
+	done
+	return 1
+}
+
+# git 只读子命令（正向白名单）。未列出的一律按写操作处理：将来新增的
+# git 子命令默认拿不到 AUTO_ALLOW，不会再因为黑名单漏一个名字就放行。
+_git_readonly_subcommand() {
+	case "$1" in
+	status | diff | log | show | blame | shortlog | describe | rev-parse | \
+		rev-list | ls-files | ls-tree | cat-file | name-rev | merge-base | \
+		count-objects | grep | reflog | whatchanged | version | help)
+		return 0
+		;;
+	esac
 	return 1
 }
 
@@ -566,30 +613,23 @@ check_readonly_whitelist() {
 			return 0
 			;;
 		guix)
-			local word
-			for word in $CMD; do
-				case "$word" in
+			local sub
+			if sub="$(_cmd_subcommand "$CMD")"; then
+				case "$sub" in
 				describe | show | search | hash | lint | size | graph | weather)
 					emit AUTO_ALLOW ""
 					return 0
 					;;
 				esac
-			done
+			fi
 			;;
 		git)
-			local git_only_read=1 word
-			for word in $CMD; do
-				case "$word" in
-				commit | push | merge | rebase | reset | checkout | switch | cherry-pick | bisect | am | apply | clean | format-patch | rm | mv | restore | stash)
-					git_only_read=0
-					break
-					;;
-				esac
-			done
-			[[ "$git_only_read" -eq 1 ]] && {
+			# 正向白名单：只放行明确的只读子命令，其余回落确认流。
+			local sub
+			if sub="$(_cmd_subcommand "$CMD")" && _git_readonly_subcommand "$sub"; then
 				emit AUTO_ALLOW ""
 				return 0
-			}
+			fi
 			;;
 		esac
 	fi
