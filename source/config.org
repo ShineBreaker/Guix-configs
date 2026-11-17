@@ -84,6 +84,7 @@ blue build
              ((gnu packages video) #:select (kvmfr-linux-module))
              (gnu services)
              (gnu services linux)
+             ((gnu services desktop) #:select (kanata-service-type kanata-configuration))
              (gnu services networking)
              (gnu services shepherd)
              (gnu system accounts)
@@ -333,7 +334,7 @@ blue build
 
 ***** 其他自定义包
 
-将 =blue= 任务运行器的 Guile 运行时替换为 =guile-3.0-latest= ，以保持与系统字节码版本一致。
+将 =blue= 任务运行器的 Guile 运行时替换为 =guile-3.0-latest= 。这一步不能删：blue 默认依赖 =guile-3.0= （3.0.9），而系统 profile 的 Guile 与 blueprint 的编译缓存都是 3.0.11，用 3.0.9 加载会直接失败（ =load-thunk-from-memory: incompatible bytecode version= ，实测 =blue list= 退出 1）。代价是 3.0.11 带一个上游已知的 fork 前 finalizer 线程复活 bug——bluebox 自己因此钉在 3.0.9；本仓库的用法（tangle、括号检查、git 与 guix 调用）不走 fork 语义，所以这个取舍成立。
 
 =tuned= 的主线修正同样已迁至 jeans 频道：主线在 =patch-paths= 阶段把 =tuned/consts.py= 里的 =/etc/tuned= 改写成 =$out/etc/tuned= ，而 =tuned-service-type= 的 activation 把配置写到 =/etc/tuned= ，两条路径不搭界，activation 产物从未被读取。jeans 的同名 =tuned= 在 install 后把路径整体还原，覆盖主线包，这里直接引用即可。
 
@@ -423,7 +424,6 @@ blue build
               <<user-desktop-services>>
               <<essential-desktop-services>>
               <<waydroid-session-service>>
-              <<kanata-services>>
               <<dsh-web-service>>
               <<tmux-server-service>>
               <<adhoc-services>>
@@ -472,10 +472,10 @@ blue build
      <<pam-limits-services>>
      <<nix-services>>
      <<machine-id-service>>
-     <<resume-device-service>>
      <<cleanup-tmp-services>>
      <<data-dirs-services>>
      <<trash-utab-services>>
+     <<kanata-service>>
      <<desktop-services>>
      (list (service guix-home-service-type
                     (list (list username %home))))))
@@ -521,7 +521,7 @@ blue build
 
 - *子卷挂载的两处特判* :: 在 =%persist-filesystem= 的 18 条记录中，仅 =/tmp= 将 ~needed-for-boot?~ 设为 ~#f~ （无需在 initrd 阶段挂载，开机后由 =cleanup-/tmp= 服务清理），且仅 =/gnu= 将 ~check?~ 设为 ~#t~ 。注意 btrfs 的离线检查在未强制时直接返回 pass，这个字段并不真正触发自检，只表达「在意 /gnu 的完整性」；~fsck.mode=force~ 启动时才会实际检查。
 - *Waydroid 容器冻结兼容* :: Waydroid 在熄屏挂起容器时依赖 cgroup v1 的 =freezer= 层级。LXC 读取 =/proc/1/cgroup= 枚举到 =elogind= 的 v1 挂载后，会将整个 cgroup 布局判定为 =HYBRID= ，此时 ~lxc_cmd_freeze_callback~ 会拒绝执行冻结操作。因此必须显式挂载 =/sys/fs/cgroup/freezer= ，让 LXC 走 legacy 路径写入 =freezer.state= 。
-- *休眠与独立 Swap* :: 由于 Guile initrd 暂不支持从加密 swap 恢复休眠镜像，此处使用未加密的独立 swap 分区（ =%swap-devices= ），并在内核参数里传裸 UUID（ ~resume=<uuid>~ ， *不能带 =UUID= 前缀*——initrd 的解析器只认裸 UUID，带前缀会退化成按卷标查找并空等约 20 秒）。实际生效的是 initrd 在挂载文件系统之前对 =/sys/power/resume= 的写入；下文的 =resume-device= 服务在挂载之后重试同一设备，时机与上游「必须在挂载前调用」的警告相悖。
+- *休眠与独立 Swap* :: 由于 Guile initrd 暂不支持从加密 swap 恢复休眠镜像，此处使用未加密的独立 swap 分区（ =%swap-devices= ），并在内核参数里传裸 UUID（ ~resume=<uuid>~ ， *不能带 =UUID= 前缀*——initrd 的解析器只认裸 UUID，带前缀会退化成按卷标查找并空等约 20 秒）。休眠恢复完全由 initrd 在挂载文件系统之前写入 =/sys/power/resume= ；不再另设开机服务重做这件事——上游明确警告该调用只能在挂载前执行，挂载后重试有损坏文件系统的风险。
 
 #+NAME: filesystem-defines
 #+begin_src scheme
@@ -884,29 +884,6 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
                       (list (list "machine-id"
                                   (plain-file "machine-id"
                                               fixed-machine-id)))))
-#+end_src
-
-**** 休眠 resume 设备
-
-内核枚举块设备的次序可能随外设插拔而改变，不能把主次设备号硬编码进配置。本服务在每次开机挂载文件系统后，通过 =/dev/disk/by-uuid/= 软链动态反查 swap 分区对应的块设备名，并从 =/sys/class/block/<dev>/dev= 读取真实的 =major:minor= 写入 =/sys/power/resume= ，打通休眠镜像写入与唤醒链路。
-
-#+NAME: resume-device-service
-#+begin_src scheme
-(list (root-one-shot-service 'resume-device '(file-systems)
-                             #~(lambda ()
-                                 (let* ([dev-name (basename
-                                                   (readlink
-                                                    (string-append
-                                                     "/dev/disk/by-uuid/"
-                                                     #$%swap-uuid)))]
-                                        [dev (call-with-input-file
-                                                 (string-append
-                                                  "/sys/class/block/"
-                                                  dev-name "/dev")
-                                               read-line)])
-                                   (call-with-output-file "/sys/power/resume"
-                                     (lambda (port)
-                                       (display dev port)))))))
 #+end_src
 
 **** 开机清空 /tmp
@@ -1793,12 +1770,20 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 - *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码，钥匙串每次开机都是锁定的，只能在首次访问时交互解锁。交互解锁需要 =org.gnome.keyring.SystemPrompter= 服务。 =gcr= 4 已删掉独立的 =gcr-prompter= 与 =SystemPrompter= 服务，改由 nosDShell 的 =keyringprompter= 基于 =gcr= 4 的 =GcrSystemPrompter= 在 shell 进程内提供该服务，需要时弹出解锁窗口，因此 Home 包不再锁 =gcr@3.41.2= 。前提是 nosDShell 常驻运行；shell 未起时 oo7 的 =Prompt= 无人应答，触碰钥匙串的程序会阻塞到 shell 就绪。
 - *内存与温控保护* :: 启用 =earlyoom= （优先回收浏览器、Electron 与社交软件进程，保护合成器、音频栈与 Emacs 守护进程）以及 =thermald= 自适应散热管理。
 - *外设与挂载细节* :: 补充 =udisks2= 的 =ntfs3= 内核驱动挂载参数白名单，并在 =/etc/hosts= 中屏蔽 LinuxQQ 的自动更新检测域名。
+- *键盘映射（Kanata）* :: 用上游 =kanata-service-type= 以系统服务常驻：服务自带 =/dev/uinput= 的 udev 规则（ =99-kanata.rules= ）与专用 =uinput= 组，并给启动命令加 =--no-wait= ，避免退出时停在交互提示上导致 Shepherd 无法重启。注意该规则会把 =/dev/uinput= 的属组从 =input= 改为 =uinput= ，sunshine 这类靠 group 访问的设备会退到 uaccess ACL。键位表由 =source/config.org= 的 kanata 块 tangle 到 =tmp/kanata-laptop.kbd= 。
 
 #+NAME: udisks-mount-options-conf
 #+begin_src conf :tangle ../tmp/mount_options.conf
 [defaults]
 ntfs:ntfs3_defaults=uid=$UID,gid=$GID
 ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard,sparse,nosparse,hidden,nohidden,sys_immutable,showmeta,noshowmeta,prealloc,noprealloc,hide_dot_files,nohide_dot_files,windows_names,nocase,case
+#+end_src
+
+#+NAME: kanata-service
+#+begin_src scheme
+(list (service kanata-service-type
+               (kanata-configuration
+                (keymaps (list (local-file "kanata-laptop.kbd"))))))
 #+end_src
 
 #+NAME: desktop-services
@@ -2409,15 +2394,6 @@ esc  1  2  3  4  5  6  7  8  9  0  _  _  _
 caps f1 f2 f3 f4 f5 [  ]  ;  '  _  _  \
 _    f6 f7 f8 f9 f10 f11 f12 _  _  _  _
 lalt grv  lctl _  _  _  _  _)
-#+end_src
-
-#+NAME: kanata-services
-#+begin_src scheme :noweb yes
-(list (simple-service 'kanata-keyboards home-shepherd-service-type
-                      (list (home-daemon-service
-                             'kanata
-                             (list (file-append kanata "/bin/kanata")
-                                   "--cfg" (local-file "kanata-laptop.kbd"))))))
 #+end_src
 
 *** Emacs 服务
