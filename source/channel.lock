@@ -22,7 +22,7 @@
        (name 'jeans)
        (url "https://github.com/ShineBreaker/jeans.git")
        (branch "main")
-       (commit "4dbcfa99f473f5a06d41108ea0389925e9a0178b")
+       (commit "7a7d6fa0e1241459a858f37e081bb4176bfd6faf")
        (introduction
         (make-channel-introduction
          "35d1811c26daf2c132880fe304149b1363064a79"
@@ -42,7 +42,7 @@
        (name 'nosd)
        (url "https://github.com/nosDshell/nosd-pkgs")
        (branch "main")
-       (commit "27ec2f3b125b2c32917cd15dfa717d2dbd9c7922")
+       (commit "251f86f188cdaa4ba31de0b2009c541aeda6cb33")
        (introduction
         (make-channel-introduction
          "ffed3941b88829b250a67ce6f8ff0fc6c5d189a0"
