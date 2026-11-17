@@ -26,13 +26,13 @@ case "$mode" in
   dark)
     log_tag=dark
     color_scheme=prefer-dark
-    gtk_theme=deepin-dark
+    gtk_theme=adw-gtk3-dark
     icon_theme=Papirus-Dark
     ;;
   light)
     log_tag=light
     color_scheme=prefer-light
-    gtk_theme=deepin
+    gtk_theme=adw-gtk3
     icon_theme=Papirus-Light
     ;;
 esac
