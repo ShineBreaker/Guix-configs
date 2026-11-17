@@ -47,6 +47,23 @@ if printf '%s' "$header" | grep -Eq '[.。]$'; then
   die "subject 末尾不加句号：${header:0:60}"
 fi
 
+# ── 身份与远端平台一致性（agenote F058：GitHub/Codeberg 两套身份不可混用）──
+user_name="$(git config user.name 2>/dev/null || true)"
+user_email="$(git config user.email 2>/dev/null || true)"
+while IFS= read -r remote_url; do
+  [ -n "$remote_url" ] || continue
+  case "$remote_url" in
+    *github.com* | *github.com:*)
+      [ "$user_name" = "ShineBreaker" ] && [ "$user_email" = "102544159+ShineBreaker@users.noreply.github.com" ] || \
+        die "remote 指向 GitHub 但身份非 ShineBreaker（现为 ${user_name:-?} <${user_email:-?}>）。用 git config user.name/user.email 修正，或查 agenote F058。"
+      ;;
+    *codeberg.org* | *codeberg.org:*)
+      [ "$user_name" = "BrokenShine" ] && [ "$user_email" = "brokenshine@noreply.codeberg.org" ] || \
+        die "remote 指向 Codeberg 但身份非 BrokenShine（现为 ${user_name:-?} <${user_email:-?}>）。新克隆仓库记得 local config 里设 BrokenShine 身份（agenote F058）。"
+      ;;
+  esac
+done < <(git remote -v 2>/dev/null | awk '{print $2}' | sort -u)
+
 # 通过后转发仓库自身 commit-msg hook（与 forward-to-repo-hook 语义一致）
 fwd="${XDG_CONFIG_HOME:-$HOME/.config}/git/hooks/forward-to-repo-hook"
 if [ -x "$fwd" ]; then
