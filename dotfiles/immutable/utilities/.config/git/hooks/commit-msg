@@ -21,7 +21,9 @@ set -u
 
 msg="$1"
 
-header="$(head -n1 "$msg")"
+# header 取第一条非注释、非空行（commit.template 会在缓冲区顶部写 # 注释，
+# git cleanup 语义同样剥掉它们）
+header="$(grep -vE '^#|^[[:space:]]*$' "$msg" | head -n1)"
 
 # git 自身生成的消息骨架直接放行
 case "$header" in
@@ -34,6 +36,8 @@ die() {
   printf 'commit-msg: %s\n' "$1" >&2
   exit 1
 }
+
+[ -n "$header" ] || die "剥掉注释后消息为空（模板注释不算内容）"
 
 # <type>[!]: <subject> 或 <type>(<scope>)[!]: <subject>
 types='feat|fix|refactor|perf|style|chore|build|ci|docs|test|revert'
