@@ -21,6 +21,8 @@ secrets/
 │       │   └── age.pub
 │       └── secrets-encrypted/
 │           ├── mihomo-subscriptions.age
+│           ├── oo7-keyring.age
+│           ├── sudo-password.age
 │           ├── twitter-x.age
 │           ├── typesafe.age
 │           ├── wifi-hotspot.age
