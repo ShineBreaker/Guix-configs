@@ -34,7 +34,6 @@
 (define %repo-root    (getcwd))
 (define %home-dir     (getenv "HOME"))
 (define %config-org   (string-append %repo-root "/source/config.org")) ; 唯一 Org 源
-(define %nix-dir      (string-append %repo-root "/source/nix"))    ; Nix 备用配置
 (define %tmp-dir      (string-append %repo-root "/tmp"))           ; tangle 中间产物
 (define %config-scm   (string-append %tmp-dir "/config.scm"))      ; tangle 产物
 (define %channel-scm  (string-append %repo-root "/source/channel.scm"))  ; 频道定义（可变分支）
@@ -1033,46 +1032,39 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
                 #:real? #t)
           out))))
 
-;; 解析 blue update 的参数 → (guix nix sub)。每侧为 #f（不更新）、'all
-;; （全量）或单目标：nix 侧为 flake 名字符串，guix 侧为 (频道名 . commit)
-;; 对——commit 为 #f 表示刷新到 branch 最新，字符串表示 pin 到该 commit；
-;; sub 侧只有 'all（子模块无单目标语法）。
-;; -c/--channel 需搭配 --guix、-C/--commit 需搭配 -c、--flake 需搭配 --nix。
+;; 解析 blue update 的参数 → (guix sub)。每侧为 #f（不更新）、'all（全量）
+;; 或单目标：guix 侧为 (频道名 . commit) 对——commit 为 #f 表示刷新到
+;; branch 最新，字符串表示 pin 到该 commit；sub 侧只有 'all（子模块无单目标语法）。
+;; -c/--channel 需搭配 --guix、-C/--commit 需搭配 -c。
 (define (%update-scope arguments)
-  (let loop ([rest arguments] [guix #f] [nix #f] [sub #f])
+  (let loop ([rest arguments] [guix #f] [sub #f])
     (match rest
-      [() (list guix nix sub)]
+      [() (list guix sub)]
       [("--guix" . more)
-       (if guix (error "重复指定 --guix") (loop more 'all nix sub))]
-      [("--nix" . more)
-       (if nix (error "重复指定 --nix") (loop more guix 'all sub))]
+       (if guix (error "重复指定 --guix") (loop more 'all sub))]
       [((or "--sub" "--submodules") . more)
        (if sub
            (error "重复指定 --sub/--submodules")
-           (loop more guix nix 'all))]
+           (loop more guix 'all))]
       [((or "-c" "--channel") name . more)
        (match guix
          [(n . _) (error "重复指定 -c/--channel")]
          ['all
           (if (string-null? name)
               (error "-c/--channel 不能为空")
-              (loop more (cons name #f) nix sub))]
+              (loop more (cons name #f) sub))]
          [_ (error "-c/--channel 需搭配 --guix（用法: blue update --guix -c NAME [-C COMMIT]）")])]
       [((or "-C" "--commit") commit . more)
        (match guix
          [(name . #f)
           (if (string-null? commit)
               (error "-C/--commit 不能为空")
-              (loop more (cons name commit) nix sub))]
+              (loop more (cons name commit) sub))]
          [(name . _) (error "重复指定 -C/--commit")]
          [_ (error "-C/--commit 需搭配 -c/--channel（用法: blue update --guix -c NAME -C COMMIT）")])]
-      [("--flake" name . more)
-       (match nix
-         ['all (loop more guix name sub)]
-         [_ (error "--flake 需搭配 --nix（用法: blue update --nix --flake NAME）")])]
-      [_ (error "usage: blue update [--guix [-c NAME [-C COMMIT]]] [--nix [--flake NAME]] [--sub]")])))
+      [_ (error "usage: blue update [--guix [-c NAME [-C COMMIT]]] [--sub]")])))
 
-;; 锁文件有实际变化才提交：单频道/单 flake 刷新常无新版本，git commit 的
+;; 锁文件有实际变化才提交：单频道刷新常无新版本，git commit 的
 ;; 空提交以非零退出会让 %run 当失败报错。git status 只读，真跑无害；
 ;; dry-run 下锁文件不会被写，直接视作有变化以保留 commit 预演输出。
 ;; 签名失败（无人值守会话无 TTY，pinentry-qt 无 DISPLAY 回退 curses 后
@@ -1115,80 +1107,25 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
                                   (lambda (port) (display content port))))))
   (%commit-lock %channel-lock (%lock-commit-message target)))
 
-;; ---- nix 侧 GitHub 认证 ----
-
-;; nix 解析 github: 输入时查 api.github.com；未认证请求按 IP 限流（60/h，
-;; 超出回 403）。实测 403 时 nix 只打一条 warning 就**正常退出 0 并沿用
-;; lock 里的旧版本**，flake 实际没更新；blue update --nix 不会报错，只会
-;; 静默停在旧 pin。nix 没有传 token 的 CLI 旗标，只认配置项 access-tokens，;; 故取 gh 登录态经 NIX_CONFIG 注入子进程环境：用 setenv 而非在命令行拼
-;; 前缀，token 才不会出现在 ps 与 shell 日志里。用户自带 NIX_CONFIG 时
-;; 一律不覆盖（那是用户的显式选择）。
-(define (%github-token)
-  (and (which "gh")
-       (let* ([lines (%pipe->lines (%shell-command '("gh" "auth" "token")))]
-              [token (and (pair? lines) (car lines))])
-         (and token (not (string-null? token)) token))))
-
-(define (%nix-github-auth!)
-  (when (and (not (dry-build?)) (not (getenv "NIX_CONFIG")))
-    (let ([token (%github-token)])
-      (if token
-          (setenv "NIX_CONFIG"
-                  (string-append "access-tokens = github.com=" token))
-          (format (current-error-port)
-                  "[提示] gh 未登录：nix 的 GitHub API 请求按未认证限流（60/h），\
-403 时 nix 沿用旧 lock 并正常退出，flake 实际未更新~%")))))
-
-;; nix 侧更新：'all 先刷 nix channel 再全量刷新 flake.lock；给 flake 名则
-;; 只更新该 input（nix 2.19+ 语法）。nix 命令全走 %run，dry-run 自动短路。
-;; nix 未安装时整侧跳过并走 stderr 提示：Nix 只是本仓库的备用配置
-;; （source/nix），缺它不该让 blue update 整条命令失败；显式 --nix 时
-;; 用户同样能看到提示，不会误以为 flake.lock 已更新。
-(define (%update-nix target)
-  (let ([missing (filter (negate which)
-                         (if (eq? target 'all)
-                             '("nix-channel" "nix")
-                             '("nix")))])
-    (cond
-     [(pair? missing)
-      (format (current-error-port)
-              "[跳过] PATH 中未找到 ~a，Nix 未安装，跳过 Nix 侧更新~%"
-              (string-join missing "、"))]
-     [else
-      (%nix-github-auth!)
-      (when (eq? target 'all)
-        (%run '("nix-channel" "--update")))
-      (%run `("nix" "flake" "update"
-              ,@(if (string? target) (list target) '())
-              "--flake" ,%nix-dir))
-      (%commit-lock (string-append %nix-dir "/flake.lock")
-                    (if (string? target)
-                        (format #f "build(flake.lock): bump ~a" target)
-                        "build(flake.lock): bump flake inputs"))])))
-
 (define-command (update-command arguments)
   ((invoke "update")
    (category 'guix)
-   (synopsis "更新 channel.lock / flake.lock 与子模块并提交")
-   (help "[--guix [-c NAME [-C COMMIT]]] [--nix [--flake NAME]] [--sub]
-不带参数：guix 频道、Nix 与子模块全部刷新。
+   (synopsis "更新 channel.lock 与子模块并提交")
+   (help "[--guix [-c NAME [-C COMMIT]]] [--sub]
+不带参数：guix 频道与子模块全部刷新。
 --guix：只刷新 guix 频道；-c/--channel NAME 只刷新该频道，其余保持 channel.lock 锁定的 commit。
 -C/--commit COMMIT：搭配 -c 使用，目标频道 pin 到指定 commit 而非刷新到最新。
---nix：只更新 Nix；--flake NAME 只更新该 flake input（不刷 nix channel）。
---sub：只更新子模块（同 blue sub-update）。
-Nix 未安装（PATH 中找不到所需命令）时，Nix 侧自动跳过。
-Nix 侧自动用 gh 登录态认证 GitHub API（未认证限流 60/h，超限时 nix 会静默沿用旧 lock）。"))
+--sub：只更新子模块（同 blue sub-update）。"))
   (let ([scope (match (%update-scope arguments)
-                 [(#f #f #f) '(all all all)]
+                 [(#f #f) '(all all)]
                  [scope scope])])
     (match scope
-      [(guix nix sub)
+      [(guix sub)
        ;; 子模块属配置输入，先于锁刷新：bump 提交落在 lock 提交之下。
        (when sub
          (format #t "~%--- 子模块更新 ---~%")
          (%submodules-update))
        (when guix (%update-guix guix))
-       (when nix (%update-nix nix))
        ;; lock 刷新后自动拉平用户 profile（频道侧无更新时 pull 也近乎零
        ;; 成本，profile 已对齐则直接跳过构建）。仅 guix 侧更新时需要。
        (when guix
@@ -1511,74 +1448,6 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
                    (dry-build?))])
     (run-structor targets #:depth depth #:dry? dry?)))
 
-;;; ---------- Nix 备用 ----------
-
-;; nix/nh 在 ~/.local/state/nix/profiles/profile/bin（nix3 state 布局，
-;; 非交互 shell 读不到 fish 的 fish_add_path）。blue 起子进程前把它 prepend
-;; 到 PATH，保证 blue nix / blue nix-init 总能解析到。
-(define %nix-profile-bin
-  (string-append (getenv "HOME") "/.local/state/nix/profiles/profile/bin"))
-
-(define (%with-nix-path!)
-  (setenv "PATH" (string-append %nix-profile-bin ":" (getenv "PATH"))))
-
-;; 备用 Nix home-manager（与 Guix 不互通）；配置名显式指定为 Guix
-;;（flake.nix 的 homeConfigurations.Guix）。
-(define-command (nix-command arguments)
-  ((invoke "nix")
-   (category 'nix)
-   (synopsis "应用备用 Nix home-manager 配置"))
-  (%with-nix-path!)
-  (%run `("nh" "home" "switch" ,%nix-dir
-          "--configuration" "Guix"
-          "--backup-extension" "backup"))
-  (%nix-gpu-sync (string-append (getenv "HOME") "/.nix-profile")))
-
-;; 首次或损坏后引导：不依赖 channel / nh / 现有 profile，版本由 flake.lock 锁定。
-(define-command (nix-init-command arguments)
-  ((invoke "nix-init")
-   (category 'nix)
-   (synopsis "构建并激活备用 Nix home-manager 配置"))
-  (%with-nix-path!)
-  (%run `("nix" "build" ,(string-append %nix-dir "#homeConfigurations.Guix.activationPackage")
-          "--out-link" "/tmp/hm-activation"))
-  (%run '("/tmp/hm-activation/activate"))
-  (%nix-gpu-sync "/tmp/hm-activation/home-path"))
-
-;; ---- non-nixos-gpu 驱动同步 ----
-;; home-manager 的 genericLinux GPU 模块只打印提示（其 setup 脚本依赖
-;; systemd-tmpfiles，在 shepherd 下不可用），实际动作等价于把
-;; /var/lib/non-nixos-gpu 指到激活产物里渲染出的驱动 store 路径。system 层
-;; non-nixos-gpu 服务再把 /run/opengl-driver 链向该目录，故此处只须换中间
-;; 链接并挂 gcroot 防 GC。
-
-;; 从 home-path 前缀的 tmpfiles conf 取新驱动 store 路径；未启用 GPU 模块
-;; 时该文件不存在，返回 #f。nix-init 传 /tmp/hm-activation/home-path，
-;; nix 传 ~/.nix-profile。
-(define (%nix-gpu-target home-path)
-  (let ([conf (string-append home-path
-                             "/lib/tmpfiles.d/non-nixos-gpu.conf")])
-    (if (file-exists? conf)
-        (let ([fields (string-tokenize
-                       (call-with-input-file conf get-string-all))])
-          (find (lambda (f) (string-prefix? "/nix/store/" f)) fields))
-        #f)))
-
-(define (%nix-gpu-sync home-path)
-  (let* ([target (%nix-gpu-target home-path)]
-         [link "/var/lib/non-nixos-gpu"]
-         [current (false-if-exception (readlink link))])
-    (cond
-     [(not target) #f]                        ; 未启用 GPU 模块
-     [(equal? current target)                ; 已同步
-      (format #t "GPU 驱动已是最新 (~a)~%" target)]
-     [else
-      (format #t "GPU 驱动更新 ~a -> ~a~%" (or current "无") target)
-      (%run `("sudo" "ln" "-nsf" ,target ,link))
-      ;; 挂 gcroot：驱动集 store 路径随换代变化，防 nix-collect-garbage 回收
-      (%run `("sudo" "ln" "-sf" ,link "/nix/var/nix/gcroots/non-nixos-gpu"))
-      (%run `("sudo" "herd" "restart" "non-nixos-gpu"))])))
-
 ;;; ---------- 校验 ----------
 
 ;; ---- 签名补齐（resign 用） ----
@@ -1766,7 +1635,6 @@ folding 控制:
     ("子模块 (submodule)" ,sub-update-command ,sub-push-command ,push-command)
     ("维护 (maintenance)" ,clean-artifacts-command
      ,format-command ,gc-command ,resign-command ,reuse-command ,structor-command)
-    ("Nix 备用 (nix)" ,nix-command ,nix-init-command)
     ("Stow (stow)" ,stow-command ,stow-all-command)
     ("验证 (validation)" ,secret-scan-command)
     ("帮助 (help)" ,list-command)))

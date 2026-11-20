@@ -13,7 +13,7 @@
 | `01-guix.fish`              | 登录 shell 经 `fenv` 继承 `~/.profile`（guix profile 环境）          |
 | `05-gpg.fish`               | 交互 shell 导出 `GPG_TTY=$(tty)`，供 git 调 gpg 与 pinentry 定位终端 |
 | `05-java.fish`              | JDK 切换器 `__set_jdk` 与启动回放，细节见 fish-functions.md          |
-| `05-path.fish`              | Nix profile + `PNPM_HOME` + `~/.local/bin` 路径注册                  |
+| `05-path.fish`              | `~/.local/bin` 路径注册（PNPM 不设 PNPM_HOME）                       |
 | `10-github-token.fish`      | `type -q gh` 守卫后动态导出 `GITHUB_TOKEN` / `GH_TOKEN`              |
 | `10-settings.fish`          | alias / abbr 集中登记（纯表，无逻辑）                                |
 | `20-greeting.fish`          | 首个 prompt 前跑 fastfetch + lolcat 格言                             |

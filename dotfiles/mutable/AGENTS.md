@@ -29,8 +29,6 @@ mutable/
 │   ├── .stow-local-ignore
 │   └── .stow-package
 ├── agents/
-│   ├── dsh/
-│   ├── lazydsh/
 │   ├── skills/
 │   └── zcode/
 ├── emacs/

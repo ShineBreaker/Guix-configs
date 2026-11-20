@@ -64,8 +64,6 @@ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/does-not-exist-bus \
 
 判定当前存储位置看 `gh auth status` 第二行的后缀：`(hosts.yml)` 或 `(/path/to/hosts.yml)` 是文件，`(keyring)` 则是密钥环。落文件后凭据不依赖 D-Bus，无人值守与交互会话行为一致。
 
-nix 侧不常驻注入 GitHub 凭据（`NIX_USER_CONF_FILES` 只指向 `~/.config/nix/nix.conf`）：撞 API 限流时按 `nix-github-api-auth` 技能用 `NIX_CONFIG="access-tokens = …"` 临时注入。
-
 ### keepassxc-credential-setup
 
 管理 `~/.config/git-credential-keepassxc`（JSON，分 `databases` 与 `callers` 两段）。`callers` 登记「谁被允许向 KeePassXC 要凭据」，git 凭据 helper 实际由 `libexec/git-core/git` 触发。

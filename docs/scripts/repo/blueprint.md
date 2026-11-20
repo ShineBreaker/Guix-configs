@@ -77,12 +77,10 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
 ### Guix 频道（update / pull）
 
 - **pull**：`guix time-machine --channels=channel.lock -- pull --channels=<lock绝对路径> --allow-downgrades --fallback`。pull 自身也显式吃 lock——不依赖 `/etc/guix/channels.scm` 的部署时序（它由系统 reconfigure 从 lock 生成，`blue update` 刷新 lock 后到下次 rebuild 前一直是旧 pin），用户 profile 直接对齐仓库锁。
-- **update**：`--guix` / `--nix` / `--sub` 三侧可独立指定，不带参数时三侧全刷（子模块先于锁刷新，bump 提交落在 lock 提交之下）；`-c NAME` 单频道刷新、`-C COMMIT` pin 到 commit、`--flake NAME` 单 input 刷新，组合约束在 `%update-scope` 的 match 里逐条给出中文报错。guix 侧更新完成后自动链一次 pull（对齐 profile 到新 lock）。
+- **update**：`--guix` / `--sub` 两侧可独立指定，不带参数时两侧全刷（子模块先于锁刷新，bump 提交落在 lock 提交之下）；`-c NAME` 单频道刷新、`-C COMMIT` pin 到 commit，组合约束在 `%update-scope` 的 match 里逐条给出中文报错。guix 侧更新完成后自动链一次 pull（对齐 profile 到新 lock）。
 - `%partial-channels-file` 生成「目标频道可变定义 + 其余按 lock pin」的临时 channels 文件（`guix repl` 跑 `tools/gen-partial.scm`，契约见 [blue-helpers.md](blue-helpers.md) §gen-partial.scm）；随后 `guix time-machine --channels=<临时文件> -- describe --format=channels` 的输出原子写回 `channel.lock`。**dry-run 分支不生成临时文件、直接返回 `%channel-scm` 原件**，只打一行 `[预演]`——让后续 dry-run 分支有可用的 channels 参数可传。
 - **`%update-guix` 里的 describe 是捕获 stdout 的管道命令，不走 `%run` 短路**——dry-run 分支在此手动 `%print-preview`，是「管道不短路」不变量的典型用例。
-- `%commit-lock` 只在 `git status --porcelain` 显示锁文件有变化时才 `git commit -S`：单频道/单 flake 刷新常无新版本，空提交的非零退出会让 `%run` 误报失败；dry-run 下直接视作有变化以保留 commit 预演输出。
-- `%update-nix`：全量时先 `nix-channel --update` 再 `nix flake update`；单 input 用 nix 2.19+ 的参数语法。全部走 `%run`，dry-run 自动短路。**入口先按 `which` 探测所需命令**（全量要 `nix-channel` + `nix`，单 input 只要 `nix`），任一缺失即整侧跳过：Nix 只是本仓库的备用配置，缺它不该让 `blue update` 整条命令失败；提示走 stderr，显式 `--nix` 的用户也能看到、不会误以为 flake.lock 已更新。
-- `%nix-github-auth!`：nix 解析 `github:` 输入要查 `api.github.com`，未认证请求按 IP 限流 60/h，超限回 403 时 nix **只打 warning 就退出 0 并沿用旧 lock**，flake 实际没更新而 `blue update --nix` 会误报成功。故更新前从 `gh auth token` 取值，用 `setenv` 经 `NIX_CONFIG` 注入子进程环境（不进命令行，token 不落 ps 与日志）。用户自带 `NIX_CONFIG` 时不覆盖；gh 未登录时走 stderr 提示这一静默失效路径。dry-run 下不取值（`%run` 本就只预演）。
+- `%commit-lock` 只在 `git status --porcelain` 显示锁文件有变化时才 `git commit -S`：单频道刷新常无新版本，空提交的非零退出会让 `%run` 误报失败；dry-run 下直接视作有变化以保留 commit 预演输出。
 
 ### 子模块（sub-update / sub-push / push）
 
@@ -122,10 +120,9 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
 - 无标记目录只可能是分组容器，下钻一层找带标记子包；`group/pkg` 名字在 `%stow-split-pkg` 把分组前缀并入 `--dir`，stow 本身永远只收一级包名（GNU Stow 不保证接受带斜杠的包名）。
 - 默认 `--no-folding`（目标目录保持真实目录、逐文件软链）保护应用运行时产物（logs/、state.db 等）不污染源；`--ignore=\.stow-(folding|package)$` 始终带上，标记文件本身永不部署到 `$HOME`（多包同名标记会冲突）。
 
-### 校验 / Nix / 帮助
+### 校验 / 帮助
 
 - **secret-scan**：对 `dotfiles/immutable`（可改 DIR）跑 18 条凭据正则（PAT、API key、私钥头、通用 `password=` 等），命中打 `[HINT]`；默认找到即 error 供 CI 卡点，`GUIX_SECRET_SCAN_FAIL_ON_FIND=0` 降级为警告。只报 <1 MB 文件避免误报二进制/大文件；裸参数可追加正则。
-- **nix / nix-init**：备用 Nix home-manager 体系（与 Guix 不互通）；`nix` 经 `nh home switch --configuration Guix` 应用，`nix-init` 直接构建 flake 的 `homeConfigurations.Guix.activationPackage` 并执行 `/tmp/hm-activation/activate`，不依赖 channel / nh / 现有 profile，版本由 flake.lock 锁定。
 - **list / help**：`%command-categories` 是命令分类单一清单，同时驱动 `blue list` 展示与 §9 注册；**必须定义在全部命令之后**——quasiquote 在定义求值时刻就取各命令变量的值。
 
 ## 内部实现注记

@@ -128,10 +128,8 @@ blue build
              (rosenthal services desktop)
              (rosenthal services games)
              (rosenthal services networking)
-             (rosenthal services nix)
              (rosenthal services shellutils)
              (rosenthal utils file)
-             (rosenthal utils nix)
              (rosenthal utils packages)
 
              (srfi srfi-1))
@@ -177,7 +175,6 @@ blue build
                      dns
                      guix
                      linux
-                     nix
                      pam-mount
                      pm
                      shepherd
@@ -470,7 +467,6 @@ blue build
      <<kernel-module-services>>
      <<sysctl-services>>
      <<pam-limits-services>>
-     <<nix-services>>
      <<machine-id-service>>
      <<cleanup-tmp-services>>
      <<data-dirs-services>>
@@ -625,9 +621,6 @@ blue build
 - ~zswap.enabled=1~ + ~zswap.compressor=zstd~ :: 启用内存压缩缓存池（上限 35%），降低突发高负载下的磁盘 swap 写入。
 - ~kvm_intel.nested=1~ 等 KVM 参数 :: 开启嵌套虚拟化并静默未知 MSR 读写日志（因 =kvm_intel= 会被 udev 抢先加载，此类参数必须写在内核命令行而非 =/etc/modprobe.d= ）。
 - ~modprobe.blacklist=wacom,hid_uclogic~ :: 屏蔽内核自带数位板驱动，交由用户态的 =OpenTabletDriver= 接管。
-- ~intel_iommu=on~ + ~i915.max_vfs=7~ :: 开启 IOMMU 并启用 i915 的 SR-IOV 虚拟功能支持。PF 保留给宿主，最多切出 7 个 VF 直通给虚拟机。
-- ~i915.enable_guc=3~ :: SR-IOV 依赖 GuC 提交路径，固件取自 =linux-firmware= 。
-- ~module_blacklist=xe~ :: 核显驱动只保留 i915（SR-IOV 补丁在 i915 侧），同时屏蔽新内核默认的 xe 驱动，避免它抢占 =00:02.0= 。
 
 #+NAME: kernel-configs
 #+begin_src scheme
@@ -639,9 +632,6 @@ blue build
  (cons* ;; initrd 的 resume= 解析只认裸 UUID（gnu/system/uuid.scm 的 %uuid-rx 不匹配
         ;; "UUID=" 前缀）；写成 UUID=<uuid> 会退化成按卷标查找，每次启动空等约 20 秒。
         (string-append "resume=" %swap-uuid)
-        "i915.enable_guc=3"
-        "i915.max_vfs=7"
-        "intel_iommu=on"
         "kvm_intel.nested=1"
         "kvm_intel.emulate_invalid_guest_state=0"
         "kvm.ignore_msrs=1"
@@ -672,7 +662,7 @@ blue build
 
 - *网络与外设模块* :: 开机自动加载 =ip_tables= / =iptable_nat= （供 Libvirt 与 Podman 容器网络兼容）、 =ntsync= （Wine/Proton 同步所需）、 =v4l2loopback= （OBS 虚拟摄像头）等内核模块。
 - *zswap-zstd 运行时切换* :: 内核命令行解析阶段早于 =zstd= 模块加载，因此启动初期 zswap 会先回退到内置压缩器；待 =kernel-module-loader= 就绪后，由单次服务 =zswap-zstd= 探测 =/proc/crypto= 并将压缩器平滑切换至 =zstd= （探测失败亦以 ~exit 0~ 放行，绝不阻断启动）。
-- *SR-IOV 虚拟功能* :: =vfio-pci= 随开机模块列表预加载；单次服务 =i915-sriov-vfs= 把 =00:02.0= 切出 7 个虚拟功能，udev 规则再把 =00:02.1= 至 =00:02.7= 从宿主驱动摘除并绑到 =vfio-pci= 。PF 始终留在 =i915= 上，宿主桌面与虚拟功能互不干扰，虚拟功能只供虚拟机直通。
+- *vfio-pci 预加载* :: =vfio-pci= 随开机模块列表预加载，供虚拟机直通非显卡类设备（USB 控制器等）使用。核显的 SR-IOV 虚拟功能已停用，没有任何规则再把 =00:02.x= 绑到该驱动。
 - *kvmfr 共享内存设备* :: udev 规则把 =/dev/kvmfr[0-9]*= 的属组设为 =kvm= 。Guix 的 libvirt 在编译期固定了 ~-Dqemu_user=nobody -Dqemu_group=kvm~ ，特权 =libvirtd= 下 QEMU 一律以 =nobody:kvm= 运行，等同 NixOS 的 ~qemu.runAsRoot = false~ 。设备归属 =kvm= 组后 QEMU 与登录用户都能读写，重建后不需要手工 =chown= 。
 
 #+NAME: v4l2loopback-conf
@@ -696,32 +686,12 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
                               ,(plain-file "kvmfr.conf"
                                            "options kvmfr static_size_mb=128\n"))))
 
-      (udev-rules-service 'i915-sriov-vf
-                          (udev-rule
-                           "99-i915-vf-vfio.rules"
-                           (string-append
-                            "# 核显虚拟功能绑定 vfio-pci 供虚拟机直通，PF 留在 i915\n"
-                            "ACTION==\"add\", SUBSYSTEM==\"pci\", KERNEL==\"0000:00:02.[1-7]\", "
-                            "ATTR{vendor}==\"0x8086\", ATTR{device}==\"0x7d55\", "
-                            "DRIVER!=\"vfio-pci\", "
-                            "RUN+=\"/bin/sh -c 'echo $kernel > /sys/bus/pci/devices/$kernel/driver/unbind; "
-                            "echo vfio-pci > /sys/bus/pci/devices/$kernel/driver_override; "
-                            "echo $kernel > /sys/bus/pci/drivers/vfio-pci/bind'\"\n")))
-
       (udev-rules-service 'kvmfr
                           (udev-rule
                            "99-kvmfr.rules"
                            (string-append
                             "# Looking Glass 共享内存设备：QEMU 以 nobody:kvm 运行，属组对齐 kvm\n"
                             "KERNEL==\"kvmfr[0-9]*\", GROUP=\"kvm\", MODE=\"0660\"\n")))
-
-      (root-one-shot-service 'i915-sriov-vfs '(kernel-module-loader)
-                             #~(lambda _
-                                 (system* "/bin/sh" "-c"
-                                          "echo 0 > /sys/devices/pci0000:00/0000:00:02.0/sriov_numvfs 2>/dev/null; echo 7 > /sys/devices/pci0000:00/0000:00:02.0/sriov_numvfs 2>/dev/null; exit 0")
-                                 #t)
-                             #:documentation
-                             "把核显切出 7 个 SR-IOV 虚拟功能，交给 vfio-pci 供虚拟机直通。")
 
       (root-one-shot-service 'zswap-zstd '(kernel-module-loader)
                              #~(lambda _
@@ -852,7 +822,6 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
    ;; 包管理器
    "flatpak"
    "flatpak-xdg-utils"
-   "nix"
 
    ;; 工具
    "7zip"
@@ -1331,57 +1300,6 @@ iifname "virbr0" ip daddr { 224.0.0.0/4, 255.255.255.255/32 } return
 iifname "virbr0" oifname != "virbr0" masquerade
 }
 }
-#+end_src
-
-*** Nix 包管理器
-
-Nix 包管理器本体由 =nix-services= 、 =nix-gc-timer= 与 =nix-user-conf-files= 三个代码块组成，当前 *已启用* 。其联动位置共五处（顶部 ~use-modules~ 的 ~(rosenthal services nix)~ 、 ~(rosenthal utils nix)~ 与 ~nix~ 服务模块； =packages-list= 的 ~"nix"~ ； =%system= 的 ~<<nix-services>>~ ； =timer-services= 的 ~<<nix-gc-timer>>~ ；环境变量汇总的 ~<<nix-user-conf-files>>~ ），停用时将这五处一并注释即可：
-
-- =nix-services= :: 声明 =nix-service-type= （五条 =extra-config= 中仅 =trusted-users= 需拼接 =username= ）与单次服务 =non-nixos-gpu= （将 =/var/lib/non-nixos-gpu= 软链至 =/run/opengl-driver= ，供 Nix 打包的图形程序调用宿主显卡驱动）。
-- =nix-gc-timer= :: 每周日 19:30 调用系统 profile 下的 =/run/current-system/profile/bin/nix-collect-garbage= 清理 14 天前的用户 profile 旧世代并回收 store。系统未安装 =nix= 时该二进制不存在，故须与 =packages-list= 的 ~"nix"~ 联动开关。
-- =nix-user-conf-files= :: 将 =NIX_USER_CONF_FILES= 只指向 =~/.config/nix/nix.conf= 。GitHub 认证的单一事实源是 =~/.config/gh/hosts.yml= ，nix 侧不常驻注入 ~access-tokens~ （静态副本与 gh 脱钩后会静默过期），需要时按 =nix-github-api-auth= 技能临时配置 ~NIX_CONFIG~ 。该块写成独立的单元素关联列表供 =environment-variable-services= 的 ~append~ 引用；不要直接内联进 =extend-environment-variables= 尾部注释，否则该点对的右括号一并被注释，会破坏外层列表的括号平衡。
-
-#+begin_quote
-*注意* ：下文的 =nix-ld= 服务（ ~<<nix-ld-services>>~ ）虽源于 Nix 社区，但仅用于为第三方预编译二进制提供动态链接器兼容层，与 Nix 包管理器本身无依赖关系，始终保持启用。
-#+end_quote
-
-#+NAME: nix-services
-#+begin_src scheme
-(list (service nix-service-type
-               (nix-configuration
-                (build-directory "/var/tmp")
-                (extra-config
-                 (list
-                  (string-append "trusted-users = root " username "\n")
-                  "experimental-features = nix-command flakes\n"
-                  "auto-optimise-store = true\n"
-                  "use-xdg-base-directories = true\n"
-                  "substituters = https://mirror.sjtu.edu.cn/nix-channels/store https://cache.nixos.org\n"))))
-
-      (root-daemon-service 'non-nixos-gpu
-                           (list (file-append coreutils "/bin/ln")
-                                 "-nsf"
-                                 "/var/lib/non-nixos-gpu"
-                                 "/run/opengl-driver")
-                           #:requirement '(nix-daemon)
-                           #:one-shot? #t
-                           #:documentation
-                           "Install GPU drivers for running GPU accelerated programs from Nix."))
-#+end_src
-
-#+NAME: nix-gc-timer
-#+begin_src scheme
-(shepherd-timer '(nix-gc)
-                #~(calendar-event #:days-of-week '(sunday)
-                                  #:hours '(19)
-                                  #:minutes '(30))
-                #~("/run/current-system/profile/bin/nix-collect-garbage"
-                   "--delete-older-than" "14d"))
-#+end_src
-
-#+NAME: nix-user-conf-files
-#+begin_src scheme
-'(("NIX_USER_CONF_FILES" . "$HOME/.config/nix/nix.conf"))
 #+end_src
 
 *** 硬件与电源规则
@@ -2060,9 +1978,9 @@ polkit.addRule(function(action, subject) {
 
    ;; 文件管理
    "disktree-bin"
-   "flea-bin"
+   "lxqt-archiver"
+   "lxqt-menu-data"                        ;PCManFM-Qt「打开方式→其他应用」的 menu-cache 菜单定义
    "pcmanfm-qt"
-   "xarchiver"
 
    ;; XDG 相关组件
    "nosd-helpers"
@@ -2131,9 +2049,10 @@ polkit.addRule(function(action, subject) {
  '(;; 开发环境
    "ccls"
    "clang"
+   "ditaa"
    "godot"
    "go"
-   "ditaa"
+   "guix-jupyter"
    "figlet"
    "graphviz"
    "jdtls-bin"
@@ -2147,15 +2066,20 @@ polkit.addRule(function(action, subject) {
    "zig"
 
    ;; LSP & Formatter
+   "biome-bin"
    "guile-ares-rs"
    "guile-lsp-server"
    "gopls"
+   "kotlin-language-server"
    "lua-language-server"
    "nixfmt"
+   "node-t1ckbase-vscode-langservers-extracted"
    "omnisharp"
+   "package-version-server"
    "python-lsp-black"
    "rust-analyzer"
    "shfmt"
+   "typescript-language-server"
    "yq"
    "zig-zls"
 
@@ -2169,7 +2093,7 @@ polkit.addRule(function(action, subject) {
    "bubblewrap"
    "bun-bin"
    "direnv"
-   "guix-jupyter"
+   "sdkmanager"
    "pnpm-bin"
    "uv"
 
@@ -2181,7 +2105,8 @@ polkit.addRule(function(action, subject) {
    "pkg-config"
 
    ;; AI Agent
-   "crommacode"
+   "cindy-cn-bin"
+   "codex-bin"
    "cua-driver-bin"
    "magpie-bin"
    "qoder-cn"
@@ -2191,6 +2116,7 @@ polkit.addRule(function(action, subject) {
    ;; Android
    "adb"
    "fastboot"
+   "pmbootstrap"
 
    ;; 工具
    "gh"
@@ -2245,6 +2171,7 @@ polkit.addRule(function(action, subject) {
    "filezilla"
    "keepassxc"
    "kdeconnect"
+   "officecli-bin"
    "rayburst-bin"
 
    ;; 虚拟化
@@ -2259,9 +2186,11 @@ polkit.addRule(function(action, subject) {
    "virt-manager"
    "waydroid"
    "winapps"
+   "winetricks"
 
    ;; 娱乐
    "gamemode"
+   "gamescope"
    "mangohud"
 
    "deltalazer-bin"
@@ -2561,7 +2490,15 @@ lalt grv  lctl _  _  _  _  _)
                                                     "../dotfiles/immutable/utilities/.local/bin/waydroid-session-keepalive")))
                                             #:requirement '(graphical-session)
                                             #:documentation
-                                            "Waydroid 用户会话：等 graphical-session 就绪后启动容器"))))
+                                            "Waydroid 用户会话：等 graphical-session 就绪后启动容器")
+
+                       (home-daemon-service 'winapps-watchdog
+                                            (list (file-append bash
+                                                               "/bin/bash")
+                                                  "-c"
+                                                  "exec python3 $HOME/.local/bin/winapps-watchdog")
+                                            #:documentation
+                                            "WinApps VM 冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset"))))
 #+end_src
 
 **** clipsync 剪切板桥接
@@ -2789,41 +2726,6 @@ lalt grv  lctl _  _  _  _  _)
 (main)
 #+end_src
 
-**** dsh-web 常驻服务
-
-=dsh web= 起的是常驻 server（cordis 应用 + HTTP/WS，浏览器只是客户端），平时经 =bin/dsh= wrapper 的 =web= 子命令 lazy-start。本服务把 server 挂到 home-shepherd 常驻：开机即热，web 窗口、手机端（remote-web-ui 插件）、局域网访问不再依赖首次触发；回合进行中关掉浏览器窗口任务照跑，重开即接力。
-
-- *经 =dsh-web= 脚本的 =--service= 入口启动* :: 该入口先跑 =_relink_profile= 断链自愈（服务不经 =bin/dsh= wrapper，UI 运行期对 =cordis.patch.yml= 的原子写断掉的 stow 软链在每次服务启动 / respawn 时归位，替代从未落地的「cron 定时跑 =dsh --version=」方案），再 exec =.bin/dsh=：pnpm 的稳定 symlink（指向 =.pnpm= 内当前版本），升级不漂移，restart 即加载新版本。不走 wrapper 的 =web= 子命令分发以避免递归，也不做端口探测与开窗，常驻职责（respawn、日志、requirement）在 shepherd。
-- *日志路径不变* :: 仍写 =${XDG_STATE_HOME}/dsh/web.log= ； =dsh-web= wrapper 的 =launch_token()= 从该日志提取一次性 token（=--remote-url= / 手机首次配对依赖它），shepherd 接管后该路径继续可用，零分叉。
-- *环境显式设置* :: =DSH_HOME= / =AGENTS_ROOT= 在 gexp 内运行期求值并注入，不赌服务环境；=dsh-web=（bash）与 =.bin/dsh= shim 内部的 =node= 均自行从 PATH 里的 =.guix-home= profile 解析。
-- *信任尾网主机名* :: =--trusted-host= 不再在服务定义里硬编码，由 =--service= 按 =DSH_TS_HOST= 默认值提供。与交互入口同一份配置源，手机端远程访问保持可用。
-
-#+NAME: dsh-web-service
-#+begin_src scheme
-(let ([dsh-env
-       #~(append (environ)
-                 (list (string-append "DSH_HOME="
-                                      (or (getenv "DSH_HOME")
-                                          (string-append (getenv "HOME")
-                                                         "/.local/share/dsh")))
-                       (string-append "AGENTS_ROOT="
-                                      (or (getenv "AGENTS_ROOT")
-                                          (string-append (getenv "HOME")
-                                                         "/.local/share/agents")))))])
-  (list (simple-service 'dsh-web-service home-shepherd-service-type
-                        (list (home-daemon-service
-                               'dsh-web
-                               (list #~(string-append (getenv "HOME")
-                                                      "/.local/libexec/dsh-web")
-                                     "--service")
-                               #:requirement '(graphical-session)
-                               #:environment-variables dsh-env
-                               #:log-file #~(string-append (getenv "XDG_STATE_HOME")
-                                                           "/dsh/web.log")
-                               #:documentation
-                               "dsh web server (DeepSeek Harness HTTP/WS on 127.0.0.1:3080).")))))
-#+end_src
-
 **** tmux 会话服务端
 
 终端接入层（=~/.config/tmux/scripts/terminal-entry= 与 fish 的 =conf.d/99-terminal-entry.fish=）把宿主应用里的交互终端统一接到同一个 tmux server，关掉宿主窗口进程不死，环境也由 server 统一供给。
@@ -2991,7 +2893,6 @@ done
 | 定时器名称          | 触发时间     | 职责说明                                                                |
 |---------------------+--------------+-------------------------------------------------------------------------|
 | =flatpak-user-update= | 每周六 18:00 | 仅在接通外接电源时执行 =flatpak update --user -y= ，只更新用户安装的应用  |
-| =nix-gc=              | 每周日 19:30 | 清理 14 天前的 Nix 用户 profile 世代并回收 store（随 Nix 本体一同启停） |
 | =kb-backup=           | 每日 22:00   | 自动提交 =~/Documents/Org= 知识库的本地 Git 变更                          |
 
 #+NAME: timer-services
@@ -3010,8 +2911,6 @@ done
                                              " && exec " flatpak
                                              "/bin/flatpak update --user -y"))
                                        #:requirement '(dbus))
-
-                       <<nix-gc-timer>>
                        )))
 #+end_src
 
@@ -3128,7 +3027,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 #+begin_src scheme
 '(("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
   ("BROWSER" . "zen")
-  ("EDITOR" . "emacs")
+  ("EDITOR" . "emacsclient")
   ("FREERDP_ASKPASS" . "1")
   ("GUIX_PROFILE" . "$HOME/.guix-profile")
   ("GUIX_SANDBOX_HOME" . "$XDG_DATA_HOME/Sandbox")
@@ -3192,7 +3091,6 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
                       home-environment-variables-service-type
                       (append
                        <<extend-environment-variables>>
-                       <<nix-user-conf-files>>
                        <<xdg-basedir-env-vars>>
                        `(("QT_PLUGIN_PATH" . ,(string-append
                                                "$HOME/.guix-home/profile/lib/qt5/plugins:"
@@ -3213,8 +3111,6 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
                                               "-Dawt.toolkit.name=WLToolkit"))
                          ("XDG_DATA_DIRS" . ,(string-append
                                               "$XDG_DATA_HOME/flatpak/exports/share:"
-                                              "$XDG_STATE_HOME/nix/profile/share:"
-                                              "/nix/var/nix/profiles/default/share:"
                                               "/var/lib/flatpak/exports/share:"
                                               "$XDG_DATA_DIRS"))))))
 #+end_src

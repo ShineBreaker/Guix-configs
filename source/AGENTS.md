@@ -11,7 +11,6 @@
 ```
 source/
 ├── files/
-├── nix/
 ├── channel.lock
 ├── channel.scm
 ├── config.org

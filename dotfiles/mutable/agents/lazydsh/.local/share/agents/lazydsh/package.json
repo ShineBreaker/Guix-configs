@@ -1,8 +1,0 @@
-{
-  "name": "lazydsh-cli",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "lazydsh": "0.1.1"
-  }
-}

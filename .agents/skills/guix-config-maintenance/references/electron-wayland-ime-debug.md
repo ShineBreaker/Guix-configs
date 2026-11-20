@@ -73,18 +73,10 @@ exec "qq" ${NIXOS_OZONE_WL:+${WAYLAND_DISPLAY:+--ozone-platform-hint=auto ...}} 
 
 ### 最终修复
 
-**Nix 层**（`source/nix/configuration/00-main/packages.nix`）：
-
-```nix
-(qq.override {
-  commandLineArgs = "--ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindowDecorations --enable-wayland-ime --wayland-text-input-version=3";
-})
-```
-
-**Guix dotfiles 层**（兜底，`dotfiles/immutable/desktop/.local/share/applications/qq.desktop`）：
+**Guix dotfiles 层**（`dotfiles/immutable/desktop/.local/share/applications/qq.desktop`）：
 
 ```ini
-Exec=/home/brokenshine/.nix-profile/bin/qq --ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindowDecorations --enable-wayland-ime=true --wayland-text-input-version=3 %U
+Exec=qq --ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindowDecorations --enable-wayland-ime=true --wayland-text-input-version=3 %U
 ```
 
 ## 通用修复范式
@@ -93,7 +85,7 @@ Exec=/home/brokenshine/.nix-profile/bin/qq --ozone-platform=wayland --enable-fea
 
 1. **查 Electron 版本**：< 37 → 加 `UseOzonePlatform`；37–40 → 加 `UseOzonePlatform` + `--ozone-platform=wayland`；41+ → 通常不需要
 2. **查当前 cmdline**：看是否只有 `--ozone-platform-hint=auto`（不是 `=wayland`）
-3. **修复优先级**：Nix `commandLineArgs` override > Nix `xdg.desktopEntries` > Guix dotfiles .desktop 覆盖
+3. **修复优先级**：Guix dotfiles `.desktop` 覆盖（wrapper 无命令行参数时这是唯一入口）
 
 ## Electron 版本 vs Chromium 版本快速对照
 
