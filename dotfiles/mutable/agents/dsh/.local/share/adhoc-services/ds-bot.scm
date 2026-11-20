@@ -31,13 +31,11 @@
 ;; 用 fuser -k 按端口杀，不用 pkill -f：本进程自己的命令行里就含着 AppImage 路径，
 ;; pkill 的模式会匹配到自己，直接把承载它的 sh 杀掉，shepherd 记到退出码 143。
 ;;
-;; 环境变量在容器内显式 export，不依赖继承：
-;;    - HOME 指到 /home/brokenshine，AppRun 据此把 DS_BOT_HOME 定到
-;;      ~/.local/share/ds-bot/data、DS_BOT_WORKSPACE 定到 ~/Documents/DS-Bot
-;;    - node 用 AppImage 内置的 primary-runtime/dependencies/node/bin/node，
-;;      不跟随容器系统 node 的版本演进
-;;    - DS_BOT_USER_DSH_HOME 指到 ~/.dsh，让 host 不去找用户自己的 DSH
-;;      团队做首次运行导入
+;; 数据根不以环境变量钉死：0.3.6 默认用 ~/.ds-bot，会另建一个空数据根。
+;; 这里由容器内 ~/.config/DS Bot/locations.json 的 dataDir 指定，当前指向
+;; ~/.local/share/ds-bot/data（旧团队/会话都在那里），workspace 为
+;; ~/Documents/DS-Bot。桌面入口 ds-bot-window 也读同一份 locations.json 取
+;; 当前数据根的 .credentials.yaml 签发会话 cookie，两处必须保持一致。
 ;;
 ;; 日志写 ~/.local/state/dsh/ds-bot.log；DSH 自己另有一份
 ;; ~/.local/share/ds-bot/data/logs/，两者不冲突。
