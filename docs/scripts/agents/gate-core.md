@@ -57,6 +57,7 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 | 0   | 人工总开关                   | 存在即零输出返回                                                                 |
 | 0b  | 容器前缀旁路                 | 首词是 podman/docker/distrobox 等时整条放行                                      |
 | 1a  | `check_frozen_commands`      | 命令名冻结 + `frozen_command_args` 参数级 + `guix system` 双条件，命中发 `BLOCK` |
+| 1a2 | `check_self_kill`            | pkill/killall/kill 会命中承载 shell 时发 `BLOCK`                                  |
 | 1b  | `check_dynamic_shell_source` | 网络内容直接交给 shell/解释器执行发 `BLOCK`                                      |
 | 1c  | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                                                  |
 | 1d  | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下）                          |
@@ -136,6 +137,14 @@ rm 的目标边界同理，拦 `~`、`$HOME`、`/` 本身，以及 `/etc`、`/us
 
 **23. 灾难级规则硬编，任何规则源都关不掉。** `mkfs` 族、`wipefs`、`blkdiscard`、`rm` 递归删根/家目录本身/系统目录/`.git` 元数据/通配、`dd` 写设备这五类由 `GATE_CATASTROPHIC_*` 常量提供，在 `check_frozen_commands` 里前置匹配。它们不在 `anchors.json` 里，也不受 `_meta_frozen`、`/run/agent-gate.off` 之外任何配置影响：全局规则源写坏、整个删除、或项目层试图放宽时，这几条仍然生效。数据层可以继续往上加更严的规则（ratchet 语义不变），但改不掉基线。判据是后果的形态——磁盘格式化与全局递归删除没有回退路径，不该交给可配置层；相对地，git 破坏类留在数据层（reflog 兜底，且项目级可能需要按仓库调整）。
 
+**24. 自杀式进程匹配由静态模拟拦截。** agent 的 Bash 工具用 `bash -c '<整条命令文本>'` 承载调用，`pkill -f <模式>` 的模式必然出现在承载 shell 自己的命令行里，执行即匹配自身——这是结构性风险，不是手滑。`check_self_kill` 把片段按 shell 词法切成 token（单/双引号与转义感知），只取**命令位置**上的 `pkill`/`killall`/`kill`（`echo`/`grep`/脚本名后的文本不算；`command -v pkill` 是查询，不算），并穿一层 `sh -c` 载荷（`-c`/`-lc` 后一个参数再切词）。判据分三族：
+
+- `pkill -f`：把模式当 ERE 对模拟承载命令行 `bash -c <命令文本>` 跑一遍，命中即拦。`-x -f` 要求完整命令行完全相等，承载命令行必带 shell 前缀，不会自匹配，直接放行；模式含 `$` 或反引号时运行时才展开，静态不猜、放行。
+- `pkill`（无 `-f`）：模式按进程名匹配，对 `bash`/`sh`/`zsh`/`dash`/`ash`/`fish`/`ksh` 逐个跑 ERE（`-x` 时求完全相等），命中即拦。
+- `killall`：名称默认精确比较（`-i` 忽略大小写），`-r` 时按 ERE；命中上述 shell 名即拦。`kill` 只拦 `0`（当前进程组，组内含本 shell）、`$$`（当前 shell）、`-1`（所有进程）；信号 0（`-0`/`-s 0`）只探测，放行，指向具体 PID 的一律放行。
+
+安全写法照常放行：`pkill -f '[f]oo'`（模式不匹配自身字面）、`pkill -f '^/usr/bin/foo'`（锚定在承载命令行行首之外）、`pkill -x foo`（进程名不是 shell）、`sh -c 'echo pkill …'`（不是命令位置）。已知边界：模式依赖工具链 wrapper 的绝对路径或运行时变量时静态不可知（`pkill -f "$pat"`、`^/run/current-system/profile/bin/bash`），与不变量 6 同类，不做动态追踪。该检查只作用于 agent 的工具调用，不影响用户终端里手动执行的同名命令。
+
 ## 部署形态约束
 
 `anchors-lib.sh` 的定位顺序是 `$HOME/.agents/anchors-lib.sh` 优先、`dirname $0` 同目录兜底。原因是 home-dotfiles 把每个文件复制成**独立** store 项，`gate-core.sh` 与 `anchors-lib.sh` 不落在同一个 store 目录，同目录查找在部署形态下必然落空；同目录兜底只在源码树或直链场景生效。
@@ -191,6 +200,7 @@ rm 的目标边界同理，拦 `~`、`$HOME`、`/` 本身，以及 `/etc`、`/us
 - 单条判定：`GATE_CWD=<dir> bash ~/.agents/gate-core.sh bash '<cmd>'`，直接看行协议输出；写入判定把待检内容接在 stdin 上跑 `edit <file>`。
 - 「命令在禁用列表里却没被拦」：先确认是不是 §设计决策与不变量第 6 条列出的明确放弃形态，再确认冻结词是否落在命令位置。
 - 「命令被误拦」：冻结匹配走的是剥引号后的片段流，引号内的 `;`、反斜杠都会变成边界；用上面的单条判定命令对比改前改后输出。
+- 「pkill 被拦」：`pkill -f <模式>` 的模式会匹配承载 shell 自身（其命令行包含整条命令文本），按提示改用 `pgrep -af` 确认 PID 后 `kill <pid>`，或写成 `[f]oo` / `^/usr/bin/foo` 一类不自匹配的形态；确需原样执行请人工在终端跑。
 - 敏感模式明明存在却不命中：字符类里的 `\s` 被 GNU grep 当字面 `\` 与 `s` 处理，`[^"'\s]{8,}` 因此额外排除了值中的字母 `s`——写模式时用 `[^"'[:space:]]` 之类。
 - 判定整体放行：`stat /run/agent-gate.off`，存在即全放行且 agent 侧无任何提示。
 - **用临时 `HOME` 跑用例时，`GATE_CWD` 必须指向中性目录**：`_find_anchors_files_near_to_root` 从 cwd 向上找项目层规则的停止点是 git root，临时 `HOME` 之外的真实家目录不受它保护。cwd 落在 `$HOME` 子树下时，部署在 `~/.agents/anchors.json` 的**旧版**规则会被当成项目层再加载一遍，与新规则 ratchet 合并——于是测出来的拦截既不是旧版也不是新版的行为。回归脚本里 `GATE_CWD` 一律给 `mktemp -d` 的空目录。

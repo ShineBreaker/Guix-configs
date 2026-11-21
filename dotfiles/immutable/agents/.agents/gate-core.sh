@@ -165,6 +165,390 @@ _cmd_segments() {
   '
 }
 
+# ─── 自杀式进程匹配（pkill/killall/kill）─────────────────────────────────────
+#
+# agent 的 Bash 工具用 `bash -c '<整条命令文本>'` 承载调用，因此
+# `pkill -f <模式>` 的承载 shell 命令行里必然包含模式本身，执行即匹配
+# 到自身并自杀。这是结构性的，不是手滑——判据因此可以静态化：模式本身
+# 是扩展正则，模拟承载命令行跑一遍就能确认（gate-core.md 不变量 24）。
+#
+# 只拦确证会命中当前 shell 的形态，安全写法照常放行：
+#   pkill -f '[f]oo' / '^/path' / -x   不会匹配承载命令行
+#   echo/grep 里的文本                 不是命令位置
+#   pattern 含 $ 或反引号              运行时才展开，静态不可知
+
+_selfkill_is_shell() {
+	case "${1##*/}" in
+	sh | bash | zsh | dash | ash | fish) return 0 ;;
+	esac
+	return 1
+}
+
+_selfkill_is_wrapper() {
+	case "${1##*/}" in
+	sh | bash | zsh | dash | ash | fish | env | nohup | xargs | ssh | parallel | \
+		exec | timeout | nice | stdbuf | command | builtin | time)
+		return 0
+		;;
+	esac
+	return 1
+}
+
+# 引号感知词法切分：每行一个去引号 token。单引号内原样保留（含反斜杠），
+# 双引号内只还原 bash 会吃掉的转义（$ ` " \），引号外反斜杠转义下一个字符。
+_selfkill_tokens() {
+	awk '
+    {
+      s = $0; n = length(s); out = ""; q = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q == "\047") { if (c == "\047") q = ""; else out = out c; continue }
+        if (q == "\"") {
+          if (c == "\"") { q = ""; continue }
+          if (c == "\\" && i < n) {
+            i++; d = substr(s, i, 1)
+            if (d ~ /[$`"\\]/) out = out d; else out = out "\\" d
+            continue
+          }
+          out = out c; continue
+        }
+        if (c == "\047" || c == "\"") { q = c; continue }
+        if (c == "\\" && i < n) { i++; out = out substr(s, i, 1); continue }
+        if (c == " " || c == "\t") { if (out != "") { print out; out = "" }; continue }
+        out = out c
+      }
+      if (out != "") print out
+    }'
+}
+
+# shell -c 载荷再切一次词：`sh -c 'pkill -f foo'` 的 pkill 因此回到命令
+# 位置；`bash -c 'echo pkill …'` 仍被 echo 挡住。
+_selfkill_expand() {
+	local -a t=("$@")
+	local i=0 w b o f loader
+	while ((i < ${#t[@]})); do
+		w="${t[$i]}"
+		b="${w##*/}"
+		printf '%s\n' "$w"
+		((i++))
+		_selfkill_is_shell "$b" || continue
+		while ((i < ${#t[@]})); do
+			o="${t[$i]}"
+			if [[ "$o" == "--" ]]; then
+				printf '%s\n' "$o"
+				((i++))
+				break
+			fi
+			if [[ "$o" == -* && "$o" != --* ]]; then
+				printf '%s\n' "$o"
+				((i++))
+				f="${o#-}"
+				if [[ "$f" == *c* ]]; then
+					loader="${t[$i]:-}"
+					if [[ -n "$loader" ]]; then
+						printf '%s\n' "$loader" | _selfkill_tokens
+						((i++))
+					fi
+				fi
+				continue
+			fi
+			break
+		done
+	done
+}
+
+# 命令位置：pkill/kill 前面只允许包装器、包装器选项/数值、env 赋值与 shell
+# 关键字（if/then/do 一类）；echo/grep/脚本名因此不会把文本误当命令。
+_selfkill_cmd_index() {
+	local -a t=("$@")
+	local i j p ok
+	for ((i = 0; i < ${#t[@]}; i++)); do
+		case "${t[$i]##*/}" in
+		pkill | killall | kill) ;;
+		*) continue ;;
+		esac
+		# command -v pkill 是查询，不是执行
+		if [[ "${t[0]##*/}" == "command" && "${t[1]:-}" == -[vV] ]]; then
+			return 1
+		fi
+		ok=1
+		for ((j = 0; j < i; j++)); do
+			p="${t[$j]}"
+			if _selfkill_is_wrapper "$p"; then continue; fi
+			case "$p" in
+			if | then | else | elif | while | until | do | '!' | '{' | '}') continue ;;
+			esac
+			if [[ "$p" == -* || "$p" =~ ^[0-9]+([.][0-9]+)?$ || "$p" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+				continue
+			fi
+			ok=0
+			break
+		done
+		if ((ok)); then
+			printf '%s' "$i"
+			return 0
+		fi
+		return 1
+	done
+	return 1
+}
+
+# pkill：-f 按完整命令行匹配，模拟承载命令行（bash -c <命令>）跑一遍
+# 模式；无 -f 按进程名匹配，只查 shell 名。`-x -f` 要求完整命令行完全
+# 相等，承载命令行必带 shell 前缀，不会自匹配，直接放行。
+_selfkill_pkill() { # $1=整条命令文本，其余=pkill 参数
+	local cmd="$1"
+	shift
+	local -a a=("$@")
+	local full=0 exact=0 icase=0 pat="" sig="" i=0 x f
+	while ((i < ${#a[@]})); do
+		x="${a[$i]}"
+		if [[ "$x" == "--" ]]; then
+			((i++))
+			((i < ${#a[@]})) && pat="${a[$i]}"
+			break
+		fi
+		if [[ "$x" == --* ]]; then
+			case "$x" in
+			--full) full=1 ;;
+			--exact) exact=1 ;;
+			--ignore-case) icase=1 ;;
+			--signal)
+				sig="${a[$((i + 1))]:-}"
+				((i++))
+				;;
+			--signal=*) sig="${x#--signal=}" ;;
+			--euid | --uid | --pgroup | --group | --parent | --session | --terminal | --ns | --nslist)
+				((i++))
+				;;
+			esac
+			((i++))
+			continue
+		fi
+		if [[ "$x" == -* && "$x" != "-" ]]; then
+			f="${x#-}"
+			if [[ "$f" =~ ^[0-9]+$ || "$f" =~ ^[A-Z][A-Z0-9]*$ ]]; then
+				sig="$f"
+			else
+				[[ "$f" == *f* ]] && full=1
+				[[ "$f" == *x* ]] && exact=1
+				[[ "$f" == *i* ]] && icase=1
+				case "$f" in
+				s) sig="${a[$((i + 1))]:-}"; ((i++)) ;;
+				u | U | g | G | P | t) ((i++)) ;;
+				esac
+			fi
+			((i++))
+			continue
+		fi
+		pat="$x"
+		break
+	done
+	[[ -n "$pat" ]] || return 1
+	# 信号 0 只探测，不发送
+	[[ "$sig" == "0" || "$sig" == "SIG0" ]] && return 1
+	# 运行时展开的模式静态不可知，不猜
+	[[ "$pat" == *'$'* || "$pat" == *'`'* ]] && return 1
+	local -a gf=(-qE)
+	((icase)) && gf=(-qiE)
+	if ((full)); then
+		((exact)) && return 1
+		local sim
+		sim="bash -c $(printf '%s' "$cmd" | tr '\n' ' ')"
+		if LC_ALL=C grep "${gf[@]}" -- "$pat" <<<"$sim"; then
+			emit BLOCK 'pkill -f 的模式会匹配承载本命令的 shell（bash -c 的命令行包含整条命令文本），执行即自杀。改用 pgrep -af 确认 PID 后 kill <pid>；或把模式写成不会匹配自身的形态（[f]oo、^/usr/bin/foo 一类）。'
+			return 0
+		fi
+	else
+		local s
+		for s in bash sh zsh dash ash fish ksh; do
+			if ((exact)); then
+				if LC_ALL=C grep "${gf[@]}" -x -- "$pat" <<<"$s"; then
+					emit BLOCK 'pkill 的模式会精确匹配当前 shell 的进程名，执行即自杀。请对具体服务用精确进程名，或 pgrep 确认 PID 后 kill <pid>。'
+					return 0
+				fi
+			elif LC_ALL=C grep "${gf[@]}" -- "$pat" <<<"$s"; then
+				emit BLOCK 'pkill 的模式会匹配当前 shell 的进程名（bash/sh 一类），执行即自杀。请对具体服务用精确进程名，或 pgrep 确认 PID 后 kill <pid>。'
+				return 0
+			fi
+		done
+	fi
+	return 1
+}
+
+# killall：名称默认精确比较，-r 时按 ERE；只查 shell 名，具体服务名不受限。
+_selfkill_killall() { # $1..=killall 参数
+	local -a a=("$@") names=()
+	local regex=0 icase=0 sig="" i=0 x f n s
+	while ((i < ${#a[@]})); do
+		x="${a[$i]}"
+		if [[ "$x" == "--" ]]; then
+			((i++))
+			((i < ${#a[@]})) && names+=("${a[$i]}")
+			break
+		fi
+		if [[ "$x" == --* ]]; then
+			case "$x" in
+			--regexp) regex=1 ;;
+			--ignore-case) icase=1 ;;
+			--signal)
+				sig="${a[$((i + 1))]:-}"
+				((i++))
+				;;
+			--signal=*) sig="${x#--signal=}" ;;
+			--user | --context | --ns | --older-than | --younger-than)
+				((i++))
+				;;
+			esac
+			((i++))
+			continue
+		fi
+		if [[ "$x" == -* && "$x" != "-" ]]; then
+			f="${x#-}"
+			if [[ "$f" =~ ^[0-9]+$ || "$f" =~ ^[A-Z][A-Z0-9]*$ ]]; then
+				sig="$f"
+			else
+				[[ "$f" == *r* ]] && regex=1
+				[[ "$f" == *i* ]] && icase=1
+				case "$f" in
+				s) sig="${a[$((i + 1))]:-}"; ((i++)) ;;
+				u | Z | n | o | y) ((i++)) ;;
+				esac
+			fi
+			((i++))
+			continue
+		fi
+		names+=("$x")
+		((i++))
+	done
+	# 信号 0 只探测，不发送
+	[[ "$sig" == "0" || "$sig" == "SIG0" ]] && return 1
+	((${#names[@]})) || return 1
+	local -a gf=(-qE)
+	((icase)) && gf=(-qiE)
+	for n in "${names[@]}"; do
+		for s in bash sh zsh dash ash fish ksh; do
+			if ((regex)); then
+				if LC_ALL=C grep "${gf[@]}" -- "$n" <<<"$s"; then
+					emit BLOCK 'killall 的正则会匹配当前 shell 的进程名（bash/sh 一类），执行即自杀。请对具体服务用精确名称，或 pgrep 确认 PID 后 kill <pid>。'
+					return 0
+				fi
+			elif ((icase)); then
+				if [[ "${n,,}" == "${s,,}" ]]; then
+					emit BLOCK 'killall 的名称会匹配当前 shell 的进程名（bash/sh 一类），执行即自杀。请对具体服务用精确名称，或 pgrep 确认 PID 后 kill <pid>。'
+					return 0
+				fi
+			elif [[ "$n" == "$s" ]]; then
+				emit BLOCK 'killall 的名称会匹配当前 shell 的进程名（bash/sh 一类），执行即自杀。请对具体服务用精确名称，或 pgrep 确认 PID 后 kill <pid>。'
+				return 0
+			fi
+		done
+	done
+	return 1
+}
+
+# kill：只拦会命中当前 shell 的三种目标——0（当前进程组）、$$（当前
+# shell）、-1（所有进程）。信号 0 只探测，具体 PID 一律放行。
+_selfkill_kill() { # $1..=kill 参数
+	local -a a=("$@") pids=()
+	local sig="" sig_set=0 i=0 x f p
+	while ((i < ${#a[@]})); do
+		x="${a[$i]}"
+		if [[ "$x" == "--" ]]; then
+			((i++))
+			((i < ${#a[@]})) && pids+=("${a[$i]}")
+			break
+		fi
+		if [[ "$x" == "--signal" ]]; then
+			sig="${a[$((i + 1))]:-}"
+			sig_set=1
+			((i += 2))
+			continue
+		fi
+		if [[ "$x" == --signal=* ]]; then
+			sig="${x#--signal=}"
+			sig_set=1
+			((i++))
+			continue
+		fi
+		if [[ "$x" == -* && "$x" != "-" ]]; then
+			f="${x#-}"
+			# -l/-L 列出信号名，不发送任何信号
+			if ((!sig_set)) && [[ "$f" == "l" || "$f" == "L" ]]; then
+				return 1
+			fi
+			if ((!sig_set)) && [[ "$f" =~ ^[0-9]+$ || "$f" =~ ^[A-Z][A-Z0-9]*$ ]]; then
+				sig="$f"
+				sig_set=1
+				((i++))
+				continue
+			fi
+			if ((!sig_set)) && [[ "$f" == "s" || "$f" == "n" ]]; then
+				sig="${a[$((i + 1))]:-}"
+				sig_set=1
+				((i += 2))
+				continue
+			fi
+			# 已设信号后的 -N 是负 PID（kill -9 -1）
+			if ((sig_set)) && [[ "$f" =~ ^[0-9]+$ ]]; then
+				pids+=("-$f")
+			fi
+			((i++))
+			continue
+		fi
+		pids+=("$x")
+		((i++))
+	done
+	# 信号 0 只探测，不发送
+	[[ "$sig" == "0" || "$sig" == "SIG0" ]] && return 1
+	for p in "${pids[@]}"; do
+		case "$p" in
+		0)
+			emit BLOCK 'kill 0 会向当前进程组发信号，组内包含承载本命令的 shell，执行即自杀。请对具体 PID 使用 kill <pid>。'
+			return 0
+			;;
+		'$$')
+			emit BLOCK 'kill $$ 直接杀死承载本命令的 shell。请对具体目标 PID 使用 kill <pid>。'
+			return 0
+			;;
+		-1)
+			emit BLOCK 'kill -1 会向所有进程发信号（包含本 shell），执行即自杀。请对具体 PID 使用 kill <pid>。'
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
+
+# 主判定：逐片段找命令位置上的进程杀手；命中即 emit BLOCK 并返回 0。
+check_self_kill() { # $1=片段流
+	local segs="$1" seg tok idx
+	local -a toks toks2 args
+	while IFS= read -r seg; do
+		[[ -z "$seg" ]] && continue
+		toks=()
+		while IFS= read -r tok; do toks+=("$tok"); done < <(printf '%s\n' "$seg" | _selfkill_tokens)
+		((${#toks[@]})) || continue
+		toks2=()
+		while IFS= read -r tok; do toks2+=("$tok"); done < <(_selfkill_expand "${toks[@]}")
+		((${#toks2[@]})) || continue
+		idx="$(_selfkill_cmd_index "${toks2[@]}")" || continue
+		args=("${toks2[@]:idx+1}")
+		case "${toks2[$idx]##*/}" in
+		pkill)
+			if _selfkill_pkill "$CMD" "${args[@]}"; then return 0; fi
+			;;
+		killall)
+			if _selfkill_killall "${args[@]}"; then return 0; fi
+			;;
+		kill)
+			if _selfkill_kill "${args[@]}"; then return 0; fi
+			;;
+		esac
+	done <<<"$segs"
+	return 1
+}
+
 # 冻结匹配：主规则=片段行首词序列命中（命令位置限定）；首词 basename
 # 归一化堵完整路径绕过；再执行通道首词退回段内子串匹配堵引号包裹的
 # 间接执行；参数级规则（frozen_command_args）按归一化首词命中后再对整段
@@ -713,6 +1097,7 @@ gate_bash() {
 	SEGMENTS="$(printf '%s\n' "$CMD" | _cmd_segments)"
 
 	if check_frozen_commands "$SEGMENTS"; then return 0; fi
+	if check_self_kill "$SEGMENTS"; then return 0; fi
 	if check_dynamic_shell_source "$SEGMENTS"; then return 0; fi
 	if check_interactive_commands "$SEGMENTS"; then return 0; fi
 	if check_git_rules "$SEGMENTS"; then return 0; fi
