@@ -26,7 +26,7 @@
                      "/machines/redmibook-pro-16-2024.scm"))
 
 ;; —— 版本与源（升级只改 %cachyos-version 与 base32）——
-(define %cachyos-version "7.3.4-1")
+(define %cachyos-version "7.3.5-2")
 
 (define %cachyos-origin
   (origin
@@ -39,7 +39,7 @@
    ;; 同名绑定会让匹配失效；字符串单参形式的默认算法经卫生展开引入
    ;; sha256，不受遮蔽影响
    (hash (content-hash
-          "0dcmsg7kb8pyslvpjdhhi7rfad07lfbvy1hwjf7q9yaxvlg68p39"))))
+          "01rf14wk74nl5blly025q1s7ndirhdpkcwdb7f4awbq4w6css8mv"))))
 
 ;; —— 通用桌面档（与设备无关，与 hako defconfig 强耦合）——
 (define %kernel-common-configs
