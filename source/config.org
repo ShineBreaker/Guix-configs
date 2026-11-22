@@ -13,12 +13,12 @@
 *阅读与裁剪提示* ：在 =main= 块中注释掉任意一行 ~<<ref>>~ ，即可在构建时停用对应的功能模块；下文已被注释的 ~<<ref>>~ 均为按需启停的开关。架构约定与排障背景可配合查阅同目录的 [[./AGENTS.md][source/AGENTS.md]]。
 #+end_quote
 
-| 层级与模块   | 章节索引                                                                    |
-|--------------+-----------------------------------------------------------------------------|
-| *前置与骨架*   | [[#maintenance][维护操作]] · [[#main-skeleton][配置文件骨架（main）]]                                             |
-| *系统层配置*   | [[#sys-bootloader][Bootloader]] · [[#sys-filesystems][FileSystems]] · [[#sys-kernel][Kernel]] · [[#sys-packages][Packages]] · [[#sys-services][Services]] · [[#sys-users][Users 与主机信息]]  |
-| *用户态配置*   | [[#home-packages][Packages]] · [[#home-services][Services]] · [[#home-env][环境变量]] · [[#home-font][Font]]                                       |
-| *救援与安装盘* | [[#iso][Live ISO]]                                                                    |
+| 层级与模块     | 章节索引                                                                                                                                                                                     |
+|----------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| *前置与骨架*   | [[#maintenance][维护操作]] · [[#main-skeleton][配置文件骨架（main）]]                                                                                                                        |
+| *系统层配置*   | [[#sys-bootloader][Bootloader]] · [[#sys-filesystems][FileSystems]] · [[#sys-kernel][Kernel]] · [[#sys-packages][Packages]] · [[#sys-services][Services]] · [[#sys-users][Users 与主机信息]] |
+| *用户态配置*   | [[#home-packages][Packages]] · [[#home-services][Services]] · [[#home-env][环境变量]] · [[#home-font][Font]]                                                                                 |
+| *救援与安装盘* | [[#iso][Live ISO]]                                                                                                                                                                           |
 
 * 维护操作
 :PROPERTIES:
@@ -34,7 +34,7 @@
 blue check
 #+end_src
 
-- *构建干跑验证* （完整执行 tangle 与 ~guix system build --dry-run~ ，校验依赖与语法而不写入系统）：
+- *构建干跑验证* （执行 tangle 与括号检查，不写入系统；依赖解析与实际预构建运行 =blue prebuild= ）：
 
 #+NAME: maint-dry-rebuild
 #+begin_src sh :dir .. :results output
@@ -50,10 +50,10 @@ blue build
 
 * 模块导入
 
-除集中导入 Guix 官方与第三方频道（ =nongnu= 、 =rosenthal= 、 =jeans= ）的模块外，文件头部还通过 ~load~ 引入两份本地定义（相对路径均以 =source/= 目录为基准）：
+除导入 Guix 官方与扩展频道（ =bluebox= / =jeans= / =nosd= / =nongnu= / =rosenthal= ）模块外，文件头部还通过 ~load~ 引入两份本地定义（相对路径以 =source/= 为基准）：
 
-- =source/information.scm= :: 用户名（machine-id 派生输入）、磁盘分区 UUID 及 Btrfs 子卷与持久化目录清单，作为全仓共享的单一数据源。
-- =source/files/kernel/linux-cachyos.scm= :: 本地定制编译的 CachyOS 内核包定义（详见下文的 [[#sys-kernel][Kernel]] 章节）。
+- =source/information.scm= :: 用户名、磁盘分区 UUID 与 Btrfs 子卷清单等全局共享数据。
+- =source/files/kernel/linux-cachyos.scm= :: 本机定制内核包定义（详见 [[#sys-kernel][Kernel]]）。
 
 #+NAME: modules
 #+begin_src scheme :noweb yes
@@ -187,7 +187,7 @@ blue build
 
 * 全局 define
 
-本节集中声明跨模块复用的顶层绑定，包括文件系统挂载表、Shepherd 服务构造器与自定义变体包，经 ~<<custom-defines>>~ 统一注入主配置顶部。
+本节集中声明跨模块复用的顶层绑定（文件系统挂载表、Shepherd 服务构造器、自定义变体包），经 ~<<custom-defines>>~ 统一注入主配置顶部。
 
 #+NAME: custom-defines
 #+begin_src scheme :noweb yes
@@ -203,15 +203,9 @@ blue build
 
 ** 服务构造函数
 
-以下三个辅助函数封装 Shepherd 服务的常见构造形态。 =command= 参数接收可执行程序与参数的列表，列表元素支持普通字符串与 Guix 可 lower 对象（构建期自动展开为 =/gnu/store/……= 下的真实路径）：
+以下三个辅助函数封装 Shepherd 服务的常见构造形态。 =command= 接收可执行程序与参数列表，元素支持普通字符串与 Guix 可 lower 对象（如 ~file-append~ 、 ~local-file~ ，构建期展开为 =/gnu/store= 路径）；函数内使用 gexp（ =#~(……)= 延后求值， ~#$~ / ~#$@~ 插入外部对象或摊平列表）。
 
-- *普通字符串* :: 如 ~"/bin/sh"~ 、 ~"--bind-dynamic"~ ，按原样拼入命令行。
-- *包内路径与本地文件* :: 如 ~(file-append kdeconnect "/bin/kdeconnect-indicator")~ 或 ~(local-file "clipsync.scm")~ ，构建时解析为对应 store 路径。
-- *G-expression（gexp，构建期模板）* ::
-  - ~define*~ 与 ~#:key~ ：定义带可选关键字参数的函数，未显式传入的参数取默认值。
-  - =#~(……)= ：声明构建期模板，内部代码延后至构建或服务运行期求值。
-  - ~#$expr~ 与 ~#$@lst~ ：在模板内插入外部值（包或文件对象在此展开为绝对路径）； ~#$@~ 将列表元素逐个摊平拼接到当前位置。
-- =home-daemon-service= :: 构造用户态常驻守护进程，每次启动时重新读取 Shepherd 当前环境（而非定义加载时的快照），并将日志写入 =$XDG_STATE_HOME/shepherd/<name>.log= 。传 ~#:one-shot? #t~ 声明为一次性服务，进程退出算正常收尾（停在 stopped），既不 respawn 也不被禁用；不传则进程一退出就会被 shepherd 判失败并 disable。
+- =home-daemon-service= :: 构造用户态守护进程，启动时读取 Shepherd 当前环境，日志写入 =$XDG_STATE_HOME/shepherd/<name>.log= （ =$XDG_STATE_HOME= 未设置时回退 =~/.local/state= ，避免 ~getenv~ 返回 ~#f~ 使服务无法启动）。传 ~#:one-shot? #t~ 声明为一次性服务，退出后停在 stopped 而不 respawn 或禁用。
 
 #+NAME: home-daemon-service-helpers
 #+begin_src scheme
@@ -231,9 +225,6 @@ blue build
                 #:environment-variables #$environment-variables
                 #:log-file #$(if log-file
                                  log-file
-                                 ;; shepherd 的 %user-log-dir 带 ~/.local/state 回退；
-                                 ;; 这里手写路径必须同样回退，否则 XDG_STATE_HOME
-                                 ;; 未设置时 getenv 返回 #f，所有服务都起不来。
                                  #~(string-append (or (getenv "XDG_STATE_HOME")
                                                       (string-append (getenv "HOME")
                                                                      "/.local/state"))
@@ -247,7 +238,7 @@ blue build
 #+end_src
 
 #+begin_quote
-*start 的环境求值时机* ： ~#:start~ 的值必须是 ~(lambda args (...))~ ，而非 ~(make-forkexec-constructor ...)~ 的求值结果。后者会在 *加载服务定义时* 就把 ~(environ)~ 与 ~(getenv ...)~ 固化成一个快照。登录瞬间 niri 尚未就绪，快照里没有 ~DISPLAY~ / ~WAYLAND_DISPLAY~ / ~DBUS_SESSION_BUS_ADDRESS~ ，之后 ~herd set-environment~ 只改 Shepherd 进程环境、回填不了快照， ~herd restart~ 也不会重新求值。依赖 ~graphical-session~ 只保证启动顺序，救不回求值时机。自定义服务一律照抄上面的写法。
+*start 的环境求值时机* ： ~#:start~ 必须写成 ~(lambda args (...))~ ，不能直接传 ~(make-forkexec-constructor ...)~ 的求值结果。后者会在加载服务定义时固化 ~(environ)~ 快照（此时 niri 尚未注入 ~DISPLAY~ / ~WAYLAND_DISPLAY~ / ~DBUS_SESSION_BUS_ADDRESS~ ），后续 ~herd set-environment~ 与 ~herd restart~ 均无法更新该快照。
 #+end_quote
 
 - =root-daemon-service= :: 构造系统级常驻守护进程，支持通过 ~#:log-file~ 指定日志路径，或通过 ~#:one-shot?~ 切换为单次任务。
@@ -277,7 +268,7 @@ blue build
 
 #+begin_quote
 *Shepherd 单次服务的两个细节* ：
-1. ~stop~ 默认设为 =#~(const #f)= （向 Shepherd 表示「已停止」），对 one-shot 服务而言 ~stop~ 与 ~respawn?~ 均为惰性，调用处无需重复传参。
+1. ~stop~ 默认设为 =#~(const #f)= （向 Shepherd 表示「已停止」），one-shot 服务的 ~stop~ 与 ~respawn?~ 均为惰性，调用处无需重复传参。
 2. Shepherd 会把 ~start~ 的 gexp 单独序列化并编译为 =.go= 字节码，编译期仅可见 ~#:modules~ 声明的模块（默认为 ~%default-modules~ ）。 *写在 gexp 内部的 ~(use-modules ...)~ 不会参与编译期绑定* ，若用到额外模块（如提供 ~read-line~ 的 ~(ice-9 rdelim)~ ），必须通过 ~#:modules~ 显式追加。
 #+end_quote
 
@@ -303,16 +294,12 @@ blue build
 #+end_src
 
 #+begin_quote
-*Guix 文件构造器速查* ：本文档及周边服务使用了四种常见的「类文件对象（file-like objects）」，按用途区分如下：
-- =plain-file= :: 纯静态字符串构成的文本文件（若某字段必填文件对象但实际不使用，可传 ~(plain-file "empty" "")~ 占位）。
-- =mixed-text-file= :: 将字符串与 Guix 包路径交织拼接而成的配置文件。
-- =program-file= :: 由 gexp 生成并自动带上 Guile shebang 的可执行脚本。
-- =file->udev-rule= :: 将普通文本文件包装为 ~udev-rules-service~ 要求的规则目录结构。
+*Guix 类文件对象速查* ： =plain-file= （纯静态文本）、 =mixed-text-file= （文本与包路径拼接）、 =program-file= （带 Guile shebang 的可执行 gexp 脚本）、 =file->udev-rule= （包装为 udev 规则目录）。
 #+end_quote
 
 ** 自定义包与补丁
 
-当上游包版本滞后或需要针对本机硬件打补丁时，在此处派生自定义包：先在「包定义」小节声明顶层 ~define~ ，再于「包列表」小节汇总注入用户环境。
+上游包版本滞后或需要针对本机硬件打补丁时，在此处派生自定义包：先在「包定义」小节声明顶层 ~define~ ，再于「包列表」小节汇总注入用户环境。
 
 **** 包定义
 
@@ -325,15 +312,10 @@ blue build
 (load "../source/files/kernel/linux-cachyos.scm")
 #+end_src
 
-***** 指纹识别栈
-
-本机搭载的 Goodix 指纹传感器（ =27c6:689a= ）需要 =libfprint= ≥ 1.94.9 的 =goodixmoc= 驱动支持，主线 libfprint 与 fprintd 都早于该版本。两个派生定义已迁至 jeans 频道，这里直接用 =libfprint-next= 与 =fprintd-next= 。用户态 CLI（如 =fprintd-enroll= ）随下方的包列表安装，系统守护进程与 PAM 认证规则则在系统层的「桌面服务」中挂载。
-
 ***** 其他自定义包
 
-将 =blue= 任务运行器的 Guile 运行时替换为 =guile-3.0-latest= 。这一步不能删：blue 默认依赖 =guile-3.0= （3.0.9），而系统 profile 的 Guile 与 blueprint 的编译缓存都是 3.0.11，用 3.0.9 加载会直接失败（ =load-thunk-from-memory: incompatible bytecode version= ，实测 =blue list= 退出 1）。代价是 3.0.11 带一个上游已知的 fork 前 finalizer 线程复活 bug——bluebox 自己因此钉在 3.0.9；本仓库的用法（tangle、括号检查、git 与 guix 调用）不走 fork 语义，所以这个取舍成立。
-
-=tuned= 的主线修正同样已迁至 jeans 频道：主线在 =patch-paths= 阶段把 =tuned/consts.py= 里的 =/etc/tuned= 改写成 =$out/etc/tuned= ，而 =tuned-service-type= 的 activation 把配置写到 =/etc/tuned= ，两条路径不搭界，activation 产物从未被读取。jeans 的同名 =tuned= 在 install 后把路径整体还原，覆盖主线包，这里直接引用即可。
+- =blue-fix= :: 将 =blue= 的 Guile 运行时替换为 =guile-3.0-latest= （3.0.11）并关闭测试，以匹配系统 profile 与 blueprint 编译缓存的字节码版本（默认 3.0.9 加载 3.0.11 缓存报 =incompatible bytecode version= ；3.0.11 的 fork 前 finalizer 线程复活问题不影响本仓库的无 fork 用法）。
+- =steam-fixed= :: 重建 =steam= FHS 包装脚本，将 PipeWire 套接字探测从 ~find-files~ 改为显式枚举 =pipewire-0= 及其锁文件，避免遍历整个 =$XDG_RUNTIME_DIR= 。
 
 #+NAME: other-def-packages
 #+begin_src scheme
@@ -506,18 +488,18 @@ blue build
 
 最终传给系统的 =%file-systems-config= 由以下六组挂载按序拼接而成：
 
-| 挂载分组                           | 数据来源与作用                                                                               |
-|------------------------------------+----------------------------------------------------------------------------------------------|
-| =%bind-mounts=                       | 遍历 =%data-dirs= 清单，将持久化分区下的 =/data/<目录>= 逐一 =bind-mount= 到 =$HOME/<目录>=          |
-| =%persist-filesystem=                | 用 ~match-lambda~ 解构 =%btrfs-subvolumes= 的 ~(子卷 挂载点)~ 二元组，批量生成 18 条系统级子卷挂载 |
-| =%tmpfs=                             | 承载根目录 =/= （10% 内存上限）与 =/var/lock= 的内存文件系统                                     |
-| =%data-filesystem= / =%efi-filesystem= | 挂载用户数据主子卷 =/data= 与 EFI 引导分区 =/efi=                                                |
-| =%base-file-systems=                 | Guix 内置基础挂载（ =/dev/pts= 、 =/dev/shm= 、 =efivars= 及只读的 =/gnu/store= 等）                 |
-| =%v1-freezer-filesystem=             | 挂载 cgroup v1 的 =freezer= 层级至 =/sys/fs/cgroup/freezer= ，供 Waydroid 容器休眠冻结使用       |
+| 挂载分组                               | 数据来源与作用                                                                                     |
+|----------------------------------------+----------------------------------------------------------------------------------------------------|
+| =%bind-mounts=                         | 遍历 =%data-dirs= 清单，将持久化分区下的 =/data/<目录>= 逐一 =bind-mount= 到 =$HOME/<目录>=        |
+| =%persist-filesystem=                  | 用 ~match-lambda~ 解构 =%btrfs-subvolumes= 的 ~(子卷 挂载点)~ 二元组，批量生成 17 条系统级子卷挂载 |
+| =%tmpfs=                               | 承载根目录 =/= （10% 内存上限）与 =/var/lock= 的内存文件系统                                       |
+| =%data-filesystem= / =%efi-filesystem= | 挂载用户数据主子卷 =/data= 与 EFI 引导分区 =/efi=                                                  |
+| =%base-file-systems=                   | Guix 内置基础挂载（ =/dev/pts= 、 =/dev/shm= 、 =efivars= 及只读的 =/gnu/store= 等）               |
+| =%v1-freezer-filesystem=               | 挂载 cgroup v1 的 =freezer= 层级至 =/sys/fs/cgroup/freezer= ，供 Waydroid 容器休眠冻结使用         |
 
-- *子卷挂载的两处特判* :: 在 =%persist-filesystem= 的 18 条记录中，仅 =/tmp= 将 ~needed-for-boot?~ 设为 ~#f~ （无需在 initrd 阶段挂载，开机后由 =cleanup-/tmp= 服务清理），且仅 =/gnu= 将 ~check?~ 设为 ~#t~ 。注意 btrfs 的离线检查在未强制时直接返回 pass，这个字段并不真正触发自检，只表达「在意 /gnu 的完整性」；~fsck.mode=force~ 启动时才会实际检查。
-- *Waydroid 容器冻结兼容* :: Waydroid 在熄屏挂起容器时依赖 cgroup v1 的 =freezer= 层级。LXC 读取 =/proc/1/cgroup= 枚举到 =elogind= 的 v1 挂载后，会将整个 cgroup 布局判定为 =HYBRID= ，此时 ~lxc_cmd_freeze_callback~ 会拒绝执行冻结操作。因此必须显式挂载 =/sys/fs/cgroup/freezer= ，让 LXC 走 legacy 路径写入 =freezer.state= 。
-- *休眠与独立 Swap* :: 由于 Guile initrd 暂不支持从加密 swap 恢复休眠镜像，此处使用未加密的独立 swap 分区（ =%swap-devices= ），并在内核参数里传裸 UUID（ ~resume=<uuid>~ ， *不能带 =UUID= 前缀*——initrd 的解析器只认裸 UUID，带前缀会退化成按卷标查找并空等约 20 秒）。休眠恢复完全由 initrd 在挂载文件系统之前写入 =/sys/power/resume= ；不再另设开机服务重做这件事——上游明确警告该调用只能在挂载前执行，挂载后重试有损坏文件系统的风险。
+- *子卷特判* :: =%persist-filesystem= 的 17 条记录中，仅 =/tmp= 设 ~needed-for-boot? #f~ （开机后由 =cleanup-/tmp= 清理），仅 =/gnu= 设 ~check? #t~ （btrfs 仅在 ~fsck.mode=force~ 时实际自检）。
+- *Waydroid 容器冻结* :: 显式挂载 =/sys/fs/cgroup/freezer= ，使 LXC 在混合 cgroup 布局下经 legacy 路径写入 =freezer.state= 。
+- *休眠与明文 Swap* :: Guile initrd 不支持加密 swap 休眠恢复，故采用明文独立 swap 分区（ =%swap-devices= ）；内核参数传裸 UUID ~resume=<uuid>~ ，由 initrd 在挂载文件系统前写入 =/sys/power/resume= （挂载后写入有损坏文件系统风险）。
 
 #+NAME: filesystem-defines
 #+begin_src scheme
@@ -615,12 +597,13 @@ blue build
 
 *** 内核相关参数设置
 
-内核采用本地定制编译的 =linux-cachyos= （详见 [[./files/kernel/AGENTS.md][source/files/kernel/AGENTS.md]]），配套微码与无线/声卡固件取自 =nonguix= 频道。主要内核启动参数的设计意图如下：
+内核采用本机定制的 =linux-cachyos= （详见 [[./files/kernel/AGENTS.md][source/files/kernel/AGENTS.md]]），微码与固件取自 =nonguix= 频道。关键启动参数如下：
 
-- ~preempt=lazy~ + ~threadirqs~ :: 开启惰性抢占与中断线程化，配合下文的 =@audio= 实时优先级消除低延迟音频 XRUN。
-- ~zswap.enabled=1~ + ~zswap.compressor=zstd~ :: 启用内存压缩缓存池（上限 35%），降低突发高负载下的磁盘 swap 写入。
-- ~kvm_intel.nested=1~ 等 KVM 参数 :: 开启嵌套虚拟化并静默未知 MSR 读写日志（因 =kvm_intel= 会被 udev 抢先加载，此类参数必须写在内核命令行而非 =/etc/modprobe.d= ）。
-- ~modprobe.blacklist=wacom,hid_uclogic~ :: 屏蔽内核自带数位板驱动，交由用户态的 =OpenTabletDriver= 接管。
+- ~resume=<uuid>~ :: 传裸 UUID（ *不可带 =UUID= 前缀* ：initrd 的 ~%uuid-rx~ 不匹配该前缀，带前缀会退化为按卷标查找并空等约 20 秒）。
+- ~preempt=lazy~ + ~threadirqs~ :: 惰性抢占与中断线程化，配合 =@audio= 实时优先级减少低延迟音频 XRUN。
+- ~zswap.enabled=1~ + ~zswap.compressor=zstd~ :: 启用内存压缩池（上限 35%）。
+- ~kvm_intel.nested=1~ 等 KVM 参数 :: 开启嵌套虚拟化并静默未知 MSR 日志（ =kvm_intel= 由 udev 抢先加载，参数必须写在内核命令行）。
+- ~modprobe.blacklist=wacom,hid_uclogic~ :: 屏蔽内核数位板驱动，交由用户态 =OpenTabletDriver= 接管。
 
 #+NAME: kernel-configs
 #+begin_src scheme
@@ -629,9 +612,7 @@ blue build
 (kernel linux-cachyos)
 
 (kernel-arguments
- (cons* ;; initrd 的 resume= 解析只认裸 UUID（gnu/system/uuid.scm 的 %uuid-rx 不匹配
-        ;; "UUID=" 前缀）；写成 UUID=<uuid> 会退化成按卷标查找，每次启动空等约 20 秒。
-        (string-append "resume=" %swap-uuid)
+ (cons* (string-append "resume=" %swap-uuid)
         "kvm_intel.nested=1"
         "kvm_intel.emulate_invalid_guest_state=0"
         "kvm.ignore_msrs=1"
@@ -662,7 +643,7 @@ blue build
 
 - *网络与外设模块* :: 开机自动加载 =ip_tables= / =iptable_nat= （供 Libvirt 与 Podman 容器网络兼容）、 =ntsync= （Wine/Proton 同步所需）、 =v4l2loopback= （OBS 虚拟摄像头）等内核模块。
 - *zswap-zstd 运行时切换* :: 内核命令行解析阶段早于 =zstd= 模块加载，因此启动初期 zswap 会先回退到内置压缩器；待 =kernel-module-loader= 就绪后，由单次服务 =zswap-zstd= 探测 =/proc/crypto= 并将压缩器平滑切换至 =zstd= （探测失败亦以 ~exit 0~ 放行，绝不阻断启动）。
-- *vfio-pci 预加载* :: =vfio-pci= 随开机模块列表预加载，供虚拟机直通非显卡类设备（USB 控制器等）使用。核显的 SR-IOV 虚拟功能已停用，没有任何规则再把 =00:02.x= 绑到该驱动。
+- *vfio-pci 预加载* :: =vfio-pci= 随开机模块列表预加载，供虚拟机直通非显卡类设备（如 USB 控制器）使用。
 - *kvmfr 共享内存设备* :: udev 规则把 =/dev/kvmfr[0-9]*= 的属组设为 =kvm= 。Guix 的 libvirt 在编译期固定了 ~-Dqemu_user=nobody -Dqemu_group=kvm~ ，特权 =libvirtd= 下 QEMU 一律以 =nobody:kvm= 运行，等同 NixOS 的 ~qemu.runAsRoot = false~ 。设备归属 =kvm= 组后 QEMU 与登录用户都能读写，重建后不需要手工 =chown= 。
 
 #+NAME: v4l2loopback-conf
@@ -709,7 +690,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 - *文件系统（ =fs.*= ）* :: 放宽 =inotify= 实例数与监听数上限（Electron 类应用每个进程会创建多个实例，默认 128 易被占满导致新建进程 =EMFILE= ），并放宽全局文件句柄上限，防止大型代码库编译或 IDE 索引时耗尽句柄。
 - *虚拟内存（ =vm.*= ）* :: 将 =page-cluster= 设为 0（契合 zswap 随机单页读写）、拉长脏页回写周期（ ~dirty_writeback_centisecs=1500~ ）以减少空闲 SSD 唤醒，并调高 =max_map_count= 满足现代游戏（Wine/Proton）需求。
 - *网络协议栈（ =net.*= ）* :: 启用 =BBR= 拥塞控制与 =fq= 队列调度，放大 TCP 读写缓冲上限以跑满高带宽延迟积（BDP）链路，并开启 IPv4/IPv6 转发供容器与虚拟机使用。
-- *kernel.sysrq* :: 开启全部 SysRq 功能（魔术键救急）。注意写成内核命令行参数 ~kernel.sysrq=1~ 内核并不认（实测 =/proc/sys/kernel/sysrq= 仍为 0），必须走 sysctl。
+- *kernel.sysrq* :: 开启全部 SysRq 功能（魔术键救急）。注意写成内核命令行参数 ~kernel.sysrq=1~ 内核并不认（实测 =/proc/sys/kernel/sysrq= 仍为 0），必须走 sysctl。不可写入已被移除的键（如 =kernel.sched_child_runs_first= ），否则 ~sysctl --load~ 返回非零，开机服务被判失败。
 
 #+NAME: sysctl-services
 #+begin_src scheme
@@ -746,14 +727,12 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
                         ("kernel.numa_balancing" . "0")
                         ("kernel.sched_autogroup_enabled" . "1")
-                        ;; kernel.sched_child_runs_first 已在内核 6.7 移除；写入不存在的键
-                        ;; 会让 sysctl --load 以 1 退出，sysctl one-shot 服务每次开机被判失败。
                         ("kernel.sysrq" . "1"))))
 #+end_src
 
 **** 音频实时优先级
 
-为 =@audio= 组成员授予高达 90 的 *RT 实时调度优先级（ =rtprio= ） * 与 * 无限制内存锁定（ =memlock= ）* ，供 PipeWire 及音游/DAW 锁定音频缓冲；同时将所有用户的单进程文件描述符上限（ =nofile= ）提升至 =1048576= 。
+为 =@audio= 组成员授予 90 的实时调度优先级（ =rtprio= ）与无限制内存锁定（ =memlock= ），并将所有用户单进程文件描述符上限（ =nofile= ）提至 =1048576= 。
 
 #+NAME: pam-limits-services
 #+begin_src scheme
@@ -845,7 +824,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 **** 固定 machine-id
 
-因根目录 =/= 在每次重启后清空，这里将 [[./information.scm][source/information.scm]] 中由用户名经 MD5 派生（ =generate-machine-id= ，第 16-22 行）的固定 =fixed-machine-id= 写入 =/etc/machine-id= ，防止日志系统或桌面组件在重启后将本机误判为全新设备。
+因根目录 =/= 在每次重启后清空，这里将 [[./information.scm][source/information.scm]] 中由用户名经 MD5 派生（ =generate-machine-id= ）的固定 =fixed-machine-id= 写入 =/etc/machine-id= ，防止日志系统或桌面组件在重启后将本机误判为全新设备。
 
 #+NAME: machine-id-service
 #+begin_src scheme
@@ -886,14 +865,10 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 **** /data 权限与 XDG 目录
 
-在系统激活阶段修正 =/data= 分区权限（ =0755= ），并根据 =%data-dirs= 清单在 =/data/<dir>= （源目录）与 =$HOME/<dir>= （挂载点）两侧同步创建目录、归正用户属主。
+在系统激活阶段将 =/data= 设为 =0755= ，并按 =%data-dirs= 在 =/data/<dir>= 与 =$HOME/<dir>= 两侧创建目录、修正属主。
 
 #+begin_quote
-*执行时机* ：activation 在 initrd 挂载 =/home= 之后、但 shepherd 挂载 =/data= 与 bind mount 之前运行（ =/data= 与 bind 都不是 ~needed-for-boot?~ ）。因此开机路径上对 =/data= 的 mkdir/chmod 落在根 tmpfs 上、随后被 =/data= 挂载覆盖，对 =$HOME/<dir>= 的操作也随后被 bind 覆盖；真正起作用的是 =blue rebuild= 期间的 reconfigure（那时 =/data= 与 bind 已经挂载），它的价值是补齐 =/data= 下的源目录。
-#+end_quote
-
-#+begin_quote
-*语法陷阱* ：下方 ~'#$%data-dirs~ 最外层的单引号 ~'~ 绝不可省。 ~#$%data-dirs~ 在构建期展开为括号列表，若缺少外层 quote，Guile 会将该列表当作函数调用（把第一个目录名当成运算符）并在激活阶段报错。
+*两处约束* ：activation 早于 =/data= 与 bind 挂载，开机路径的目录操作会被后续挂载覆盖，真正补齐源目录的是 =blue rebuild= ；下方 ~'#$%data-dirs~ 最外层单引号 ~'~ 不可省，否则构建期展开的列表会被 Guile 当作函数调用而报错。
 #+end_quote
 
 #+NAME: data-dirs-services
@@ -923,10 +898,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 **** 回收站放行（utab 注入）
 
-由于用户目录全部通过 Btrfs 子卷或 =bind-mount= 挂载，GLib（GVfs、Thunar 等 GUI 组件）默认会将此类挂载判定为「系统内部挂载（ =system internal= ）」并拒绝移入回收站。解除该限制需要用户态挂载选项 =x-gvfs-trash= ，但内核 ~mount(2)~ 并不认识该选项，而 Guix 挂载文件系统时直接走系统调用、不经过 ~mount(8)~ 写入 =/run/mount/utab= 。本服务在开机挂载完成后补齐这张表：
-
-- *mountinfo 解析与过滤* :: =/proc/self/mountinfo= 每行格式为 =ID 父 ID 主:次 root 挂载点 挂载选项 [可选字段……] - fstype 源 超级选项= 。按空格分词后，下标 =0= 为 =ID= 、 =3= 为 =root= 、 =4= 为挂载点，源设备位于独立分隔符 ~"-"~ 之后的第 2 个字段。脚本仅筛选 ~root != "/"~ （即子卷或 bind 挂载）且目标路径位于 =/data= 或 =$HOME= 下的记录，系统子卷（如 =/gnu= 、 =/var/lib= ）保持拒绝回收站。
-- *生成 utab 记录与模块导入* :: 按 =libmount= 规范向 =/run/mount/utab= 写入 ~ID=~ 、 ~SRC=~ 、 ~TARGET=~ 、 ~ROOT=~ 与 ~OPTS=x-gvfs-trash~ 字段，权限设为 =0644= 。所用 ~read-line~ 来自 ~(ice-9 rdelim)~ ，必须经 ~#:modules~ 注入 Shepherd 服务的顶层编译环境（gexp 内层的 ~use-modules~ 不参与 =.go= 编译期绑定）。
+Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」而禁用回收站；该限制需用户态选项 =x-gvfs-trash= ，但 Guix 挂载直接走 ~mount(2)~ 、不写 =/run/mount/utab= 。本服务在挂载完成后解析 =/proc/self/mountinfo= ，为子卷或 bind 挂载（ ~root != "/"~ ）且位于 =/data= 或 =$HOME= 下的挂载点写入 ~OPTS=x-gvfs-trash~ （ =0644= ），系统子卷（ =/gnu= 、 =/var/lib= 等）保持禁用。所用 ~read-line~ 来自 ~(ice-9 rdelim)~ ，必须经 ~#:modules~ 注入编译环境。
 
 #+NAME: trash-utab-services
 #+begin_src scheme
@@ -984,47 +956,18 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 网络栈围绕 *nftables 接口信任模型* 与 *Age 机密动态注入* 构建：
 
 - *防火墙模型* :: =nftables= 规则集在开机时一次性全局加载，入站流量默认丢弃（ ~policy drop~ ）；虚拟网桥 =virbr0= 与 =tailscale0= 默认位于 =trusted_ifaces= 白名单集合中，而无线网卡仅在连上可信 WiFi Profile（存于加密文件 =wifi-trust.age= ）时由 NetworkManager dispatcher 动态加入该集合。
-- *核心网络服务* :: 同时装配 =mihomo-daemon= （透明代理内核，数据目录位于 =/var/lib/mihomo= ）、 =openssh= （禁止密码登录，root 仅允许密钥认证）、 =tailscale= 以及 WiFi 默认关闭省电策略（ =wifi-powersave.conf= ）。
+- *核心网络服务* :: 装配 =mihomo-daemon= 透明代理（数据目录 =/var/lib/mihomo= ）与 =openssh= （禁用密码登录，root 仅允许密钥）、 =tailscale= 、WiFi 省电关闭配置 =wifi-powersave.conf= 。
 
 **** 服务装配
 
-=mihomo-run= 与 =nm-dispatcher-trusted-connection= 两份脚本需要注入 =/gnu/store= 下的绝对路径及机密文件路径，它们遵循同一套四步构建流水线：
-
-1. *抽离模板* :: 下方脚本块通过 ~:tangle ../tmp/<文件名>~ 输出至 =tmp/= 目录（与 =tmp/config.scm= 同级）。
-2. *引入构建输入* :: 用 ~(local-file "./<文件名>")~ 将模板纳入 store 构建输入；若路径由 ~string-append~ 动态拼成（如下方的 =secret= 辅助函数），则外包一层 ~assume-source-relative-file-name~ ，避免退化为按当前工作目录解析。
-3. *构建期渲染（ =render-script= ）* :: 通过 ~computed-file~ 将模板拷入输出路径，再用 ~substitute*~ 将形如 =@VAR@= 的占位符批量替换为真实 store 路径并赋予 =0555= 可执行权限。
-4. *系统激活落盘* :: =mihomo-run= 直接交由 Shepherd 执行；dispatcher 脚本与 WiFi 省电配置则由 activation 服务安装至 =/etc/NetworkManager/= 对应目录。
+=mihomo-run= 与 =nm-dispatcher-trusted-connection= 两份脚本通过同一条构建流水线注入 store 路径与密文路径：脚本块 tangle 至 =tmp/= → ~local-file~ 纳入构建输入（动态拼接路径须包 ~assume-source-relative-file-name~ ）→ ~render-script~ 用 ~computed-file~ + ~substitute*~ 将 =@VAR@= 占位符批量替换为真实路径并赋 =0555= → 交 Shepherd 直接执行或经 activation 安装至 =/etc/NetworkManager/= 。占位符按字面名匹配， *拼写错误不会触发构建期报错* ，增改时对照下方映射表核对。
 
 #+begin_quote
-*辅助函数与占位符契约* ：
-- =spec->pkg= （来自 =rosenthal utils packages= ）按包名字符串查找包对象； =pkg-bin= 在此基础上拼出包内二进制路径。此处仅 =gettext= 不在顶部 ~use-package-modules~ 之列，故只有它经 =spec->pkg= 查表。
-- 占位符替换按字面名字匹配， *构建期不对拼写错误的占位符报错* （写错会原样残留），增改时请核对下方两张映射表。
+*辅助函数* ： =spec->pkg= 与 =pkg-bin= （来自 =rosenthal utils packages= ）按包名查包对象并拼出 =/bin/= 路径；此处仅 =gettext= 不在 ~use-package-modules~ 之列，故经 =spec->pkg= 查表。
 #+end_quote
 
-- *=mihomo-run= 占位符映射表* ：
-
-| 占位符            | 构建期注入值                                                              |
-|-------------------+---------------------------------------------------------------------------|
-| =@AGE_BIN@=         | =age= 包的 =/bin/age=                                                         |
-| =@AGE_IDENTITY@=    | =/home/brokenshine/.local/share/keys/age= （运行期私钥路径）                |
-| =@CHMOD_BIN@=       | =coreutils= 包的 =/bin/chmod=                                                 |
-| =@ENVSUBST_BIN@=    | =gettext= 包的 =/bin/envsubst=                                                |
-| =@MIHOMO_BIN@=      | =mihomo= 包（ =rosenthal= 频道）的 =/bin/mihomo=                                |
-| =@MIHOMO_TEMPLATE@= | =/home/brokenshine/.config/mihomo/config.yaml= （由不可变层 dotfiles 部署） |
-| =@MKDIR_BIN@=       | =coreutils= 包的 =/bin/mkdir=                                                 |
-| =@MV_BIN@=          | =coreutils= 包的 =/bin/mv=                                                    |
-| =@SED_BIN@=         | =sed= 包的 =/bin/sed=                                                         |
-| =@SUBS_CIPHER@=     | =dotfiles/mutable/tools/secrets= 下的 =mihomo-subscriptions.age= 密文         |
-
-- *=nm-dispatcher-trusted-connection= 占位符映射表* ：
-
-| 占位符                       | 构建期注入值                                            |
-|------------------------------+---------------------------------------------------------|
-| =@AGE_BIN@=                    | =age= 包的 =/bin/age=                                       |
-| =@AGE_IDENTITY@=               | =/home/brokenshine/.local/share/keys/age=                 |
-| =@GREP_BIN@=                   | =grep= 包的 =/bin/grep=                                     |
-| =@NFT_BIN@=                    | =nftables= 包的 =/sbin/nft=                                 |
-| =@TRUSTED_CONNECTIONS_CIPHER@= | =dotfiles/mutable/tools/secrets= 下的 =wifi-trust.age= 密文 |
+- *=mihomo-run= 占位符映射* ： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@CHMOD_BIN@= / =@MKDIR_BIN@= / =@MV_BIN@= （ =coreutils= 各命令）、 =@ENVSUBST_BIN@= （ =gettext= 包）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SED_BIN@= （ =sed= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。
+- *=nm-dispatcher-trusted-connection= 占位符映射* ： =@AGE_BIN@= 与 =@AGE_IDENTITY@= 同上，另有 =@GREP_BIN@= （ =grep= ）、 =@NFT_BIN@= （ =nftables= 包 =/sbin/nft= ）、 =@TRUSTED_CONNECTIONS_CIPHER@= （同目录 =wifi-trust.age= ）。
 
 #+NAME: networking-services
 #+begin_src scheme :noweb yes
@@ -1127,7 +1070,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 =mihomo= 的配置模板由不可变层 dotfiles 部署至 =~/.config/mihomo/config.yaml= ，其中订阅链接以 =$MIHOMO_SUB_ONE= / =$MIHOMO_SUB_TWO= 环境变量占位。本启动包装脚本负责在运行期补齐真实订阅并拉起守护进程：
 
 - *渲染与启动流* :: 解密 =mihomo-subscriptions.age= 密文并导出环境变量 → 调用 =envsubst= 将订阅注入 =/var/lib/mihomo/config.yaml= （权限收敛为 =0600= ， =DATA_DIR= 可由同名环境变量覆盖以便离线 mock 测试）→ ~exec~ 启动 =mihomo= 。
-- *降级容错设计* :: 若私钥缺失或解密失败，脚本降级为空订阅启动（保证基础直连网络可用），避免触发 Shepherd 无限重启；但模板缺失与 envsubst 渲染失败均以退出码 1 终止，宁可重启也不带破配置运行。订阅字段按 ~KEY="value"~ 提取注入（容忍 =export = 前缀），不 ~eval~ 解密内容。
+- *降级容错设计* :: 若私钥缺失或解密失败，脚本降级为空订阅启动（保证基础直连网络可用），避免触发 Shepherd 无限重启；但模板缺失与 envsubst 渲染失败均以退出码 1 终止，宁可重启也不带破配置运行。订阅字段按 ~KEY="value"~ 提取注入（容忍 =export= 前缀），不 ~eval~ 解密内容。
 - *更换订阅命令* :: 执行 ~secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"~ （或 ~secrets edit~ ）后，运行 ~sudo herd restart mihomo-daemon~ 即可生效。
 
 #+NAME: mihomo-run
@@ -1177,7 +1120,7 @@ exec "$MIHOMO_BIN" -d "$DATA_DIR" -f "$OUT"
 
 **** NM dispatcher 脚本
 
-当无线网卡连接状态变化时，NetworkManager 会以 root 身份调用 =/etc/NetworkManager/dispatcher.d/10-trusted-ssid= ，并通过参数传入 =<接口名> <action>= 、通过环境变量传入 =CONNECTION_ID= （NM Profile 名称）：
+无线网卡连接状态变化时，NetworkManager 会以 root 身份调用 =/etc/NetworkManager/dispatcher.d/10-trusted-ssid= ，并通过参数传入 =<接口名> <action>= 、通过环境变量传入 =CONNECTION_ID= （NM Profile 名称）：
 
 - *动态集合切换* :: 仅处理无线接口（存在 =/sys/class/net/$IFACE/wireless= ，有线与虚拟接口直接退出）。在 ~up~ 事件下，脚本在内存管道中解密 =wifi-trust.age= 并精确匹配 =CONNECTION_ID= ，命中则将无线接口加入 nftables 的 =trusted_ifaces= 集合；未命中或触发 ~down~ 事件时立即从集合中移除。
 - *安全降级与日志* :: 私钥或密文不可读时一律按「不可信网络」处理（移出集合），不阻断正常联网；运行日志输出至 stderr，可按 =trusted-ssid:= 前缀在 =/var/log/messages= 中检索。
@@ -1245,11 +1188,10 @@ esac
 
 **** nftables 规则集
 
-防火墙基础规则集在开机时整体加载一次，运行期仅由上方 dispatcher 脚本原子增删 =trusted_ifaces= 集合成员（不在运行期执行 ~flush ruleset~ ）：
+防火墙规则集开机整体加载一次，运行期仅由 dispatcher 脚本原子增删 =trusted_ifaces= 成员：
 
-- *入站与转发控制* :: 默认丢弃所有未匹配入站包，放行已建立连接、本地回环、DHCP/ICMP 基础协议以及 Tailscale WireGuard 直连端口（UDP =41641= ），不可信网络下也能获取地址与打洞。
-- *虚拟机 NAT* :: 为 =virbr0= 网桥配置出站 masquerade 伪装（排除 =224.0.0.0/4= 组播与 =255.255.255.255/32= 广播地址），供 Libvirt 虚拟机访问外网。
-- *Waydroid 网桥* :: =waydroid0= 与 =virbr0= 同属本地容器/虚拟机网桥，一并列入 =trusted_ifaces= 集合；否则容器内 Android 向网关发的 DHCP/DNS 请求会被 =input= 链丢弃，出向流量也会被 =forward= 链丢弃。
+- *入站与转发* :: 默认拒绝未匹配入站包，放行已建立连接、本地回环、DHCP/ICMP 与 Tailscale（UDP =41641= ）； =input= 链末条无条件 ~reject~ 覆盖剩余全部包（上方 ~policy drop~ 不可达，仅表意图）。
+- *虚拟网桥* :: =virbr0= 与 =waydroid0= 同在 =trusted_ifaces= 集合内，并为 =virbr0= 配置出站 masquerade（排除组播与广播地址）。
 
 #+NAME: nftables-conf
 #+begin_src conf :tangle ../tmp/nftables.conf
@@ -1280,7 +1222,6 @@ iifname @trusted_ifaces accept
 
 udp dport 41641 accept
 
-# 末条 reject 无匹配条件、已覆盖全部剩余包；上方 policy drop 不可达，仅表意图
 reject with icmpx type port-unreachable
 }
 
@@ -1347,22 +1288,23 @@ iifname "virbr0" oifname != "virbr0" masquerade
 
 **** tuned 调优与电源档位
 
-电源调优交给上游 =tuned= 守护进程（Red Hat 出品，Fedora 41+ 的默认方案），不再自写切换脚本。四个针对本机的 profile（ =source/files/tuned/= ）以声明式 INI 描述各档位参数， =tuned-ppd= 兼容层提供 =net.hadess.PowerProfiles= D-Bus 接口以顶替 =power-profiles-daemon= （两者 Shepherd provision 同名，不可同时启用服务）， =powerprofilesctl= 与桌面电源档 UI 继续可用，并按电池或插电状态自动换档。原「AC 电源联动」的 udev 规则、 =ac-power-init= 开机服务与 =ac-power-profile= 脚本已退役：
+电源调优由 =tuned= 守护进程（来自 =jeans= 频道，确保读取 =/etc/tuned= 下的 activation 产物）负责。四个针对本机的 profile（位于 =source/files/tuned/= ）以声明式 INI 描述各档位参数； =tuned-ppd= 兼容层提供 =net.hadess.PowerProfiles= D-Bus 接口以承接 =powerprofilesctl= 与桌面电源档 UI（与 =power-profiles-daemon= 的 Shepherd provision 同名，不可同时启用服务）：
 
-| 调优维度                        | 插电（ =redmibook-ac= ）                 | 电池（ =redmibook-battery= ）              |
-|---------------------------------+------------------------------------------+--------------------------------------------|
-| *PPD 档位映射*                  | =performance=                            | =power-saver= （电池时 balanced 降档至此） |
-| *WiFi 省电（动态探测无线口）*   | ~power_scheme=1~ （active，低延迟）      | ~power_scheme=3~ （低功耗）                |
-| *CPU EPP（intel_pstate）*       | =performance=                            | =power=                                    |
-| *EC 散热档（platform_profile）* | =balanced= （ =redmibook-ac= ）／ =performance= （ =redmibook-ac-performance= ） | =low-power= （EC 降噪省电）                |
-| *Intel P-State 频率下限与加速*  | ~min_perf_pct=30~ / ~dynamic_boost=1~    | ~min_perf_pct=8~ / =0=                     |
-| *调度器与定时器迁移*            | ~power_efficient=N~ / ~migration=0~      | ~Y~ / =1= （聚拢唤醒）                     |
-| *PCIe ASPM 策略*                | =performance=                            | =powersupersave=                           |
-| *核心 PCI 设备 Runtime PM*      | =on= （核显、NVMe、网卡常开不进 D3）     | =auto=                                     |
-| *声卡省电（ =snd_hda_intel= ）* | =0= （零延迟，消除爆音）                 | =10= （10 秒空闲挂起）                     |
-| *KSM 同页内存合并*              | 开启（ ~run=1~ ，每次扫 200 页 / 50 ms） | 关闭（ ~run=0~ ）                          |
+| 调优维度                        | 插电（ =redmibook-ac= ）                                                         | 电池（ =redmibook-battery= ）                                     |
+|---------------------------------+----------------------------------------------------------------------------------+-------------------------------------------------------------------|
+| *PPD 档位映射*                  | =balanced= （ =performance= 映射 =redmibook-ac-performance= ）                   | =balanced= （ =power-saver= 映射 =redmibook-battery-powersave= ） |
+| *CPU EPP（intel_pstate）*       | =performance=                                                                    | =power=                                                           |
+| *EC 散热档（platform_profile）* | =balanced= （ =redmibook-ac= ）／ =performance= （ =redmibook-ac-performance= ） | =low-power= （EC 降噪省电）                                       |
+| *Intel P-State 频率下限与加速*  | ~min_perf_pct=30~ / ~dynamic_boost=1~                                            | ~min_perf_pct=8~ （ =redmibook-battery-powersave= 为 =5= ） / =0= |
+| *定时器迁移（timer_migration）* | =0=                                                                              | =1= （聚拢唤醒）                                                  |
+| *PCIe ASPM 策略*                | =performance=                                                                    | =powersupersave=                                                  |
+| *核心 PCI 设备 Runtime PM*      | =on= （核显、NVMe、网卡常开不进 D3）                                             | =auto=                                                            |
+| *声卡省电（ =snd_hda_intel= ）* | =0= （零延迟，消除爆音）                                                         | =10= （10 秒空闲挂起）                                            |
+| *KSM 同页内存合并*              | 开启（ ~run=1~ ，每次扫 200 页 / 50 ms）                                         | 关闭（ ~run=0~ ）                                                 |
 
-=tuned-ppd= 的 =sysfs-acpi-monitor= （Fn 键改 EC 档时反向同步 PPD 档）保持关闭：它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险，且该特性上游标注 experimental。另注： =balanced-performance= / =performance= 两档原本被上游驱动的 EC 供电类型探测拦下——驱动要求 EC 回报 =CIRCULARHOLE= 而本机只有 Type-C，且 7.3 的驱动不校验 EC 返回码，探测结果落在白名单外。=machines/patches/= 的内核补丁改为只判断是否插电后，=performance= 档恢复可用，由 =redmibook-ac-performance= 承担；=balanced-performance= 没有对应的 PPD 档位，不单独映射。另注：tuned-ppd 要求 AC 与 DC 两套映射各自单射，同一电源状态下三个 PPD 档位必须指向三个不同的 TuneD profile，否则启动时抛 =Duplicate profile mapping= 并退出。电池侧因此另设 =redmibook-battery-powersave= 承担 =power-saver=，与 =redmibook-battery= 的差别仅是 CPU 频率下限。
+- *关闭 =sysfs-acpi-monitor=* :: 该特性（Fn 键改 EC 档时反向同步 PPD 档）在上游标注为 experimental，且它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险。
+- *=performance= 档前提* :: =source/files/kernel/machines/patches/= 中的内核补丁让 =bitland-mifs-wmi= 驱动按插电状态放行 =performance= 档，供 =redmibook-ac-performance= 使用； =balanced-performance= 无对应 PPD 档位，不单独映射。
+- *电池侧双 profile 约束* :: =tuned-ppd= 要求 AC 与 DC 两套映射各自单射（同一电源状态下三个 PPD 档位必须指向不同的 TuneD profile，否则启动时抛 =Duplicate profile mapping= 并退出）。电池侧因此另设 =redmibook-battery-powersave= 承担 =power-saver= ，与 =redmibook-battery= 相比将 =min_perf_pct= 降至 =5= ，且不显式写入网卡 PCI 电源策略与 KSM。
 
 #+NAME: tuned-services
 #+begin_src scheme
@@ -1438,7 +1380,7 @@ PPD 档位本身仍由电源事件驱动。tuned-ppd 只负责把「PPD 档位 +
 
 **** USB autosuspend 策略
 
-采用内核原生 USB runtime PM：设备无流量满 600 秒自动挂起（功耗降至 µA 级），有输入或流量时即时唤醒。相比监听熄屏信号，该方案在熄屏播放或下载时不会误断外设，也无需常驻轮询进程。白名单按 =VID:PID= 持久放行（ =control=on= ），命中即通过 =GOTO="usb_pm_end"= 跳过全局规则（查 =/sys/bus/usb/devices/*/= 下的 =idVendor= / =idProduct= 获取设备标识）。代码中用 ~string-append~ 逐行拼接而非反斜杠续行，避免 Noweb 展开时的缩进把前导空格混入生成的 udev 规则：
+采用内核原生 USB runtime PM：设备空闲 600 秒自动挂起，有输入或流量时唤醒。白名单按 =VID:PID= 设为 =control=on= 并跳至 =usb_pm_end= （标识查 =/sys/bus/usb/devices/*/= 下 =idVendor= 与 =idProduct= ）；代码以 ~string-append~ 逐行拼接，避免 Noweb 缩进混入规则文件：
 
 #+NAME: usb-power-services
 #+begin_src scheme
@@ -1448,9 +1390,7 @@ PPD 档位本身仍由电源事件驱动。tuned-ppd 只负责把「PPD 档位 +
         "96-usb-autosuspend.rules"
         (plain-file "96-usb-autosuspend.rules"
                     (string-append
-                     "# USB runtime PM：空闲 600s 挂起、有活动即时唤醒（内核 autosuspend），\n"
-                     "# 替代已退役的 usb-power-watch 熄屏守护。白名单按 VID:PID 持久放行，\n"
-                     "# 命中即 GOTO 跳过全局规则；某设备唤醒体验差时仿照注释行添加。\n"
+                     "# USB runtime PM：空闲 600s 挂起；白名单按 VID:PID 放行（仿下方注释行添加）。\n"
                      "#ACTION==\"add\", SUBSYSTEM==\"usb\", ATTR{idVendor}==\"28e9\", ATTR{idProduct}==\"31ff\", ATTR{power/control}=\"on\", GOTO=\"usb_pm_end\"\n"
                      "ACTION==\"add\", SUBSYSTEM==\"usb\", TEST==\"power/control\", ATTR{power/control}=\"auto\", ATTR{power/autosuspend}=\"600\"\n"
                      "LABEL=\"usb_pm_end\"\n")))))
@@ -1559,7 +1499,7 @@ DEVICESCAN -a -o on -S on -n standby,q -s (S/../.././02|L/../../6/03)
 
 **** nix-ld 运行时库
 
-Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预编译二进制（如部分闭源 CLI、AppImage 或 Python 二进制轮子）往往因找不到动态链接器与基础共享库而无法启动。此处通过 =nix-ld= 暴露统一的系统级动态库集合（涵盖工具链、图形多媒体、加密安全与 WebKitGTK 等）。
+通过 =nix-ld= 暴露系统级动态链接器与共享库集合，供第三方预编译二进制（闭源 CLI、AppImage、Python 轮子等）在 Guix 的非 FHS 布局下直接运行。
 
 #+NAME: nix-ld-services
 #+begin_src scheme
@@ -1604,9 +1544,9 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 
 装配容器与虚拟机运行服务：
 
-- *Libvirt + QEMU/KVM* :: 启用 =libvirtd= 与 =virtlogd= ，建立 =virbr0= 虚拟网桥（ =192.168.10.1/24= ），并由专属的 =dnsmasq= 实例为虚拟机分配 DHCP 地址池。
-- *Rootless Podman* :: 为当前用户分配 =100000= 起的 65536 个从属 UID/GID（ =subuids= / =subgids= ），支持免 root 运行容器。
-- *Waydroid* :: 由 jeans 频道的 =waydroid-service-type= 提供 root 容器守护进程（ =waydroid container start= ）。其 D-Bus 系统总线策略与 activation 文件经 =dbus-root-service-type= 装进 =/etc/dbus-1= ；容器网桥 =waydroid0= 由下方 nftables 的可信接口集合放行； =libgbinder= 的协议映射由本块安装的 =/etc/gbinder.d/waydroid.conf= 指定为 =aidl2= / =hidl= （库内置默认是更老的 =aidl= ，与 Android 11+ 镜像不匹配）。守护进程随开机启动，首次使用前须先手动执行 =sudo waydroid init= 下载 Android 镜像。
+- *Libvirt + QEMU/KVM* :: =libvirtd= 与 =virtlogd= 常驻， =virbr0= 网桥为 =192.168.10.1/24= ，专属 =dnsmasq= 为虚拟机分配 DHCP。
+- *Rootless Podman* :: 为用户分配 =100000= 起共 65536 个从属 UID/GID（ =subuids= / =subgids= ），支持免 root 运行容器。
+- *Waydroid* :: 系统层 =waydroid-service-type= 提供 root 容器守护，D-Bus 策略与 =/etc/gbinder.d/waydroid.conf= （协议映射 =aidl2= / =hidl= ）经 etc 服务落盘；首次使用须手动执行 =sudo waydroid init= 下载镜像。
 
 #+NAME: virtualization-services
 #+begin_src scheme
@@ -1683,9 +1623,12 @@ Guix 采用非 FHS 的 =/gnu/store= 路径布局，直接下载的第三方预�
 基于 Guix 官方的 =%desktop-services= 进行裁剪与扩展，装配围绕 =Niri= 的系统级桌面服务：
 
 - *会话与登录（Greetd + Elogind）* :: 移除默认的 GDM 与 mingetty，改由 =greetd= 在 =TTY7= 自动拉起 ~dbus-run-session niri --session~ ，登出后回落至 =tuigreet= 终端登录界面。 =elogind= 侧将单击电源键与外接电源合盖设为锁屏（ =lock= ），长按电源键沿用 =elogind= 默认的 =ignore= 。
-- *Guix 守护进程调优* :: 绑定本地代理（ =127.0.0.1:7890= ）加速源码与 substitute 拉取，并将 ~--gc-keep-outputs~ 设为 =no= （ ~--gc-keep-derivations~ 保持 =guix-daemon= 默认的 =yes= ）。
+- *Guix 守护进程调优* :: 绑定本地代理 =127.0.0.1:7890= 加速源码与 substitute 拉取； ~--gc-keep-outputs~ 设为 =no= ， ~--gc-keep-derivations~ 沿用默认 =yes= 。
 - *生物识别认证（Goodix 指纹）* :: 将自定义编译的 =fprintd-next= 的 =pam_fprintd.so= 以 ~sufficient~ 策略插入 =greetd= 、 =login= 与 =polkit-1= 的 PAM 认证链首位（指纹通过即放行，失败回退密码； =sudo= / =su= 保持纯密码认证，避免终端输入密码时与指纹扫描器互相抢占并耗尽设备重试次数）。
-- *密钥服务（oo7 Secret Service）* :: 以 =oo7= 替换 =gnome-keyring= 提供 =org.freedesktop.secrets= 。 =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链，auth 阶段暂存登录密码，session 阶段带 ~auto_start~ 把密码递给 daemon；daemon 未起时拉起 =oo7-daemon-login= helper 持密码等待 120 秒，等 =oo7-daemon= 启动后取走并解锁钥匙串。 =passwd= 的 password 链挂同一模块，改密码时同步重加密钥匙串。旧 gnome-keyring 钥匙串文件由 daemon 首次解锁时自动迁移为 oo7 格式。本机用 =initial-session-user= 自动登录，auth 链不执行， =pam_oo7= 拿不到密码。钥匙环密码改由 =secrets= 工具保管（age 密文随仓库、私钥留本机），niri 启动脚本用 ~printf '%s' "$pw" | oo7-daemon --login~ 经 stdin 交给 daemon 自动解锁 login 集合（非终端 stdin 下 daemon 把整个输入当密码，不能带换行）；取不到密码或实例竞争失败时回退到交互解锁。交互解锁需要 =org.gnome.keyring.SystemPrompter= 服务。 =gcr= 4 已删掉独立的 =gcr-prompter= 与 =SystemPrompter= 服务，改由 nosDShell 的 =keyringprompter= 基于 =gcr= 4 的 =GcrSystemPrompter= 在 shell 进程内提供该服务，需要时弹出解锁窗口，因此 Home 包不再锁 =gcr@3.41.2= 。前提是 nosDShell 常驻运行；shell 未起时 oo7 的 =Prompt= 无人应答，触碰钥匙串的程序会阻塞到 shell 就绪。
+- *密钥服务（oo7 Secret Service）* :: 由 =oo7= 提供 =org.freedesktop.secrets= 服务。
+  - *PAM 链路* ： =pam_oo7.so= 以 ~optional~ 策略挂入 =greetd= / =login= 的 auth 与 session 链（session 阶段带 ~auto_start~ ，daemon 未起时由 =oo7-daemon-login= helper 持密码等待 120 秒），并挂入 =passwd= 的 password 链以便改密码时同步重加密钥匙串。
+  - *自动登录解锁* ：本机使用 =initial-session-user= 自动登录，不经过 PAM auth 链。钥匙环密码由 =secrets= 工具保管，niri 启动脚本通过 ~printf '%s' "$pw" | oo7-daemon --login~ 经 stdin 解锁 login 集合（非终端 stdin 下整个输入均视为密码，不可带换行）；取不到密码或实例竞争失败时回退到交互解锁。
+  - *交互解锁弹窗* ：交互解锁依赖 =org.gnome.keyring.SystemPrompter= 服务，由 =nosDShell= 的 =keyringprompter= 基于 =gcr= 4 的 =GcrSystemPrompter= 在 shell 进程内提供。 =nosDShell= 未运行时 oo7 的 =Prompt= 无人应答，访问钥匙串的程序会阻塞至 shell 就绪。
 - *内存与温控保护* :: 启用 =earlyoom= （优先回收浏览器、Electron 与社交软件进程，保护合成器、音频栈与 Emacs 守护进程）以及 =thermald= 自适应散热管理。
 - *外设与挂载细节* :: 补充 =udisks2= 的 =ntfs3= 内核驱动挂载参数白名单，并在 =/etc/hosts= 中屏蔽 LinuxQQ 的自动更新检测域名。
 - *键盘映射（Kanata）* :: 用上游 =kanata-service-type= 以系统服务常驻：服务自带 =/dev/uinput= 的 udev 规则（ =99-kanata.rules= ）与专用 =uinput= 组，并给启动命令加 =--no-wait= ，避免退出时停在交互提示上导致 Shepherd 无法重启。注意该规则会把 =/dev/uinput= 的属组从 =input= 改为 =uinput= ，sunshine 这类靠 group 访问的设备会退到 uaccess ACL。键位表由 =source/config.org= 的 kanata 块 tangle 到 =tmp/kanata-laptop.kbd= 。
@@ -1854,7 +1797,7 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
 
 **** hibernate polkit 规则
 
-由于上方将 =elogind= 的硬件电源与休眠按键设为 =ignore= ，桌面环境触发的挂起与休眠请求需经 Polkit 鉴权。本规则（JavaScript 语法，由 =polkitd= 求值）允许当前本地活跃会话的用户免密执行挂起、休眠与混合睡眠操作。
+桌面环境经 logind 触发挂起与休眠请求需 Polkit 鉴权（挂起键与休眠键已在上方 =elogind= 设为 =ignore= ）。本规则（JavaScript，由 =polkitd= 求值）允许本地活跃会话用户免密执行挂起、休眠与混合睡眠。
 
 #+NAME: 50-hibernate.rules
 #+CAPTION: polkit 规则：本地活跃用户放行 login1 休眠/挂起相关 action
@@ -1979,7 +1922,7 @@ polkit.addRule(function(action, subject) {
    ;; 文件管理
    "disktree-bin"
    "lxqt-archiver"
-   "lxqt-menu-data"                        ;PCManFM-Qt「打开方式→其他应用」的 menu-cache 菜单定义
+   "lxqt-menu-data"
    "pcmanfm-qt"
 
    ;; XDG 相关组件
@@ -2005,7 +1948,7 @@ polkit.addRule(function(action, subject) {
 
 *** 终端相关软件包
 
-现代化命令行效率工具链，包含 =Tmux= / =herdr= 终端复用、 =Atuin= 历史记录、 =Starship= 提示符以及 =ripgrep= / =fd= / =eza= / =fzf= / =zoxide= 等高频检索导航工具。
+现代化命令行效率工具链，包含 =Tmux= / =herdr= 终端复用、 =Atuin= 历史记录、 =Starship= 提示符以及 =ripgrep= / =fd= / =eza= / =fzf= / =zoxide= 等高频检索导航工具。注意不装独立 =binutils= ：它的 =bin/ld= 会盖掉 =gcc-toolchain= 的 =ld-wrapper= ，链接产物缺 RUNPATH（ =objdump= / =readelf= 等工具已由 =gcc-toolchain= 传递的 =binutils= 提供）。
 
 #+NAME: terminal-packages-list
 #+begin_src scheme
@@ -2025,9 +1968,6 @@ polkit.addRule(function(action, subject) {
    "tmux-xpanes"
 
    ;; 命令行工具
-   ;; 不要显式装 binutils：它自己的 bin/ld 会盖掉 gcc-toolchain 的 ld-wrapper，
-   ;; 用 profile 的 gcc 链接第三方库时产物会缺 RUNPATH、运行时找不到 .so。
-   ;; objdump/readelf/as/nm 由 gcc-toolchain 传递的 binutils 提供（同版本同命令集）。
    "bat"
    "du-dust"
    "eza"
@@ -2052,7 +1992,6 @@ polkit.addRule(function(action, subject) {
    "ditaa"
    "godot"
    "go"
-   "guix-jupyter"
    "figlet"
    "graphviz"
    "jdtls-bin"
@@ -2191,6 +2130,7 @@ polkit.addRule(function(action, subject) {
    ;; 娱乐
    "gamemode"
    "gamescope"
+   "lzsync"
    "mangohud"
 
    "deltalazer-bin"
@@ -2222,7 +2162,7 @@ polkit.addRule(function(action, subject) {
 
 生成 =~/.config/fish/conf.d/10-source.fish= 启动配置与 =foreign-env= 兼容函数。模板块（ ~<<fish-cfg>>~ ）通过 =rosenthal= 频道的 ~computed-substitution-with-inputs~ 渲染：
 
-- *占位符自动寻址* :: 模板中的 ~$$bin/程序名$$~ 并非 Fish 语法，而是构建期路径占位符；构建器会在 ~specs->pkgs~ 列出的包目录中查找 =bin/程序名= 并替换为对应的 =/gnu/store/……= 绝对路径（未找到则直接在构建期报错终止）。
+- *占位符自动寻址* :: 模板中的 ~$$bin/程序名$$~ 是构建期路径占位符（不属于 Fish 语法）；构建器会在 ~specs->pkgs~ 列出的包目录中查找 =bin/程序名= 并替换为对应的 =/gnu/store/……= 绝对路径（未找到则直接在构建期报错终止）。
 - 为什么用 ~specs->pkgs~ :: 占位符替换函数要求传入纯 =<package>= 对象列表，而 Guix 官方的 ~specifications->packages~ 在遇到带输出分支的包时会返回 ~(package output)~ 二元组，因此这里使用 =rosenthal= 提供的 ~specs->pkgs~ 。
 - *交互式守卫* :: =10-source.fish= 以 ~status is-interactive~ 包裹，只在交互式终端加载补全与提示符。
 
@@ -2281,16 +2221,16 @@ end
   - 右侧 =Right Alt= → 按住激活 =fn= 层（ ~layer-while-held fn~ ）
 - *Fn 扩展层映射（按住 =Right Alt= 触发）* ：
 
-| 物理键区                                 | Fn 层输出               | 对应外接小键盘设计                      |
-|------------------------------------------+-------------------------+-----------------------------------------|
-| =Q W E R T Y U I O P=                      | =1 2 3 4 5 6 7 8 9 0=     | 列 4 的 Fn 层接管整排数字               |
-| =A S D F G=                                | =F1 F2 F3 F4 F5=          | 列 3 的 Fn 层左半接管 F1–5              |
-| =H J K L=                                  | =[ ] ; '=                 | 列 2 的 Fn 层右半接管符号               |
-| =Z X C V B N M=                            | =F6 F7 F8 F9 F10 F11 F12= | 列 2 的 Fn 层接管 F6–12                 |
+| 物理键区                                       | Fn 层输出                 | 对应外接小键盘设计                      |
+|------------------------------------------------+---------------------------+-----------------------------------------|
+| =Q W E R T Y U I O P=                          | =1 2 3 4 5 6 7 8 9 0=     | 列 4 的 Fn 层接管整排数字               |
+| =A S D F G=                                    | =F1 F2 F3 F4 F5=          | 列 3 的 Fn 层左半接管 F1–5              |
+| =H J K L=                                      | =[ ] ; '=                 | 列 2 的 Fn 层右半接管符号               |
+| =Z X C V B N M=                                | =F6 F7 F8 F9 F10 F11 F12= | 列 2 的 Fn 层接管 F6–12                 |
 | 物理 =Tab= （Base 层短按 =Tab= / 长按 =Esc= ） | =Esc=                     | 小键盘左上角键位                        |
-| 物理 =CapsLock= （现 左 =Ctrl= ）            | =CapsLock=                | 在 Fn 层保留大小写锁定                  |
-| =Backspace= / =Enter=                        | =-= / =\=                   | 小键盘 Backspace 位、Enter 位的 Fn 层值 |
-| 物理 =L_Ctrl= / =L_Win= / =L_Alt=              | =L_Alt= / =`= / =L_Ctrl=      | 小键盘 Fn 层底行左三（Ctrl/Alt 对调）   |
+| 物理 =CapsLock= （现 左 =Ctrl= ）              | =CapsLock=                | 在 Fn 层保留大小写锁定                  |
+| =Backspace= / =Enter=                          | =-= / =\=                 | 小键盘 Backspace 位、Enter 位的 Fn 层值 |
+| 物理 =L_Ctrl= / =L_Win= / =L_Alt=              | =L_Alt= / =`= / =L_Ctrl=  | 小键盘 Fn 层底行左三（Ctrl/Alt 对调）   |
 
 #+begin_src conf :tangle ../tmp/kanata-laptop.kbd
 (defcfg
@@ -2330,7 +2270,7 @@ lalt grv  lctl _  _  _  _  _)
 以 ~emacs --fg-daemon~ 守护进程方式常驻后台，配置源为 UniEmacs 子模块（ ~dotfiles/mutable/emacs/.config/emacs/~ ），插件包与辅助 CLI 隔离在专属 profile 中：
 
 - *共享 Manifest 片段* :: 下方的 =emacs-packages= 代码块展开的是完整配置字段 ~(packages (specifications->manifest '(……)))~ （因为该字段要求传入 manifest 对象而非普通包列表；插件清单与 UniEmacs =profiles/ide.el= 的 =self:profile-packages= 对齐，其中 =embark-consult= 随 =emacs-embark= 一并提供）。
-- *双前端共用* :: =home-emacs-service-type= （ =emacs-next-pgtk= ）与 =home-neomacs-service-type= 共同引用 ~<<emacs-packages>>~ ，约 50 个包只需在一处维护。
+- *双前端共用* :: =home-emacs-service-type= （ =emacs-next-pgtk= ）与 =home-neomacs-service-type= 共同引用 ~<<emacs-packages>>~ ，全部插件与辅助工具只需在一处维护。
 
 #+NAME: emacs-services
 #+begin_src scheme :noweb yes
@@ -2431,7 +2371,14 @@ lalt grv  lctl _  _  _  _  _)
 
 **** 桌面常驻组件
 
-集中声明桌面辅助与容器会话守护进程： =oo7-daemon= （freedesktop Secret Service 服务端，随 =graphical-session= 拉起；本机自动登录下 PAM auth 链不执行、拿不到密码，login 钥匙环由 niri 启动脚本用 =secrets= 里的密码经 =oo7-daemon --login= 自动解锁，失败时经 nosDShell keyringprompter 交互解锁）、 =kdeconnect= （默认不自启，按需拉起）、 =mpris-proxy= （蓝牙耳机媒体键转发）、 =poweralertd= （低电量通知）、 =clipsync= （X11/Wayland 剪切板双向桥接）与 =waydroid-session= ：
+集中声明桌面辅助与容器会话守护进程：
+
+- =oo7-daemon= :: freedesktop Secret Service 服务端，随 =graphical-session= 拉起；自动登录下 PAM auth 链不执行，login 钥匙环由 niri 启动脚本经 =oo7-daemon --login= 用 =secrets= 密码解锁，失败时由 nosDShell keyringprompter 交互解锁。
+- =kdeconnect= :: 默认不自启，按需拉起。
+- =mpris-proxy= :: 蓝牙耳机媒体键转发。
+- =poweralertd= :: 低电量通知；带 ~-s~ 参数跳过启动事件通知（登录时通知服务尚未就绪，发送失败会让进程退出并被禁用）。
+- =clipsync= :: X11/Wayland 剪切板双向桥接。
+- =waydroid-session= :: 用户态 Waydroid 会话守护。
 
 =oo7-daemon= 同时被 oo7 包自带的 D-Bus 激活文件（ =org.freedesktop.secrets.service= ）和本服务拉起。激活发生在会话启动时，本服务因要在 =graphical-session= 之后才启动，通常晚几百毫秒，于是抢不到总线名并以 =NameTaken= 退出。这里声明为 =one-shot= ：抢不到名时退出按正常收尾处理，Shepherd 记为 stopped 而不是反复重启后禁用；激活实例若被回收，下一次有程序请求 Secret Service 时会再被激活。
 
@@ -2461,8 +2408,6 @@ lalt grv  lctl _  _  _  _  _)
                                             #:requirement '(graphical-session))
 
                        (home-daemon-service 'poweralertd
-                                            ;; -s：跳过启动事件的状态通知。登录时通知服务
-                                            ;; 还没就绪，发送失败会让进程以 1 退出并被禁用。
                                             (list (file-append poweralertd
                                                                "/bin/poweralertd")
                                                   "-s")
@@ -2503,7 +2448,7 @@ lalt grv  lctl _  _  _  _  _)
 
 **** clipsync 剪切板桥接
 
-在 =Niri= + =xwayland-satellite= 架构下，X11 与 Wayland 的 =CLIPBOARD= 彼此隔离、不会自动互相转发，导致只走 X11 剪切板的 XWayland 应用（如 Flatpak 版 QQ、微信等）无法与 Wayland 原生应用互相复制粘贴。本守护脚本（Guile 实现，架构等价于已归档的 [[https://github.com/SHORiN-KiWATA/linuxqq-clipsync][linuxqq-clipsync]]）监听 =clipnotify= （X11 侧）与 ~wl-paste --watch echo~ （Wayland 侧，借 ~echo~ 把每次剪切板变化转为一行事件信号），调用 =xclip= 与 =wl-copy= / =wl-paste= 完成双向同步，并兼容 =cliphist= 历史记录：
+X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔离，仅走 X11 剪切板的 XWayland 应用（如 Flatpak 版 QQ）无法与 Wayland 原生应用互通。本守护脚本（Guile）监听 =clipnotify= （X11 侧）与 ~wl-paste --watch echo~ （Wayland 侧），调 =xclip= 与 =wl-copy= / =wl-paste= 完成双向同步并兼容 =cliphist= ：
 
 - *MIME 协商与格式净化* :: =pick-x11= 返回 ~(源MIME 目标 MIME 模式)~ 三元组（无匹配返回 ~#f~ ）， =pick-wayland= 返回 ~(源MIME 模式)~ 二元组（无匹配返回 ~#f~ ）。 =sanitize-uri-list= 在写入前剔除 =copy= / =cut= 操作行，并为裸路径补齐 =file://= 前缀，保证两端格式一致。
 - *共享状态与时间戳* :: 互斥锁 =%lock= 保护三个全局变量： =%last-dir= （最近同步方向 ~"X2 W"~ 或 ~"W2X"~ ）、 =%last-time= （微秒时间戳， =now-us= 同时兼容 ~gettimeofday~ 返回点对或双元素表的实现）与 =%last-norm= （最近同步内容的归一化字节串）。
@@ -2514,7 +2459,7 @@ lalt grv  lctl _  _  _  _  _)
 1. *防环靠归一化内容比对，而非单纯依赖时间窗* ： =norm-text= 剥除空白与 =NUL= （容忍 =xclip= 与 =wl-copy= 的尾部换行差异）， =norm-uri= 剥除 =file://= 前缀及 =copy= / =cut= 操作行后再做字节比对；内容相同即视为回声跳过，删掉内容比对会触发死循环。
 2. *对向 1 秒抑制窗口推迟处理而非直接丢弃* ： =wait-out-suppression!= 将对向写入 1 秒内的事件推迟到窗口结束再处理；本机无自动转发回声，若直接跳过会把用户快速切换窗口时的真实复制吞掉。
 3. *在写入目标剪切板之前调用 ~record!~ 登记状态* ：防止对向监听线程在写入中途回读大图，避开 =xclip= 在 INCR 分块传输下的并发丢包缺陷。
-4. *所有读写子进程外包 ~timeout 10~* ： =clip-read= （失败、空内容或超时返回 ~#f~ ）与 =clip-write= 均通过 ~timeout 10~ 调用子进程；当源端窗口意外关闭时， =xclip= 的 INCR 传输会永久挂死，不加超时会卡死同步线程。
+4. *所有读写子进程外包 ~timeout 10~* ： =clip-read= （失败、空内容或超时返回 ~#f~ ）与 =clip-write= 均通过 ~timeout 10~ 调用子进程；源端窗口意外关闭时， =xclip= 的 INCR 传输会永久挂死，不加超时会卡死同步线程。
 5. *事件触发后先经 30 ms 去抖（ ~usleep 30000~ ）再读取* ：消除剪切板所有权声明与实际数据可读之间的时间差。
 #+end_quote
 
@@ -2728,11 +2673,11 @@ lalt grv  lctl _  _  _  _  _)
 
 **** tmux 会话服务端
 
-终端接入层（=~/.config/tmux/scripts/terminal-entry= 与 fish 的 =conf.d/99-terminal-entry.fish=）把宿主应用里的交互终端统一接到同一个 tmux server，关掉宿主窗口进程不死，环境也由 server 统一供给。
+终端接入层（ =~/.config/tmux/scripts/terminal-entry= 与 fish 的 =conf.d/99-terminal-entry.fish= ）把宿主应用里的交互终端统一接到同一个 tmux server，关掉宿主窗口进程不死，环境也由 server 统一供给。
 
 server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qoder / VSCodium / zcode / wu）默认 =terminal.integrated.inheritEnv=false= ，只保留 PATH / HOME / LANG 一类白名单变量，缺 =WAYLAND_DISPLAY= 、 =DBUS_SESSION_BUS_ADDRESS= 、 =NIRI_SOCKET= 、 =XDG_RUNTIME_DIR= 。若 server 被这种 client 拉起，残缺环境会伴随整个登录期。
 
-本服务在 =graphical-session= 就绪后先把 server 建好：此时 niri 已经通过 =herd set-environment= 把图形变量写进 shepherd 环境， =home-daemon-service= 的 =#:start= 是运行时求值，拿到的是注入后的 =environ=。server 全局环境自此固定，之后任何 app 附着都只是继承， =tmux.conf= 的 =update-environment= 也已收缩到只同步 SSH 三项，不再从 client 反向覆盖。
+本服务在 =graphical-session= 就绪后先把 server 建好：此时 niri 已经通过 =herd set-environment= 把图形变量写进 shepherd 环境， =home-daemon-service= 的 =#:start= 是运行时求值，拿到的是注入后的 =environ= 。server 全局环境自此固定，之后任何 app 附着都只是继承， =tmux.conf= 的 =update-environment= 也已收缩到只同步 SSH 三项，不再从 client 反向覆盖。
 
 幂等： =main= 已存在时 =has-session= 直接命中，服务什么都不做并以 stopped 收尾；只有缺失时才建会话。声明为 =one-shot= ，进程正常退出算完成，不会被 shepherd 判失败后禁用。
 
@@ -2754,7 +2699,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 只用于无法仅靠 Guix 安装与管理的服务。这类服务的「是否已安装」由各自的安装流程负责，本配置不做探测：目录里有定义就交给 shepherd，没有就什么都不发生。全新安装不会留下永久故障态，也不必为一个容器内的进程在系统声明里写死路径。
 
 - 目录 :: =$ADHOC_SERVICES_DIR= 默认 =~/.local/share/adhoc-services= ，文件名即服务名，每个 =<名称>.scm= 是一个 shepherd 原生服务定义。
-- 命令 :: =adhoc-services reload|list|enable|disable= ，只负责扫描目录、=herd load root= 与 =herd start= 。
+- 命令 :: =adhoc-services reload|list|enable|disable= ，只负责扫描目录、 =herd load root= 与 =herd start= 。
 - 登录触发 :: =adhoc-services= 自身是一次性 shepherd 服务，会话启动后跑一次 =reload= ，之后各服务由 shepherd 守护。
 - 安装流程 :: 服务装好后调用 =adhoc-services enable <名称> < <定义>= 写入，或直接把定义放进目录再 =adhoc-services reload= 。
 
@@ -2775,7 +2720,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 
 **** cpu-dma-latency
 
-通过打开并持有 =/dev/cpu_dma_latency= 文件描述符、写入 32 位整数 =0= ，强制 CPU 保持在浅层 C-state 以消除核心唤醒抖动。因会增加待机功耗，服务本身默认不自启（ ~#:auto-start? #f~ ）；实际开关由 =ac-cpu-dma-policy= 跟随外接电源完成。插电时自动开启、拔电时自动释放，也可随时用 ~herd start cpu-dma-latency~ / ~herd stop~ 手动干预。
+通过持有 =/dev/cpu_dma_latency= 并写入 =0= ，强制 CPU 保持浅层 C-state 以消除唤醒抖动。服务默认不自启（ ~#:auto-start? #f~ ），由 =ac-cpu-dma-policy= 脚本每 5 秒轮询 =/sys/class/power_supply/= 按外接电源状态启停（插电开启、拔电释放；root 侧 udev / tuned 无法操作用户 shepherd，只能轮询 sysfs），也可手动 ~herd start/stop cpu-dma-latency~ 干预。
 
 #+NAME: cpu-dma-latency-service
 #+begin_src scheme
@@ -2795,10 +2740,9 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 #+end_src
 
 #+NAME: ac-cpu-dma-policy
+#+CAPTION: 轮询 sysfs 电源状态，随外接电源启停 cpu-dma-latency 服务
 #+begin_src sh :tangle ../tmp/ac-cpu-dma-policy.sh
 #!/bin/sh
-# 跟随外接电源开关 cpu-dma-latency：插电开启、拔电释放。
-# 电源状态只能从 sysfs 轮询：root 侧的 udev / tuned 无法直接操作用户 shepherd。
 set -u
 
 herd=$(command -v herd) || {
@@ -2843,7 +2787,7 @@ done
 - ~Session.Lock()~ :: 电源键、合盖等 =lock= 动作直接发出。
 - ~Manager.PrepareForSleep(true)~ :: 挂起前发出，先锁屏再睡眠；唤醒时的 ~(false)~ 不匹配，避免重复锁屏。菜单触发的挂起不走 =lock= 动作、只发 ~PrepareForSleep~ ，故两类信号都要接。
 
-服务依赖 =graphical-session= 以保证 nosdshell 已就绪； ~gdbus~ 退出（如 logind 重启）时脚本随之结束，交由 Shepherd 默认 ~respawn~ 重新拉起。 ~gdbus~ 与 ~nosdshell~ 均按名查找，缺失时打印错误并退出，由 Shepherd 重启重试。
+服务依赖 =graphical-session= 以保证 nosdshell 已就绪； ~gdbus~ 退出（如 logind 重启）时脚本随之结束，交由 Shepherd 默认 ~respawn~ 重新拉起。 ~gdbus~ 与 ~nosdshell~ 均按名查找，缺失时打印错误并退出，由 Shepherd 重启重试。匹配按 ~gdbus~ 打印格式 ~"<path>: <interface>.<Member> <GVariant 文本>"~ 处理：信号名与参数之间有空格，无参打印 ~"()"~ ，单布尔参数打印 ~"(true,)"~ ，按连写匹配会永远落空。
 
 #+NAME: logind-lock-bridge-service
 #+begin_src scheme
@@ -2857,10 +2801,9 @@ done
 #+end_src
 
 #+NAME: logind-lock-bridge
+#+CAPTION: 订阅 login1 信号，命中 Session.Lock / PrepareForSleep(true) 时调用 nosdshell 锁屏
 #+begin_src sh :tangle ../tmp/logind-lock-bridge.sh
 #!/bin/sh
-# elogind 的 lock 动作只发信号、不拉锁屏程序，nosdshell 又不订阅 logind，
-# 故在此接住 Session.Lock 与挂起前的 PrepareForSleep(true) 转调 nosdshell 锁屏。
 set -u
 
 gdbus=$(command -v gdbus) || {
@@ -2877,8 +2820,6 @@ lock() {
 }
 
 "$gdbus" monitor --system --dest org.freedesktop.login1 | while IFS= read -r line; do
-    # gdbus 的打印格式是 "<path>: <interface>.<Member> <GVariant 文本>"：信号名与参数之间
-    # 有一个空格，无参信号打印 "()"，单布尔参数打印 "(true,)"。按连写匹配永远命中不了。
     case "$line" in
         *"org.freedesktop.login1.Session.Lock ()"*) lock ;;
         *"org.freedesktop.login1.Manager.PrepareForSleep (true"*) lock ;;
@@ -2890,10 +2831,10 @@ done
 
 用户态周期性维护任务，各定时器错峰排布以避免 IO 与网络争用：
 
-| 定时器名称          | 触发时间     | 职责说明                                                                |
-|---------------------+--------------+-------------------------------------------------------------------------|
-| =flatpak-user-update= | 每周六 18:00 | 仅在接通外接电源时执行 =flatpak update --user -y= ，只更新用户安装的应用  |
-| =kb-backup=           | 每日 22:00   | 自动提交 =~/Documents/Org= 知识库的本地 Git 变更                          |
+| 定时器名称            | 触发时间     | 职责说明                                                                 |
+|-----------------------+--------------+--------------------------------------------------------------------------|
+| =flatpak-user-update= | 每周六 18:00 | 仅在接通外接电源时执行 =flatpak update --user -y= ，只更新用户安装的应用 |
+| =kb-backup=           | 每日 22:00   | 自动提交 =~/Documents/Org= 知识库的本地 Git 变更                         |
 
 #+NAME: timer-services
 #+begin_src scheme :noweb yes
@@ -2992,10 +2933,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 **** 文件管理服务
 
-对于需要 *动态注入 =/gnu/store= 二进制路径* （如 =gpg-agent.conf= 中的 =pinentry= 绝对路径）或来自 =tmp/= 构建产物的零散文件，通过 ~home-files-service-type~ 定点投放至 =$HOME= ：
-
-- ~computed-substitution-with-inputs~ :: 将 =source/files/= 模板中的 ~$$bin/foo$$~ 占位符替换为对应包在 store 中的真实路径（契约详见上文「Fish 服务」小节）。
-- ~assume-source-relative-file-name~ :: 标记相对于当前源文件解析的路径，防止 ~local-file~ 退化为按运行时的当前工作目录（cwd）查找。
+通过 ~home-files-service-type~ 将基础点文件（ =.guile= 、 =.Xdefaults= ）以及 =qt5ct= / =qt6ct= 共用的 QSS SVG 图标（位于 =source/files/qt/= ）部署至 =$HOME= 。动态拼接的相对路径通过 ~assume-source-relative-file-name~ 标记，防止 ~local-file~ 退化为按当前工作目录解析。
 
 #+NAME: home-files-services
 #+begin_src scheme
@@ -3021,7 +2959,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 **** 软件相关的环境变量
 
-声明默认浏览器与编辑器、Wayland 原生后端开关（GTK / Qt / Mozilla / Java AWT）以及鼠标光标主题参数。Chromium 的 Ozone 由包自带 wrapper 传入，这里声明的 =CHROMIUM_FLAGS= 目前无消费者（见下方注释）。
+声明默认浏览器与编辑器、Wayland 原生后端开关（GTK / Qt / Mozilla / Java AWT）以及鼠标光标主题参数。
 
 #+NAME: extend-environment-variables
 #+begin_src scheme
@@ -3084,6 +3022,7 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 - *Shell 展开语义* :: 字符串值中的 =$HOME= 与 =$XDG_*= 均为 *Shell 字面量* （而非 Guile 变量），Guix 在生成 =setup-environment= 时原样保留，待用户登录 Shell 加载时再行展开。
 - *折行拼接* :: 反引号列表中的 ~,(string-append……)~ 在 Guile 求值期执行，用于将超长的搜索路径或命令行旗标折行排版；若某项需要引用 =/gnu/store= 路径，则改用 gexp 与 ~file-append~ 。
+- *=CHROMIUM_FLAGS= 现状* :: 本机 Chromium 的 Ozone 参数由包自带 wrapper 传入，此处声明的 =CHROMIUM_FLAGS= 当前没有消费者。
 
 #+NAME: environment-variable-services
 #+begin_src scheme :noweb yes
@@ -3097,10 +3036,6 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
                                                "$HOME/.guix-home/profile/lib/qt6/plugins:"
                                                "/run/current-system/profile/lib/qt5/plugins:"
                                                "/run/current-system/profile/lib/qt6/plugins"))
-                         ;; 本机 chromium 的 wrapper 不读 CHROMIUM_FLAGS（它自带
-                         ;; --enable-features=UseOzonePlatform --ozone-platform=wayland）；
-                         ;; 下面 Wayland IME / 窗口装饰开关目前没有消费者，要生效需在
-                         ;; 包装包层实现，别把它当成已经生效的设置。
                          ("CHROMIUM_FLAGS" . ,(string-append
                                                "--enable-features=UseOzonePlatform,WaylandWindowDecorations "
                                                "--enable-wayland-ime "
@@ -3248,16 +3183,12 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
 :CUSTOM_ID: home-font
 :END:
 
-扩展 Fontconfig 字体搜索目录与全局字体族回退顺序：无衬线字体优先使用 =Sarasa Gothic SC= （更纱黑体），衬线字体优先使用 =LXGW Neo ZhiSong= （霞鹜新致宋），等宽编程字体优先使用 =Maple Mono NF CN= （以 =Sarasa Mono SC= 兜底），彩色 Emoji 统一交由 =Noto Color Emoji= 渲染。
+扩展 Fontconfig 字体搜索目录与全局回退顺序：无衬线用 =Sarasa Gothic SC= ，衬线用 =LXGW Neo ZhiSong= ，等宽用 =Maple Mono NF CN= （ =Sarasa Mono SC= 兜底），Emoji 用 =Noto Color Emoji= 。额外目录仅保留 =/run/current-system/profile/share/fonts= 供无 =XDG_DATA_DIRS= 的进程使用（ =~/.local/share/fonts= 由 fontconfig 默认 ~<dir prefix="xdg">fonts</dir>~ 覆盖，无需列举）。
 
 #+NAME: font-services
 #+begin_src scheme
 (list (simple-service 'extend-fontconfig home-fontconfig-service-type
-                      (list ;; ~/.local/share/fonts 无需显式列举：fontconfig 默认的
-                            ;; <dir prefix="xdg">fonts</dir> 已覆盖。
-                            ;; 系统 profile 字体必须保留：没有 XDG_DATA_DIRS 的进程
-                            ;; （用户服务、cron）只能靠这一条找到系统字体。
-                            "/run/current-system/profile/share/fonts"
+                      (list "/run/current-system/profile/share/fonts"
                             (let ([emoji "Noto Color Emoji"])
                               `((alias (family "sans-serif")
                                        (prefer (family ,"Sarasa Gothic SC")
@@ -3280,10 +3211,10 @@ XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(M
 
 自包含的 *系统救援 + 全新装机* 双用途 Live ISO 声明（与宿主机的 =%system= 独立，通过 =blue build-iso= 抽离至 =tmp/live-iso-<variant>.scm= 并交由 =tools/build-image.scm= 构建镜像，详见 [[../docs/operations/iso-build.md][docs/operations/iso-build.md]]）：
 
-| 变体名称 | 输出文件                 | 适用场景与会话设计                                                                                                                        |
-|----------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------|
-| =desktop=  | =tmp/live-iso-desktop.scm= | 搭载 =XFCE= + =labwc= （Wayland）与 =IceCat= 浏览器， =greetd= 的初始与默认会话均指向 =%xfce-session= （登出后自动重进桌面），网络走 NetworkManager |
-| =minimal=  | =tmp/live-iso-minimal.scm= | 纯终端轻量救援盘： =TTY1= 保留官方 TUI 安装器（kmscon）， =TTY2= 为手册， =TTY3= – =TTY6= 为免密 root Shell，登录前 =/etc/issue= 显示救援速查提示   |
+| 变体名称  | 输出文件                   | 适用场景与会话设计                                                                                                                                  |
+|-----------+----------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| =desktop= | =tmp/live-iso-desktop.scm= | 搭载 =XFCE= + =labwc= （Wayland）与 =IceCat= 浏览器， =greetd= 的初始与默认会话均指向 =%xfce-session= （登出后自动重进桌面），网络走 NetworkManager |
+| =minimal= | =tmp/live-iso-minimal.scm= | 纯终端轻量救援盘： =TTY1= 保留官方 TUI 安装器（kmscon）， =TTY2= 为手册， =TTY3= – =TTY6= 为免密 root Shell，登录前 =/etc/issue= 显示救援速查提示   |
 
 - *救砖与装机载荷* :: =live-rescue-tools= 将 =rescue-chroot.sh= 与 =emergency-blue.sh= 装进系统 profile 的 =/bin= （其 builder 仅使用核心 Guile 过程 ~mkdir~ 、 ~copy-file~ 与 ~chmod~ ，无需外包 ~with-imported-modules~ ）。 =%live-skeletons= 将 =source/files/livecd= 配置与当前仓库快照（经 =%live-repo-select?= 剔除 =.git= 、 =dist= 与 =tmp= ，防止把 =dist/= 下的旧 ISO 打进镜像）预置到 =~/Guix-configs= ；由于骨架文件保留 store 的只读权限，使用前需先 ~cp -r~ 复制一份可写副本。 =%live-cli-packages= 内嵌 =emacs-minimal= （ =emergency-blue= 执行 Org Babel tangle 的硬依赖），启动后无需联网即可运行 ~emergency-blue.sh init~ 。
 - *硬件兼容、权限与远程排障* :: 内置完整 =linux= 内核与 =linux-firmware= ， =kernel-arguments= 仅保留 ~"quiet"~ （移除基底安装盘屏蔽 AMD 显卡 KMS 的 ~modprobe.blacklist=radeon,amdgpu~ ），并将 =privileged-programs= 恢复为 =%default-privileged-programs= （基底安装盘仅保留 =passwd= ，缺少 =sudo= 、 =su= 、 =mount= 等 setuid 权限）。 =%live-base-services= 默认自启 =sshd= 并允许密码登录（ =root= 与 =live= 账户均使用 =fish= ，密码同为 =live= ），同时通过 =special-files-service-type= 补齐 =/usr/bin/env= （基底仅提供 =/bin/sh= ，救援脚本的 shebang 依赖 =/usr/bin/env= ）。

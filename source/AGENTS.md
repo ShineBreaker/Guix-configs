@@ -54,10 +54,11 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 
 ### Org 正文与内嵌脚本
 
-- **注释外置到正文**：代码块内原则上不写解释性注释，机制说明、参数意图、调用链路、不变量与维护注意事项一律移入块旁 Org 正文（不进 tangle 产物）；代码块内仅允许保留极简分节标签（如包清单分类）、按需启停的 `;; <<ref>>` 开关、生成到目标系统的配置文件自身的头注释（如 udev 规则字符串内的注释）与必要的 shebang。
+- **注释外置到正文**：代码块内不写解释性注释；机制说明、参数意图、调用链路、不变量、维护陷阱一律写在块旁 Org 正文（不进 tangle 产物）。块内仅保留三类内容：极简分节标签（如 `;; 字体` 类包清单分类）、按需启停的 `;; <<ref>>` 开关、会进入目标文件的内容（shebang、生成配置文件自身的头注释，如 udev 规则字符串里的 `#` 行）。迁移方法：读注释→把关键事实并入邻近正文→删块内注释；正文写不下的机制说明放 `#+begin_quote` 提示块。
 - **反 AI 腔与平实表达（遵循 `/unslop`）**：正文直陈机制、数字、具体动作与因果，写「某组件做了什么」，不写主观感受或空洞修辞；禁用破折号 `——`（改用句号、逗号或分号断句）；少用冒号作句中连接词；避免列表项粗体标签后紧跟同义复述；删除「核心目标是」「从根本上」「天然兼容」等铺垫套话，长句拆短，一行一事。
+- **改后自检**：`orgfmt --check source/config.org`（机械排版与标点门禁，目标 0 项，含 `[待人工]` 提示需逐条裁决清零）、`blue check`（逐块括号平衡）、`blue --dry-run rebuild`（tangle + `tmp/config.scm` 括号校验），三条全绿再交付。
 - 等宽标记 `=code=` 与 `~code~` 两侧必须是 ASCII 空白或 ASCII 标点，紧贴中文标点或汉字会**静默失效**并引发相邻标记误配对，一律「标记外加空格」。
-- 只写可确证的行为（能从代码、数据表或上游源码验证），不臆测历史原因。
+- 只写可确证的当前行为（能从代码、数据表或上游源码验证），不写历史演进或已移除方案（详见根 `AGENTS.md` 硬约束 #6）。**正文密度**：只保留关键事实（机制是什么、为什么这么选、改动会踩什么坑），不写入门教程式铺垫、不复述代码块已自明的字段与包名；一句话能写完的不展开成段，能列表的不堆长句。
 - **内嵌脚本块**（sh / fish / js 块，以及 `program-file` / `computed-file` / `mixed-text-file` / `render-script` 生成的脚本）必须有 `#+NAME:`，必要时加 `#+CAPTION:`；用途、调用方、失败语义与不变量写在块旁正文；新增命名脚本块时在 `docs/scripts/README.md` 的「config.org 内嵌脚本」表登记。
 
 ## 代码风格
@@ -81,7 +82,7 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 
 - **存储拓扑**：根目录 `/` 为 tmpfs（每次重启自动清空）；持久化数据放 Btrfs 子卷并挂载到 `/var/lib`、`/gnu`、`/boot`；用户主目录数据挂自 `/data` 分区。
 - **持久化登记**：`%data-dirs` 与 `%btrfs-subvolumes` 用途不同。新增随 @data 子卷持久化并绑进用户目录的目录，写 `%data-dirs`（喂 `%bind-mounts`）；新增独立挂载的系统目录，写 `%btrfs-subvolumes`。
-- **休眠机制**：Guile initrd 无法从加密 swap 恢复休眠镜像，故 swap 采用明文独立分区。镜像写入该分区，恢复链路由 `resume=UUID=` 内核参数与 `resume-device-service`（按 UUID 反查 major:minor 写入 `/sys/power/resume`）衔接。
+- **休眠机制**：Guile initrd 无法从加密 swap 恢复休眠镜像，故 swap 采用明文独立分区。内核参数传入裸 UUID（`resume=<uuid>`，不可带 `UUID=` 前缀），由 initrd 在挂载文件系统之前写入 `/sys/power/resume` 完成恢复。
 - `fixed-machine-id` 的生成算法（`generate-machine-id`）定义在 `information.scm`，由 `machine-id-service` 块写成 `/etc/machine-id`。
 
 ## files/ 模板系统
