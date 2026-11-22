@@ -135,13 +135,14 @@ window-rule {
 }
 
 window-rule {
-  match title=r#".*Lapce$"#
   match app-id="code"
   match app-id="Code"
   match app-id="codium"
   match app-id="dev.zed.Zed"
   match app-id="jetbrains-pycharm"
   match app-id="jetbrains-studio"
+  match app-id="me.farshed.Wu"
+  match app-id="zcode"
 
   open-on-workspace "Code"
   open-maximized true
@@ -176,6 +177,7 @@ window-rule {
 
 window-rule {
   match app-id="affinity.exe"
+  match app-id="cindy"
   match app-id="gimp"
   match app-id="krita"
   match app-id="wpsoffice"
@@ -184,8 +186,11 @@ window-rule {
   match app-id="obsidian"
   match app-id="org.kde.kdenlive"
   match app-id="org.inkscape.Inkscape"
+  match app-id="qoder-cn"
   match app-id="resolve"
 
   open-on-workspace "Work"
+  open-floating false
   open-maximized true
+
 }
