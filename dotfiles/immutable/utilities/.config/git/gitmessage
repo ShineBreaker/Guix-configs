@@ -1,3 +1,9 @@
+# 全局 commit message 规范（由 ~/.config/git/hooks/commit-msg 机器校验）
+#
+# 骨架: <type>(<scope>)?!?: <subject>（subject 不以句号结尾，祈使句、首字母小写）
+# 长度: 整条消息 ≤ 100 字符（header + 正文一起算；注释行与行尾空白不计）
+# 正文: 空一行后写「为什么改」（Why），写不下就压成一句话
+#
 # 核心类型:
 #   feat      新增功能
 #   fix       修复 bug

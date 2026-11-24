@@ -13,6 +13,7 @@
 #     build/ci/docs/test/revert）
 #   - ! 仅作为不兼容标记紧跟 scope 或 type
 #   - subject 非空且不以句号结尾
+#   - 整条消息（注释行、行尾空白不计）不超过 100 字符
 # 放行：Merge/Revert/fixup/squash 开头（git 自身生成）、空消息以外的
 # 全角句号与中文正文不校验（语义类规则留给人与模型）。
 # 校验通过后转发仓库自身 commit-msg hook（forward-to-repo-hook 语义）。
@@ -49,6 +50,16 @@ fi
 # subject 末字符不得为句号（半角 . 或全角 。）
 if printf '%s' "$header" | grep -Eq '[.。]$'; then
   die "subject 末尾不加句号：${header:0:60}"
+fi
+
+# ── 整条消息长度上限 ─────────────────────────────────────────────────
+# 预算 100 字符覆盖 header 与正文：写不下长正文，就把 Why 压成一句话。
+# 注释行（commit.template）与行尾空白不计，空行计 1 字符。
+max_len=100
+body="$(grep -vE '^#' "$msg" | sed -E 's/[[:space:]]+$//' | sed -e '/./,$!d' | tac | sed -e '/./,$!d' | tac)"
+len="$(printf '%s' "$body" | LC_ALL=C.UTF-8 wc -m)"
+if [ "$len" -gt "$max_len" ]; then
+  die "整条消息 ${len} 字符，超过 ${max_len} 字符上限（规范见 ~/.config/git/gitmessage）：把正文压到一两句话"
 fi
 
 # ── 身份与远端平台一致性（agenote F058：GitHub/Codeberg 两套身份不可混用）──

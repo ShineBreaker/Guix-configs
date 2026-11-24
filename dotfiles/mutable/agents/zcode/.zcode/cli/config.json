@@ -1,8 +1,7 @@
 {
   "plugins": {
     "dirs": [
-      "/home/brokenshine/.zcode/plugins/agenote-zcode",
-      "/home/brokenshine/.zcode/plugins/assisted-by-zcode"
+      "/home/brokenshine/.zcode/plugins/agenote-zcode"
     ],
     "enabledPlugins": {
       "superpowers@zcode-plugins-official": false,

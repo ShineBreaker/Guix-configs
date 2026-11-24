@@ -35,7 +35,7 @@
 Header 骨架 `<type>(<scope>)?!?: <subject>`（类型表见 `~/.config/git/gitmessage`，subject 不以句号结尾）由全局 commit-msg hook 机器校验，写错会被拒。另需遵守：
 - scope 取值：单文件为文件名（`feat(core.ts)`），多文件为模块名（`feat(auth)`）。
 - 祈使句、首字母小写；Body 空一行后写「为什么改」（Why）；Footer 按需 `BREAKING CHANGE:` / `Closes #<issue>`。
-- Assisted-by（AI 辅助必填）：`Assisted-by: NAME <EMAIL>`，NAME 按当轮 runtime 填实际宿主与模型名（`宿主 (模型)`），EMAIL 用该宿主 noreply；prepare-commit-msg 会兜底宿主级 trailer，模型名缺失时由 agent 补全。多作者各占一行。
+- 整条消息不超过 100 字符（header + 正文一起算），超了 commit-msg hook 直接拒；把 Why 压成一两句，不堆模板话。
 </rule>
 
 </rules>

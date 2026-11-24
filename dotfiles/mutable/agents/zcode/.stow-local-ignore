@@ -10,6 +10,3 @@
 
 # Zcode 运行态计划目录 plans/（对照根 .gitignore 的 plans/ 与 .zcode/plans）
 plans
-
-# assisted-by-zcode 插件的运行态目录（hook 状态 / 事件 / 报告），包内已实际出现
-\.mimosa$

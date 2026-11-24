@@ -402,7 +402,7 @@ blue build
               <<default-applications>>
               <<user-desktop-services>>
               <<essential-desktop-services>>
-              <<waydroid-session-service>>
+              <<winapps-watchdog-service>>
               <<dsh-web-service>>
               <<tmux-server-service>>
               <<adhoc-services>>
@@ -2287,11 +2287,13 @@ lalt grv  lctl _  _  _  _  _)
 #+NAME: emacs-packages
 #+begin_src scheme
 (packages (specifications->manifest
-           '("emacs-dashboard"
+           '("emacs-expreg"
+             "emacs-dashboard"
              "emacs-nerd-icons"
              "emacs-minibuffer-line"
              "emacs-indent-bars"
              "emacs-goto-chg"
+             "emacs-nov"
              "emacs-multiple-cursors"
              "emacs-expand-region"
              "emacs-vundo"
@@ -2371,18 +2373,16 @@ lalt grv  lctl _  _  _  _  _)
 
 **** 桌面常驻组件
 
-集中声明桌面辅助与容器会话守护进程：
+集中声明桌面辅助与 WinApps 看门狗守护进程：
 
 - =oo7-daemon= :: freedesktop Secret Service 服务端，随 =graphical-session= 拉起；自动登录下 PAM auth 链不执行，login 钥匙环由 niri 启动脚本经 =oo7-daemon --login= 用 =secrets= 密码解锁，失败时由 nosDShell keyringprompter 交互解锁。
 - =kdeconnect= :: 默认不自启，按需拉起。
 - =mpris-proxy= :: 蓝牙耳机媒体键转发。
 - =poweralertd= :: 低电量通知；带 ~-s~ 参数跳过启动事件通知（登录时通知服务尚未就绪，发送失败会让进程退出并被禁用）。
 - =clipsync= :: X11/Wayland 剪切板双向桥接。
-- =waydroid-session= :: 用户态 Waydroid 会话守护。
+- =winapps-watchdog= :: WinApps 虚拟机冻结看门狗，探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset。
 
 =oo7-daemon= 同时被 oo7 包自带的 D-Bus 激活文件（ =org.freedesktop.secrets.service= ）和本服务拉起。激活发生在会话启动时，本服务因要在 =graphical-session= 之后才启动，通常晚几百毫秒，于是抢不到总线名并以 =NameTaken= 退出。这里声明为 =one-shot= ：抢不到名时退出按正常收尾处理，Shepherd 记为 stopped 而不是反复重启后禁用；激活实例若被回收，下一次有程序请求 Secret Service 时会再被激活。
-
-- =waydroid-session= :: 容器守护进程由系统层的 =waydroid-service-type= 提供。用户侧在 =graphical-session= 就绪后通过 =waydroid-session-keepalive= 包装脚本拉起会话（而不直接调用 ~waydroid session start~ ，因为后者在会话已存在时因 D-Bus 名称冲突立即返回 =0= ，会触发 Shepherd 反复重启刷屏）。由于 store 中的 ~local-file~ 副本不带可执行权限位，命令显式通过 =bash= 解释执行。
 
 #+NAME: essential-desktop-services
 #+begin_src scheme
@@ -2423,20 +2423,10 @@ lalt grv  lctl _  _  _  _  _)
 
 #+end_src
 
-#+NAME: waydroid-session-service
+#+NAME: winapps-watchdog-service
 #+begin_src scheme
-(list (simple-service 'waydroid-session home-shepherd-service-type
+(list (simple-service 'winapps-watchdog-service home-shepherd-service-type
                       (list
-                       (home-daemon-service 'waydroid-session
-                                            (list (file-append bash
-                                                               "/bin/bash")
-                                                  (local-file
-                                                   (assume-source-relative-file-name
-                                                    "../dotfiles/immutable/utilities/.local/bin/waydroid-session-keepalive")))
-                                            #:requirement '(graphical-session)
-                                            #:documentation
-                                            "Waydroid 用户会话：等 graphical-session 就绪后启动容器")
-
                        (home-daemon-service 'winapps-watchdog
                                             (list (file-append bash
                                                                "/bin/bash")
@@ -3095,87 +3085,97 @@ warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
 
 **** 默认应用程序关联
 
-XDG MIME 默认应用表。Guix 的 ~default~ 字段原本要求传入形如 ~(MIME 类型 . desktop 文件)~ 的关联表，上百种文件格式若平铺书写会产生大量重复的应用名。此处按 ~(desktop 文件 MIME 类型……)~ 分组声明数据源，再由 ~append-map~ 配合 ~match-lambda~ 翻转为标准格式。新增或更换某类文件的默认打开方式时，修改对应应用名下的列表即可。
+XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部署到 XDG data 目录（ =~/.local/share/applications/mimeapps.list= ）。不放 =~/.config/mimeapps.list= 。该路径是应用的运行时写入位，osu!lazer 注册 Discord Rich Presence 的 scheme handler 时用临时文件加 rename 整写该文件，Guix 软链被替换成只含 scheme handler 的实体文件，浏览器与文件管理器等默认项随之丢失，xdg-mime 落到 mimeinfo.cache 兜底后按 desktop 文件扫描顺序选中 chromium。data 目录的这份文件位次更低，应用不写这里，两份叠加后 scheme handler 的默认值归运行时层，其余类型归本表。数据按 ~(desktop 文件 MIME 类型……)~ 分组声明，由 ~append-map~ 配合 ~match-lambda~ 翻转后渲染。新增或更换某类文件的默认打开方式时，修改对应应用名下的列表即可。
 
 #+NAME: default-applications
 #+begin_src scheme
-(list (simple-service 'default-applications
-                      home-xdg-mime-applications-service-type
-                      (home-xdg-mime-applications-configuration
-                       (default
-                         (append-map
-                          (match-lambda
-                            [(desktop . mimes)
-                             (map (lambda (mime) (cons mime desktop)) mimes)])
-                          '(("zen.desktop"
-                             "x-scheme-handler/http" "x-scheme-handler/https"
-                             "x-scheme-handler/about" "x-scheme-handler/chrome"
-                             "x-scheme-handler/unknown"
-                             "text/html" "application/xhtml+xml")
-                            ("pcmanfm-qt.desktop"
-                             "inode/directory")
-                            ("org.nomacs.ImageLounge.desktop"
-                             "image/png" "image/jpeg" "image/gif" "image/webp"
-                             "image/bmp" "image/tiff" "image/svg+xml" "image/avif"
-                             "image/heif" "image/jxl" "image/vnd.microsoft.icon"
-                             "image/x-eps" "image/x-portable-bitmap"
-                             "image/x-portable-graymap" "image/x-portable-pixmap")
-                            ("mpv.desktop"
-                             "video/mp4" "video/webm" "video/mpeg" "video/x-matroska"
-                             "application/x-matroska" "audio/x-matroska"
-                             "video/vnd.avi" "video/x-flv" "video/quicktime"
-                             "video/x-ms-wmv" "application/vnd.ms-asf" "video/mp2t"
-                             "video/3gpp" "audio/mpeg" "audio/ogg"
-                             "application/ogg" "audio/x-vorbis+ogg"
-                             "audio/x-opus+ogg" "audio/opus" "audio/flac"
-                             "audio/vnd.wave" "audio/x-wav" "audio/aac"
-                             "audio/x-m4a" "audio/x-mpegurl"
-                             "application/vnd.apple.mpegurl")
-                            ("emacsclient.desktop"
-                             "text/plain" "text/org" "text/markdown"
-                             "text/javascript" "application/javascript"
-                             "text/x-scheme" "text/x-emacs-lisp" "text/csv"
-                             "text/css" "text/x-nix" "text/x-zig" "text/x-lua"
-                             "application/x-gdscript" "application/x-fishscript"
-                             "text/x-go" "text/x-cmake" "text/x-patch"
-                             "application/x-ipynb+json" "application/json"
-                             "application/xml" "application/yaml" "application/toml"
-                             "application/x-shellscript" "application/x-desktop"
-                             "text/x-csrc" "text/x-chdr" "text/x-c++src"
-                             "text/x-c++hdr" "text/x-java" "text/x-python"
-                             "text/rust" "application/pdf"
-                             "x-scheme-handler/org-protocol")
-                            ("org.keepassxc.KeePassXC.desktop"
-                             "application/x-keepass2")
-                            ("xarchiver.desktop"
-                             "application/zip" "application/x-tar"
-                             "application/gzip" "application/x-compressed-tar"
-                             "application/x-xz" "application/x-xz-compressed-tar"
-                             "application/x-bzip" "application/x-bzip2-compressed-tar"
-                             "application/zstd" "application/x-zstd-compressed-tar"
-                             "application/x-7z-compressed" "application/vnd.rar"
-                             "application/x-java-archive")
-                            ("emacsclient-mail.desktop"
-                             "x-scheme-handler/mailto")
-                            ("org.telegram.desktop.desktop"
-                             "x-scheme-handler/tg" "x-scheme-handler/tonsite")
-                            ("org.kde.kdeconnect.handler.desktop"
-                             "x-scheme-handler/tel" "x-scheme-handler/sms")
-                            ("steam.desktop"
-                             "x-scheme-handler/steam" "x-scheme-handler/steamlink")
-                            ("org.prismlauncher.PrismLauncher.desktop"
-                             "x-scheme-handler/curseforge"
-                             "x-scheme-handler/prismlauncher"
-                             "application/x-modrinth-modpack+zip")
-                            ("osu!.desktop"
-                             "x-scheme-handler/osu" "application/x-osu-beatmap"
-                             "application/x-osu-beatmap-archive"
-                             "application/x-osu-skin-archive"
-                             "application/x-osu-replay")
-                            ("godot.desktop"
-                             "application/x-godot-project" "application/x-godot-scene")
-                            ("zcode.desktop"
-                             "x-scheme-handler/zcode")))))))
+(let ((defaults
+       (append-map
+        (match-lambda
+          [(desktop . mimes)
+           (map (lambda (mime) (cons mime desktop)) mimes)])
+          '(("zen.desktop"
+             "x-scheme-handler/http" "x-scheme-handler/https"
+             "x-scheme-handler/about" "x-scheme-handler/chrome"
+             "x-scheme-handler/unknown"
+             "text/html" "application/xhtml+xml")
+            ("pcmanfm-qt.desktop"
+             "inode/directory")
+            ("org.nomacs.ImageLounge.desktop"
+             "image/png" "image/jpeg" "image/gif" "image/webp"
+             "image/bmp" "image/tiff" "image/svg+xml" "image/avif"
+             "image/heif" "image/jxl" "image/vnd.microsoft.icon"
+             "image/x-eps" "image/x-portable-bitmap"
+             "image/x-portable-graymap" "image/x-portable-pixmap")
+            ("mpv.desktop"
+             "video/mp4" "video/webm" "video/mpeg" "video/x-matroska"
+             "application/x-matroska" "audio/x-matroska"
+             "video/vnd.avi" "video/x-flv" "video/quicktime"
+             "video/x-ms-wmv" "application/vnd.ms-asf" "video/mp2t"
+             "video/3gpp" "audio/mpeg" "audio/ogg"
+             "application/ogg" "audio/x-vorbis+ogg"
+             "audio/x-opus+ogg" "audio/opus" "audio/flac"
+             "audio/vnd.wave" "audio/x-wav" "audio/aac"
+             "audio/x-m4a" "audio/x-mpegurl"
+             "application/vnd.apple.mpegurl")
+            ("emacsclient.desktop"
+             "text/plain" "text/org" "text/markdown"
+             "text/javascript" "application/javascript"
+             "text/x-scheme" "text/x-emacs-lisp" "text/csv"
+             "text/css" "text/x-nix" "text/x-zig" "text/x-lua"
+             "application/x-gdscript" "application/x-fishscript"
+             "text/x-go" "text/x-cmake" "text/x-patch"
+             "application/x-ipynb+json" "application/json"
+             "application/xml" "application/yaml" "application/toml"
+             "application/x-shellscript" "application/x-desktop"
+             "text/x-csrc" "text/x-chdr" "text/x-c++src"
+             "text/x-c++hdr" "text/x-java" "text/x-python"
+             "text/rust" "application/pdf"
+             "x-scheme-handler/org-protocol")
+            ("org.keepassxc.KeePassXC.desktop"
+             "application/x-keepass2")
+            ("xarchiver.desktop"
+             "application/zip" "application/x-tar"
+             "application/gzip" "application/x-compressed-tar"
+             "application/x-xz" "application/x-xz-compressed-tar"
+             "application/x-bzip" "application/x-bzip2-compressed-tar"
+             "application/zstd" "application/x-zstd-compressed-tar"
+             "application/x-7z-compressed" "application/vnd.rar"
+             "application/x-java-archive")
+            ("emacsclient-mail.desktop"
+             "x-scheme-handler/mailto")
+            ("org.telegram.desktop.desktop"
+             "x-scheme-handler/tg" "x-scheme-handler/tonsite")
+            ("org.kde.kdeconnect.handler.desktop"
+             "x-scheme-handler/tel" "x-scheme-handler/sms")
+            ("steam.desktop"
+             "x-scheme-handler/steam" "x-scheme-handler/steamlink")
+            ("org.prismlauncher.PrismLauncher.desktop"
+             "x-scheme-handler/curseforge"
+             "x-scheme-handler/prismlauncher"
+             "application/x-modrinth-modpack+zip")
+            ("osu!.desktop"
+             "x-scheme-handler/osu" "application/x-osu-beatmap"
+             "application/x-osu-beatmap-archive"
+             "application/x-osu-skin-archive"
+             "application/x-osu-replay")
+            ("godot.desktop"
+             "application/x-godot-project" "application/x-godot-scene")
+            ("starecho-handler.desktop"
+             "x-scheme-handler/starecho.xutryeditor")
+            ("zcode.desktop"
+             "x-scheme-handler/zcode")))))
+
+  (list (simple-service 'default-applications
+                        home-files-service-type
+                        (list (list ".local/share/applications/mimeapps.list"
+                                    (plain-file "mimeapps.list"
+                                                (apply string-append
+                                                       "[Default Applications]\n"
+                                                       (map (lambda (pair)
+                                                              (string-append (car pair) "="
+                                                                             (cdr pair) "\n"))
+                                                            defaults))))))))
 #+end_src
 
 ** Font

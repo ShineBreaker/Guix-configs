@@ -26,7 +26,7 @@ utilities/
 ## 关键约定
 
 - **Fcitx5 行为按 conf 文件分**：`conf/classicui.conf` 管候选窗外观（Material-Color-Teal 主题、`UseDarkTheme=True` 暗色跟随、`PerScreenDPI=False`），其余子系统各占 `conf/` 下一个文件，输入法集在 `profile/`。
-- **Git**：`~/.config/git/gitmessage` 是全局 commit message 规范模板（仓库根 `AGENTS.md` 的提交规范以它为准）；`hooks/` 是 `core.hooksPath` 指名的全局 git hook 目录（`prepare-commit-msg` 按会话 env 兜底 Assisted-by trailer，`forward-to-repo-hook` + 具名 stub 转发仓库自身 hook）。
+- **Git**：`~/.config/git/gitmessage` 是全局 commit message 规范模板（仓库根 `AGENTS.md` 的提交规范以它为准）；`hooks/` 是 `core.hooksPath` 指名的全局 git hook 目录（`commit-msg` 校验 header 骨架与整条消息 ≤ 100 字符，`forward-to-repo-hook` + 具名 stub 转发仓库自身 hook）。
 - **WinApps**：改 `winapps.conf` 或 `compose.yaml` 后需重新初始化对应 Windows 虚拟机。
 - **Tab 补全联动**：在 `.local/bin/` 新增 CLI 脚本时，须同步在 `dotfiles/immutable/terminal/.config/fish/completions/<name>.fish` 添加补全。
 

@@ -34,6 +34,5 @@
 | `run.fish`                        | `run`                           | `__run_complete` 按目录构建文件转发 `complete -C`（maak / blue / just）      |
 | `screen-off.fish`                 | `screen-off`                    | 可选秒数候选 `3 5 10 30`                                                     |
 | `secrets.fish`                    | `secrets`、`tools/secrets`      | 全部子命令 + `--dry-run`（须置于子命令前）+ 名称动态补全                     |
-| `waydroid-session-keepalive.fish` | `waydroid-session-keepalive`    | 无参数，`complete -f` 只补命令名                                             |
 
 `git-resign` / `jbuild` / `jrun` 三个补全与函数同处 `functions/` 目录，登记在 [fish-functions.md](fish-functions.md)；`niri-app-switcher` 与 `niri-quake-toggle` **不登记**补全（无参数 CLI，见 [misc-scripts.md](../desktop/misc-scripts.md)）。
