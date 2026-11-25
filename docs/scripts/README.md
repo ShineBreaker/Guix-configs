@@ -107,7 +107,7 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `maint-check` / `maint-dry-rebuild` / `maint-build` | 文件头的维护操作 Babel 块                                                       |
 | `mihomo-run`                                        | 解密订阅、渲染模板并 exec mihomo                                                |
 | `nm-dispatcher-trusted-connection`                  | NetworkManager dispatcher：可信 WiFi 接口进出 nftables 集合                     |
-| `nftables-reconcile`                                | 重载后恢复动态 nftables 接口集合成员                                             |
+| `nftables-reconcile`                                | 重载后恢复动态 nftables 接口集合成员                                            |
 | `cpu-dma-latency` / `ac-cpu-dma-policy`             | 低延迟设备持有与外接电源状态策略                                                |
 | `tuned-services`                                    | tuned 服务与 tuned-ppd 档位映射（profile 在 `source/files/tuned/`，无内嵌脚本） |
 | `ppd-profile-switch-services`                       | 电源事件驱动 PPD 档位：udev 规则与开机初始化调 `powerprofilesctl set`           |
@@ -117,5 +117,5 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `fish-cfg`                                          | fish 交互 shell 集成模板                                                        |
 | `clipsync`                                          | X11 与 Wayland CLIPBOARD 双向同步守护（Guile）                                  |
 | `logind-lock-bridge`                                | 接住 logind `Session.Lock` / `PrepareForSleep(true)` 信号转调 nosdshell 锁屏    |
-| `timer-services`                                    | 接通外接电源时运行 Flatpak 用户更新                                              |
+| `timer-services`                                    | 接通外接电源时运行 Flatpak 用户更新                                             |
 | `kb-backup-script`                                  | 每日提交 ~/Documents/Org 知识库                                                 |

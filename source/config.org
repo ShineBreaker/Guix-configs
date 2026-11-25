@@ -336,34 +336,34 @@ blue build
 
 (define steam-fixed
   (package
-    (inherit steam)
-    (arguments
-     (list
-      #:modules '((guix build utils))
-      #:builder
-      #~(begin
-          (use-modules (guix build utils))
-          (let* ((out (assoc-ref %outputs "out"))
-                 (internal-target (string-append (assoc-ref %build-inputs "fhs-internal")
-                                                 "/sbin/fhs-internal"))
-                 (internal-dest (string-append out "/sbin/fhs-internal"))
-                 (manifest-target (assoc-ref %build-inputs "fhs-manifest"))
-                 (manifest-dest (string-append out "/etc/nonguix-container-manifest.scm"))
-                 (wrapper-target (assoc-ref %build-inputs "fhs-wrapper"))
-                 (wrapper-dest (string-append out "/bin/steam")))
-            (mkdir-p (string-append out "/sbin"))
-            (mkdir-p (string-append out "/etc"))
-            (mkdir-p (string-append out "/bin"))
-            (symlink internal-target internal-dest)
-            (symlink manifest-target manifest-dest)
-            (copy-file wrapper-target wrapper-dest)
-            (chmod wrapper-dest #o644)
-            (substitute* wrapper-dest
-              (("\\(find-files xdg-runtime \"pipewire\"\\)")
-               "(filter (lambda (f) (file-exists? f)) (list (string-append xdg-runtime \"/pipewire-0\") (string-append xdg-runtime \"/pipewire-0.lock\") (string-append xdg-runtime \"/pipewire-0-manager\") (string-append xdg-runtime \"/pipewire-0-manager.lock\")))"))
-            (chmod wrapper-dest #o555)
-            (symlink (string-append (assoc-ref %build-inputs "wrap-package") "/share")
-                     (string-append out "/share"))))))))
+   (inherit steam)
+   (arguments
+    (list
+     #:modules '((guix build utils))
+     #:builder
+     #~(begin
+         (use-modules (guix build utils))
+         (let* ((out (assoc-ref %outputs "out"))
+                (internal-target (string-append (assoc-ref %build-inputs "fhs-internal")
+                                                "/sbin/fhs-internal"))
+                (internal-dest (string-append out "/sbin/fhs-internal"))
+                (manifest-target (assoc-ref %build-inputs "fhs-manifest"))
+                (manifest-dest (string-append out "/etc/nonguix-container-manifest.scm"))
+                (wrapper-target (assoc-ref %build-inputs "fhs-wrapper"))
+                (wrapper-dest (string-append out "/bin/steam")))
+           (mkdir-p (string-append out "/sbin"))
+           (mkdir-p (string-append out "/etc"))
+           (mkdir-p (string-append out "/bin"))
+           (symlink internal-target internal-dest)
+           (symlink manifest-target manifest-dest)
+           (copy-file wrapper-target wrapper-dest)
+           (chmod wrapper-dest #o644)
+           (substitute* wrapper-dest
+                        (("\\(find-files xdg-runtime \"pipewire\"\\)")
+                         "(filter (lambda (f) (file-exists? f)) (list (string-append xdg-runtime \"/pipewire-0\") (string-append xdg-runtime \"/pipewire-0.lock\") (string-append xdg-runtime \"/pipewire-0-manager\") (string-append xdg-runtime \"/pipewire-0-manager.lock\")))"))
+           (chmod wrapper-dest #o555)
+           (symlink (string-append (assoc-ref %build-inputs "wrap-package") "/share")
+                    (string-append out "/share"))))))))
 #+end_src
 
 **** 包列表
@@ -1305,7 +1305,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
       (catch #t
         (lambda ()
           (let ([port (open-pipe* OPEN_READ age-bin "-d" "-i"
-                                     age-identity trusted-cipher)])
+                                  age-identity trusted-cipher)])
             (let loop ([found? #f])
               (let ([line (read-line port)])
                 (if (eof-object? line)
@@ -1427,17 +1427,17 @@ flush ruleset
 
 table inet filter {
 set trusted_ifaces {
- type ifname;
- flags dynamic;
+type ifname;
+flags dynamic;
 }
 set hotspot_ifaces {
- type ifname;
- flags dynamic;
+type ifname;
+flags dynamic;
 }
 set forward_ifaces {
- type ifname;
- flags dynamic;
- elements = { "virbr0", "waydroid0" }
+type ifname;
+flags dynamic;
+elements = { "virbr0", "waydroid0" }
 }
 
 chain input {
@@ -2936,16 +2936,16 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 #+NAME: tmux-server-service
 #+begin_src scheme
 (let* ((tmux-bin (file-append tmux "/bin/tmux"))
-      (tmux-bootstrap
-       (program-file
-        "tmux-server-bootstrap"
-        #~(let ((tmux #$tmux-bin)
-                (home (or (getenv "HOME") "/")))
-            (unless (zero? (system* tmux "has-session" "-t" "main"))
-              (exit (if (zero? (system* tmux "new-session" "-d" "-s" "main"
-                                      "-c" home))
-                        0
-                        1)))))))
+       (tmux-bootstrap
+        (program-file
+         "tmux-server-bootstrap"
+         #~(let ((tmux #$tmux-bin)
+                 (home (or (getenv "HOME") "/")))
+             (unless (zero? (system* tmux "has-session" "-t" "main"))
+               (exit (if (zero? (system* tmux "new-session" "-d" "-s" "main"
+                                         "-c" home))
+                         0
+                         1)))))))
   (list (simple-service 'tmux-server home-shepherd-service-type
                         (list (home-daemon-service
                                'tmux-server
@@ -3041,10 +3041,10 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
                (if (and (not (member device '("." "..")))
                         (string=? (or (read-line-if-readable
                                        (string-append base "/type")) "")
-                                   "Mains")
+                                  "Mains")
                         (string=? (or (read-line-if-readable
                                        (string-append base "/online")) "")
-                                   "1"))
+                                  "1"))
                    #t
                    (loop (cdr devices)))))))
 
@@ -3104,7 +3104,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
   (system* nosdshell "ipc" "call" "lockScreen" "lock"))
 
 (let ([port (open-pipe* OPEN_READ gdbus "monitor" "--system"
-                         "--dest" "org.freedesktop.login1")])
+                        "--dest" "org.freedesktop.login1")])
   (let loop ()
     (let ([line (read-line port)])
       (unless (eof-object? line)
@@ -3153,7 +3153,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
             (if (not (mains-online?))
                 (exit 0)
                 (exit (if (zero? (system* #$(file-append flatpak "/bin/flatpak")
-                                           "update" "--user" "-y"))
+                                          "update" "--user" "-y"))
                           0
                           1)))))])
   (list (simple-service 'auto-update home-shepherd-service-type
@@ -3199,10 +3199,10 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
      (define git #$(file-append git "/bin/git"))
      (define (timestamp)
        (strftime "%Y-%m-%d %H:%M:%S"
-               (localtime (time-second (current-time)))))
+                 (localtime (time-second (current-time)))))
      (define (run port . args)
        (parameterize ((current-output-port port)
-                     (current-error-port port))
+                      (current-error-port port))
          (apply system* git args)))
      (mkdir-p (dirname log-path))
      (let ([port (open-file log-path "a")])
@@ -3221,11 +3221,11 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
                           (lambda ()
                             (and (zero? (run port "add" "-A"))
                                  (or (zero? (run port "diff" "--cached"
-                                                   "--quiet"))
+                                                 "--quiet"))
                                      (zero? (run port "commit" "-m"
-                                                   (string-append
-                                                    "chore(backup): auto "
-                                                    (timestamp)))))))
+                                                 (string-append
+                                                  "chore(backup): auto "
+                                                  (timestamp)))))))
                           (lambda () (chdir old))))))
                 (lambda args #f))])
          (unless success (warn)))
@@ -3421,10 +3421,10 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
                 (x11? #t)))
 
       (service home-msime-service-type
-                  (home-msime-configuration
-                   (online? #t)
-                   (voice? #f)
-                   (clipboard? #t)))
+               (home-msime-configuration
+                (online? #t)
+                (voice? #f)
+                (clipboard? #t)))
 
       (service home-nosdshell-service-type)
 
@@ -3444,81 +3444,81 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
 #+NAME: default-applications
 #+begin_src scheme
 (let ((defaults
-       (append-map
-        (match-lambda
-          [(desktop . mimes)
-           (map (lambda (mime) (cons mime desktop)) mimes)])
-          '(("zen.desktop"
-             "x-scheme-handler/http" "x-scheme-handler/https"
-             "x-scheme-handler/about" "x-scheme-handler/chrome"
-             "x-scheme-handler/unknown"
-             "text/html" "application/xhtml+xml")
-            ("pcmanfm-qt.desktop"
-             "inode/directory")
-            ("org.nomacs.ImageLounge.desktop"
-             "image/png" "image/jpeg" "image/gif" "image/webp"
-             "image/bmp" "image/tiff" "image/svg+xml" "image/avif"
-             "image/heif" "image/jxl" "image/vnd.microsoft.icon"
-             "image/x-eps" "image/x-portable-bitmap"
-             "image/x-portable-graymap" "image/x-portable-pixmap")
-            ("mpv.desktop"
-             "video/mp4" "video/webm" "video/mpeg" "video/x-matroska"
-             "application/x-matroska" "audio/x-matroska"
-             "video/vnd.avi" "video/x-flv" "video/quicktime"
-             "video/x-ms-wmv" "application/vnd.ms-asf" "video/mp2t"
-             "video/3gpp" "audio/mpeg" "audio/ogg"
-             "application/ogg" "audio/x-vorbis+ogg"
-             "audio/x-opus+ogg" "audio/opus" "audio/flac"
-             "audio/vnd.wave" "audio/x-wav" "audio/aac"
-             "audio/x-m4a" "audio/x-mpegurl"
-             "application/vnd.apple.mpegurl")
-            ("emacsclient.desktop"
-             "text/plain" "text/org" "text/markdown"
-             "text/javascript" "application/javascript"
-             "text/x-scheme" "text/x-emacs-lisp" "text/csv"
-             "text/css" "text/x-nix" "text/x-zig" "text/x-lua"
-             "application/x-gdscript" "application/x-fishscript"
-             "text/x-go" "text/x-cmake" "text/x-patch"
-             "application/x-ipynb+json" "application/json"
-             "application/xml" "application/yaml" "application/toml"
-             "application/x-shellscript" "application/x-desktop"
-             "text/x-csrc" "text/x-chdr" "text/x-c++src"
-             "text/x-c++hdr" "text/x-java" "text/x-python"
-             "text/rust" "application/pdf"
-             "x-scheme-handler/org-protocol")
-            ("org.keepassxc.KeePassXC.desktop"
-             "application/x-keepass2")
-            ("xarchiver.desktop"
-             "application/zip" "application/x-tar"
-             "application/gzip" "application/x-compressed-tar"
-             "application/x-xz" "application/x-xz-compressed-tar"
-             "application/x-bzip" "application/x-bzip2-compressed-tar"
-             "application/zstd" "application/x-zstd-compressed-tar"
-             "application/x-7z-compressed" "application/vnd.rar"
-             "application/x-java-archive")
-            ("emacsclient-mail.desktop"
-             "x-scheme-handler/mailto")
-            ("org.telegram.desktop.desktop"
-             "x-scheme-handler/tg" "x-scheme-handler/tonsite")
-            ("org.kde.kdeconnect.handler.desktop"
-             "x-scheme-handler/tel" "x-scheme-handler/sms")
-            ("steam.desktop"
-             "x-scheme-handler/steam" "x-scheme-handler/steamlink")
-            ("org.prismlauncher.PrismLauncher.desktop"
-             "x-scheme-handler/curseforge"
-             "x-scheme-handler/prismlauncher"
-             "application/x-modrinth-modpack+zip")
-            ("osu!.desktop"
-             "x-scheme-handler/osu" "application/x-osu-beatmap"
-             "application/x-osu-beatmap-archive"
-             "application/x-osu-skin-archive"
-             "application/x-osu-replay")
-            ("godot.desktop"
-             "application/x-godot-project" "application/x-godot-scene")
-            ("starecho-handler.desktop"
-             "x-scheme-handler/starecho.xutryeditor")
-            ("zcode.desktop"
-             "x-scheme-handler/zcode")))))
+        (append-map
+         (match-lambda
+           [(desktop . mimes)
+            (map (lambda (mime) (cons mime desktop)) mimes)])
+         '(("zen.desktop"
+            "x-scheme-handler/http" "x-scheme-handler/https"
+            "x-scheme-handler/about" "x-scheme-handler/chrome"
+            "x-scheme-handler/unknown"
+            "text/html" "application/xhtml+xml")
+           ("pcmanfm-qt.desktop"
+            "inode/directory")
+           ("org.nomacs.ImageLounge.desktop"
+            "image/png" "image/jpeg" "image/gif" "image/webp"
+            "image/bmp" "image/tiff" "image/svg+xml" "image/avif"
+            "image/heif" "image/jxl" "image/vnd.microsoft.icon"
+            "image/x-eps" "image/x-portable-bitmap"
+            "image/x-portable-graymap" "image/x-portable-pixmap")
+           ("mpv.desktop"
+            "video/mp4" "video/webm" "video/mpeg" "video/x-matroska"
+            "application/x-matroska" "audio/x-matroska"
+            "video/vnd.avi" "video/x-flv" "video/quicktime"
+            "video/x-ms-wmv" "application/vnd.ms-asf" "video/mp2t"
+            "video/3gpp" "audio/mpeg" "audio/ogg"
+            "application/ogg" "audio/x-vorbis+ogg"
+            "audio/x-opus+ogg" "audio/opus" "audio/flac"
+            "audio/vnd.wave" "audio/x-wav" "audio/aac"
+            "audio/x-m4a" "audio/x-mpegurl"
+            "application/vnd.apple.mpegurl")
+           ("emacsclient.desktop"
+            "text/plain" "text/org" "text/markdown"
+            "text/javascript" "application/javascript"
+            "text/x-scheme" "text/x-emacs-lisp" "text/csv"
+            "text/css" "text/x-nix" "text/x-zig" "text/x-lua"
+            "application/x-gdscript" "application/x-fishscript"
+            "text/x-go" "text/x-cmake" "text/x-patch"
+            "application/x-ipynb+json" "application/json"
+            "application/xml" "application/yaml" "application/toml"
+            "application/x-shellscript" "application/x-desktop"
+            "text/x-csrc" "text/x-chdr" "text/x-c++src"
+            "text/x-c++hdr" "text/x-java" "text/x-python"
+            "text/rust" "application/pdf"
+            "x-scheme-handler/org-protocol")
+           ("org.keepassxc.KeePassXC.desktop"
+            "application/x-keepass2")
+           ("xarchiver.desktop"
+            "application/zip" "application/x-tar"
+            "application/gzip" "application/x-compressed-tar"
+            "application/x-xz" "application/x-xz-compressed-tar"
+            "application/x-bzip" "application/x-bzip2-compressed-tar"
+            "application/zstd" "application/x-zstd-compressed-tar"
+            "application/x-7z-compressed" "application/vnd.rar"
+            "application/x-java-archive")
+           ("emacsclient-mail.desktop"
+            "x-scheme-handler/mailto")
+           ("org.telegram.desktop.desktop"
+            "x-scheme-handler/tg" "x-scheme-handler/tonsite")
+           ("org.kde.kdeconnect.handler.desktop"
+            "x-scheme-handler/tel" "x-scheme-handler/sms")
+           ("steam.desktop"
+            "x-scheme-handler/steam" "x-scheme-handler/steamlink")
+           ("org.prismlauncher.PrismLauncher.desktop"
+            "x-scheme-handler/curseforge"
+            "x-scheme-handler/prismlauncher"
+            "application/x-modrinth-modpack+zip")
+           ("osu!.desktop"
+            "x-scheme-handler/osu" "application/x-osu-beatmap"
+            "application/x-osu-beatmap-archive"
+            "application/x-osu-skin-archive"
+            "application/x-osu-replay")
+           ("godot.desktop"
+            "application/x-godot-project" "application/x-godot-scene")
+           ("starecho-handler.desktop"
+            "x-scheme-handler/starecho.xutryeditor")
+           ("zcode.desktop"
+            "x-scheme-handler/zcode")))))
 
   (list (simple-service 'default-applications
                         home-files-service-type

@@ -57,7 +57,7 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 | 0   | 人工总开关                   | 存在即零输出返回                                                                 |
 | 0b  | 容器前缀旁路                 | 首词是 podman/docker/distrobox 等时整条放行                                      |
 | 1a  | `check_frozen_commands`      | 命令名冻结 + `frozen_command_args` 参数级 + `guix system` 双条件，命中发 `BLOCK` |
-| 1a2 | `check_self_kill`            | pkill/killall/kill 会命中承载 shell 时发 `BLOCK`                                  |
+| 1a2 | `check_self_kill`            | pkill/killall/kill 会命中承载 shell 时发 `BLOCK`                                 |
 | 1b  | `check_dynamic_shell_source` | 网络内容直接交给 shell/解释器执行发 `BLOCK`                                      |
 | 1c  | `check_interactive_commands` | 交互式命令 / 裸 REPL 发 `BLOCK`                                                  |
 | 1d  | `check_git_rules`            | `add -p`、`rebase -i` 发 `BLOCK`（commit 无限制，见下）                          |
