@@ -59,13 +59,13 @@ $EDITOR your-favorite
 secrets edit example       # 解密（内存临时目录）→ 编辑 → 重加密
 ```
 
-`KEY="value"` 型条目也可不开编辑器单字段改：`secrets set example KEY "value"`，取值 `secrets get example KEY`，导出环境变量 `eval "$(secrets env example)"`。
+`KEY="value"` 型条目也可不开编辑器单字段改：`secrets set example KEY "value"`，取值 `secrets get example KEY`，导出环境变量 `source <(secrets env example)`。`secrets env` 只接受经过校验的变量记录，并把值编码为单引号 shell 字面量，不执行密文内容。
 
 ### 4. 应用加载
 
 ```bash
-# 方式 1：eval 输出 export 行（不落盘）
-eval "$(secrets env dotenv)"
+# 方式 1：经过校验的 export 行（不落盘）
+source <(secrets env dotenv)
 
 # 方式 2：文件加载（tmpfs）
 secrets decrypt dotenv      # 落 $XDG_RUNTIME_DIR/secrets-decrypted/dotenv

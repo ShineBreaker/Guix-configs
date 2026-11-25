@@ -110,8 +110,8 @@ home-health
 `fish_greeting` 是救援速查表，输出契约固定：
 
 ```
-Guix Rescue/Install Live — live/live · root/live
-network : nmtui          rescue : sudo rescue-chroot.sh status|mount|chroot|umount
+Guix Rescue/Install Live — live/root 密码锁定 · SSH 默认关闭
+network : nmtui          rescue : tty3-6 root → rescue-chroot.sh status|mount|chroot|umount
 install : cp -r ~/Guix-configs ~/cfg && ~/cfg/tools/emergency-blue.sh init /mnt
 manual  : info guix      README : ~/Desktop/README.txt
 ```

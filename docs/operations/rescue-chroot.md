@@ -3,7 +3,7 @@
 
 # Chroot 救援手册 — tmpfs 根 + LUKS + Btrfs 子卷 + Limine
 
-面向真机故障时的自己：在任意 live 发行版 U 盘里把本机存储解开、挂进 chroot、修完再退出。拓扑数据核对自 `source/information.scm`（拓扑的单一真源），配套脚本 `tools/rescue-chroot.sh` 默认 dry-run、只打印将执行的命令。
+面向真机故障时的自己：在任意 live 发行版 U 盘里把本机存储解开、挂进 chroot、修完再退出。拓扑数据核对自 `source/information.scm`（拓扑的单一真源），配套脚本 `tools/rescue-chroot.sh` 由 Guile 执行，默认 dry-run、只打印将执行的命令。
 
 ## 前置
 
@@ -64,7 +64,7 @@ Btrfs 子卷 → 挂载点（label `Linux`；表内 18 条系统挂载 + 独立�
 
 其他运行时挂载（救援时**不需要**复刻）：`/` 与 `/var/lock` 是 tmpfs；`/gnu/store` 以只读 bind 叠在 `/gnu` 上；`/home/<user>/<目录>` 是从 `/data/<目录>` 来的一堆 bind（`%data-dirs`）。
 
-`machine-id` 固定为 `7edb01e408858012cb48ab345b029b63`（= md5("brokenshine")，见 `information.scm` 的 `generate-machine-id`），随 etc 模板部署。
+`machine-id` 在目标系统激活时首次生成并持久化于 `/var/lib/dbus/machine-id`；`/etc/machine-id` 链接到该文件。救援环境不应自行生成或覆盖它。
 
 ### 2. 解密 LUKS
 
@@ -128,7 +128,7 @@ mkdir -p "$MNT/etc"
 cp -a "$MNT/var/guix/profiles/system/etc/." "$MNT/etc/"
 ```
 
-可行是因为这个 `etc/` 就是每次开机 activation 往 /etc 拷贝的同一份模板，含 fstab、hosts、pam.d、profile、sudoers、udev 等全部静态内容，其中 hostname、machine-id 等是**指向 store 的符号链**，`cp -a` 原样保留，挂好 `/gnu` 后这些 store 路径全部有效。局限（实测确认）：它是**静态快照**，不含 activation 运行时生成的 `/etc/passwd`、`/etc/shadow`、`/etc/group`（账户数据库）与 `/etc/mtab`。也就是说 chroot 本身没问题（bash 不查 passwd），`guix system reconfigure` 也没问题（它最后跑的 activation 会把账户全部建回来），但**别指望用这份 /etc 起 sshd 或查用户**。
+可行是因为这个 `etc/` 就是每次开机 activation 往 /etc 拷贝的同一份模板，含 fstab、hosts、pam.d、profile、sudoers、udev 等全部静态内容；`cp -a` 会原样保留其中指向 store 的符号链，挂好 `/gnu` 后这些 store 路径全部有效。`machine-id` 例外：当前配置由 activation 首次生成到持久化的 `/var/lib/dbus/machine-id`，救援环境不应从静态模板生成或覆盖它。局限（实测确认）：它是**静态快照**，不含 activation 运行时生成的 `/etc/passwd`、`/etc/shadow`、`/etc/group`（账户数据库）与 `/etc/mtab`。也就是说 chroot 本身没问题（bash 不查 passwd），`guix system reconfigure` 也没问题（它最后跑的 activation 会把账户全部建回来），但**别指望用这份 /etc 起 sshd 或查用户**。
 
 **方案二（完整）：在 chroot 里跑真正的 activation**
 

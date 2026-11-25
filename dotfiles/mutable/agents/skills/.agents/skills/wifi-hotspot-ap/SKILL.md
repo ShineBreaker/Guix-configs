@@ -29,7 +29,7 @@ metadata:
    本卡（Intel CNVi，LAR 固件自管监管域）5G 全段永远 `no IR` → AP 起不来，`iw reg set` 也救不了；
    **把 STA 切到 2.4G，AP 同信道起** —— 这是最省事路径（2.4G 有 IR）。用户连 2.4G 要密码，让其手动 `nmcli device wifi connect <ssid-2.4G>`。
 3. **代理接管不用配置**：mihomo auto-route 已加 `ip rule 9002: not from all iif lo lookup 2022` → 任何非 lo 入接口的转发流量自动进 Meta TUN，热点客户端天然过代理（`ip rule` 可确认）。
-4. **防火墙**：规则集 input/forward 默认 drop，放行靠 `trusted_ifaces` 集合（真相源：Guix-configs `source/config.org` 的 `nftables-conf` 块）。把热点接口加进该集合 = 全端口放行，**不需要逐端口开**。
+4. **防火墙**：规则集 input/forward 默认 drop；热点接口加入 `forward_ifaces` 允许转发，加入 `hotspot_ifaces` 只允许本机 DNS 入口（真相源：Guix-configs `source/config.org` 的 `nftables-conf` 块）。不要把热点接口加入 `trusted_ifaces`，否则会扩大主机入站暴露面。
 
 ## 执行
 
@@ -56,7 +56,7 @@ metadata:
 
 ## 客户端 ↔ 本机互通（结论：无需额外开端口）
 
-- 客户端访问本机服务：dst=网关地址命中 `ip rule 0 lookup local` → 直投本机，**不经 TUN**；nft 已由 trusted_ifaces 全放行。真正的瓶颈是服务只绑 `127.0.0.1`（如 syncthing GUI 8384），需要就改绑定或 socat 转发到网关地址。
+- 客户端访问本机服务：dst=网关地址命中 `ip rule 0 lookup local` → 直投本机，**不经 TUN**；当前 nft 只放行热点 DNS，其他本机服务端口默认拒绝。需要共享服务时应单独增加明确的接口/端口规则，而不是复用 `trusted_ifaces`。
 - 本机访问客户端：源是网关地址，不走 rule 9002 的 lo 分支 → main 表直连，不经 TUN。
 - 验证手法（不用 root）：
   - `ip route get <gw> from <client> iif <apif>` → 应 `local`（客户端可达本机）

@@ -8,11 +8,11 @@
 
 ## 网络与防火墙
 
-- **nftables（接口信任模型）**：规则集由 `nftables-service-type` 开机全局加载，input/forward 默认 drop，仅放行 DHCP、ICMP、established/related 与 Tailscale WireGuard 端口（udp 41641）。`trusted_ifaces` 集合内的接口（`virbr0` 虚拟机网桥、`tailscale0`）整接口全端口放行；NetworkManager dispatcher 只动态增删该集合元素（可信 WiFi 加入发起连接的无线接口），**绝不执行 `flush ruleset`**。
-- **WiFi 信任白名单**：以 NM Profile 名（`CONNECTION_ID`，非 SSID）为准，存在加密文件 `wifi-trust.age` 中。Dispatcher 脚本在内存管道里解密比对、不落盘明文；私钥缺失时只按不可信处理，不阻断联网。脚本经 activation 装到 `/etc/NetworkManager/dispatcher.d/10-trusted-ssid`（该目录是持久挂载点，规则文件随系统代原子切换）。
+- **nftables（接口信任模型）**：规则集由 `nftables-service-type` 开机全局加载，input/forward 默认 drop，仅放行 DHCP、ICMP、established/related 与 Tailscale WireGuard 端口（udp 41641）。`trusted_ifaces` 集合只为可信 WiFi 的 SSH、代理和 QuickTUI 端口提供入站访问；`forward_ifaces` 单独承载 `virbr0`、`waydroid0`，热点运行时在 root 标记存在且 `uap0` 接口存在时加入 `uap0`，避免把转发权限误用于主机 input。Tailscale 只开放明确的 TCP 服务端口，不作为通用转发接口。NetworkManager dispatcher 只动态增删 `trusted_ifaces` 元素，**绝不执行 `flush ruleset`**；nftables reconciler 只根据 root-owned 运行时标记恢复动态成员。
+- **WiFi 信任白名单**：以 NM Profile 名（`CONNECTION_ID`，非 SSID）为准，存在加密文件 `wifi-trust.age` 中。Dispatcher 脚本在内存管道里解密比对、不落盘明文；私钥缺失时只按不可信处理，不阻断联网。脚本经 activation 装到 `/etc/NetworkManager/dispatcher.d/10-trusted-ssid`（该目录是持久挂载点，规则文件随系统代原子切换），并在 `/run/nftables-dynamic/trusted/` 写入仅供 root 使用的运行时标记，让 nftables reconciler 能在规则重载后恢复可信接口，同时清理已消失的接口。
 - **WiFi 省电策略（`nm-powersave-conf`）**：连接时恒不省电（低延迟、远程操控优先）。NM 每次连接都把省电重置为开启，用 dispatcher 在 up 事件补救会被 NM 默认行为覆盖，故改为在 NM `[connection]` 段写默认 `wifi.powersave=2` ，由 activation 装到 `/etc/NetworkManager/conf.d/wifi-powersave.conf` （旧的 `20-wifi-powersave` dispatcher 已删，activation 会清理残留）。AC/电池切换由 tuned profile 写 `/sys/module/iwlmvm/parameters/power_scheme` （1=active / 3=低功耗）。注意 `[connection]` 段枚举与 profile 属性不同：0=NM默认 1=ignore 2=disable省电 3=enable省电。
 - **OpenSSH**：显式声明 `permit-root-login 'prohibit-password` ，root 锁密码、仅密钥登录，防上游默认漂移。
-- **mihomo-daemon**：`-d` 把数据目录（geodata / cache / UI / proxies）归位到 `/var/lib/mihomo`，随 @data 子卷持久化。启动经 `mihomo-run` 包装：解密 `mihomo-subscriptions.age` 后用 envsubst 渲染模板到 `/var/lib/mihomo/config.yaml` 再 exec；解密失败降级为空订阅启动（直连仍可用），不触发 respawn 风暴。模板侧与换订阅操作见 `dotfiles/immutable/system/AGENTS.md`。
+- **mihomo-daemon**：`-d` 把数据目录（geodata / cache / UI / proxies）归位到 `/var/lib/mihomo`，随 @data 子卷持久化。启动经 `mihomo-run` 包装：解密 `mihomo-subscriptions.age` 后用 envsubst 渲染模板到 `/var/lib/mihomo/config.yaml` 再 exec；解密失败或订阅字段缺失时退出，避免透明代理失效后静默直连；服务显式等待 nftables 初始规则加载完成。模板侧与换订阅操作见 `dotfiles/immutable/system/AGENTS.md`。
 
 ## 用户层与自定义包
 
