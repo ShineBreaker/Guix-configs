@@ -109,6 +109,8 @@
 
 - 方括号与圆括号语法等价，但**只用于「否则会出现两个连续左括号」的语法位置**（[R6RS 附录 C](https://r6rs.org/final/html/r6rs-app/r6rs-app-Z-H-5.html#node_chap_C)）：`cond` / `case` / `guard` 子句；`let` 体系与 `do` 的变量绑定；`case-lambda` / `syntax-rules` / `syntax-case` 子句；Guile 扩展 `match` / `match-lambda` 子句。示例：`(cond [(eof-object? c) #f] [else ...])`、`(let ([x 1]) ...)`。普通函数调用、lambda 参数表、quote 数据等位置一律用圆括号。`source/config.org` 内嵌块与 `blueprint.scm` 同此规范。
 - 顶层定义按「常量 → 工具函数 → 业务逻辑 → 入口」排列。
+- 由 `operating-system`、`home-environment`、activation、Shepherd、udev、NetworkManager dispatcher 或 Live ISO 直接调用，或直接操作系统服务、内核 `sysfs`、挂载、nftables 的自研脚本必须用 Guile 实现。优先使用 `program-file`、gexp 与 `file-append` 注入依赖，避免在运行时依赖 `PATH`、shell 解析或手工拼接命令行。
+- 这类脚本的迁移必须保留原有调用方的参数、stdout/stderr 约定、退出码和失败语义；需要调用外部程序时使用 `system*`、`open-pipe*` 或 Shepherd/service API，并为新增模块声明 `#:modules`。验证同时覆盖 Scheme 求值、生成的 service 配置和脚本主路径/失败路径。
 
 ### Emacs Lisp
 

@@ -1,227 +1,323 @@
-#!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
-# SPDX-License-Identifier: MIT
-#
-# hotspot — 一键启停 WiFi 热点（2.4G，与 STA 同信道；hostapd 起 uap0，
-# 客户端流量由 mihomo TUN 接管）
-# 设计约束与排障：docs/scripts/hotspot.md
-set -euo pipefail
+#!/usr/bin/env -S guile --no-auto-compile
+!#
+;;; hotspot — start, stop, and inspect the 2.4 GHz proxy-backed access point.
+;;; Documentation: docs/scripts/desktop/hotspot.md.
 
-# 兜底补齐基础工具搜索路径（追加，不改变已有优先级：/run/privileged/bin 的 setuid sudo 必须仍排前面）
-PATH=$PATH:/run/current-system/profile/bin:/run/current-system/profile/sbin
+(use-modules (ice-9 ftw)
+             (ice-9 match)
+             (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 textual-ports)
+             (srfi srfi-1)
+             (srfi srfi-13))
 
-WIFI=wlp0s20f3 # STA 侧接口（AP 与 STA 同信道，见 docs）
-APIF=uap0      # AP 虚拟接口名
-# 凭据在 secrets 体系（docs/secrets.md）：wifi-hotspot.age 的 SSID/PSK 字段，
-# on 时内存管道解密、不落盘。密文不入部署位（secrets 包 .stow-local-ignore），
-# on 时从 secrets 包仓库源取；私钥是机器级身份——sudo 重入后 HOME=/root，须绝对路径
-KEYS=/home/brokenshine/.local/share/keys/age
-GW=10.42.0.1 # 热点网关：DHCP 选项 3/6 与 Web 入口都是它
-RUN=/run/hotspot # 运行时文件目录（root-owned 700；/tmp world-writable 有预置文件攻击面）
-CONF=$RUN/hostapd.conf
-DNS_CONF=$RUN/dnsmasq.conf
-RULE=/run/udev/rules.d/75-hotspot-uap0.rules
-GUIX=/run/current-system/profile/bin/guix
+(setenv "PATH"
+        (string-append (or (getenv "PATH") "")
+                       ":/run/current-system/profile/bin"
+                       ":/run/current-system/profile/sbin"))
 
-prefix=${0##*/}
-die() {
-	printf '%s: %s\n' "$prefix" "$*" >&2
-	exit 1
-}
-step() { printf '==> %s\n' "$*"; }
+(define wifi "wlp0s20f3")
+(define ap-interface "uap0")
+(define gateway "10.42.0.1")
+(define key-file "/home/brokenshine/.local/share/keys/age")
+(define run-dir "/run/hotspot")
+(define nft-state "/run/nftables-dynamic")
+(define hotspot-marker (string-append nft-state "/hotspot-uap0"))
+(define hostapd-conf (string-append run-dir "/hostapd.conf"))
+(define dnsmasq-conf (string-append run-dir "/dnsmasq.conf"))
+(define hostapd-pid (string-append run-dir "/hostapd.pid"))
+(define dnsmasq-pid (string-append run-dir "/dnsmasq.pid"))
+(define udev-rule "/run/udev/rules.d/75-hotspot-uap0.rules")
 
-usage() {
-	cat <<'EOF'
-用法: hotspot on|off|status
-  on      启动热点（仅 2.4G，须先连 2.4G WiFi——AP 与 STA 同信道；非 root 自动 sudo）
-  off     停止热点，清理接口、udev 规则与防火墙放行
-  status  查看接口、进程、防火墙放行与客户端租约（默认动作）
-EOF
-}
+(define (die message)
+  (throw 'hotspot-error message))
 
-# 环境已有就直用，否则经 guix 取 store 路径（不持久安装）
-resolve_pkg_dir() { # $1=命令名 $2=包名 → 含 sbin/ 的 store 前缀
-	local bin
-	if bin=$(command -v -- "$1" 2>/dev/null); then
-		dirname "$(dirname "$bin")"
-		return 0
-	fi
-	"$GUIX" build "$2" 2>/dev/null ||
-		die "找不到 $1：先执行 guix build $2（取出 store 路径后重试）"
-}
+(define (command-path name)
+  (or (search-path (string-split (or (getenv "PATH") "") #\:) name)
+      (die (format #f "找不到命令: ~a" name))))
 
-start() {
-	local freq ch hostapd dnsmasq agebin SSID PSK pid
+(define (run command . args)
+  (let ([status (catch #t
+                  (lambda () (apply system* command args))
+                  (lambda _ 127))])
+    (unless (zero? status)
+      (die (format #f "命令失败: ~a ~a" command args)))
+    status))
 
-	freq=$(iw dev "$WIFI" info | sed -n 's/.*(\([0-9]*\) MHz).*/\1/p')
-	ch=$(iw dev "$WIFI" info | sed -n 's/.*channel \([0-9]*\).*/\1/p')
-	if [ -z "$freq" ]; then
-		die "$WIFI 无信道信息（接口未启用？）：先连上 WiFi 再跑 on"
-	fi
-	# 网卡并发组合 #channels <= 1：AP 必须与 STA 同信道；且仅 2.4G 可用
-	# （本卡 LAR 固件自管监管域，5G 信道永远 no IR，起不了 AP）
-	if [ "$freq" -lt 2400 ] || [ "$freq" -gt 2494 ]; then
-		die "$WIFI 不在 2.4G（freq=${freq}MHz）：先连 2.4G 网络再跑 on"
-	fi
-	# 凭据只进内存管道；条目格式 KEY="value"，sed 取值不用 eval（防注入）。
-	# 密文经 $0 的 stow 链回溯到 secrets 包仓库源（bin 起三层回到 tools/）
-	local secrets_pkg cipher plain
-	secrets_pkg=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/../../.." &&
-		pwd)/secrets ||
-		die "定位 secrets 包失败（stow 链是否完整）"
-	cipher=$secrets_pkg/.local/share/secrets-encrypted/wifi-hotspot.age
-	if [ ! -f "$cipher" ]; then
-		die "缺 wifi-hotspot.age（$cipher）：先建条目再跑 on——
-secrets set wifi-hotspot SSID '热点名'
-secrets set wifi-hotspot PSK '密码'"
-	fi
-	agebin=$(resolve_pkg_dir age age)/bin/age
-	plain=$("$agebin" -d -i "$KEYS" "$cipher" 2>/dev/null) ||
-		die "解密 wifi-hotspot.age 失败（私钥缺失或密文损坏，见 docs/secrets.md）"
-	SSID=$(printf '%s\n' "$plain" | sed -n 's/^SSID="\(.*\)"$/\1/p')
-	PSK=$(printf '%s\n' "$plain" | sed -n 's/^PSK="\(.*\)"$/\1/p')
-	if [ -z "$SSID" ] || [ -z "$PSK" ]; then
-		die "wifi-hotspot.age 缺 SSID/PSK 字段：secrets set wifi-hotspot SSID|PSK …"
-	fi
-	hostapd=$(resolve_pkg_dir hostapd hostapd)
-	dnsmasq=$(resolve_pkg_dir dnsmasq dnsmasq)
-	install -d -m 700 "$RUN"
+(define (try-run command . args)
+  (catch #t
+    (lambda () (apply system* command args))
+    (lambda _ 127)))
 
-	step "1/6 隔离 $APIF（udev NM_UNMANAGED；规则在 /run，重启即失）"
-	stop >/dev/null 2>&1 || true
-	mkdir -p /run/udev/rules.d
-	# 无此规则时 NM/wpa_supplicant 会抢走新接口并强转 station → ip link set up 报 EBUSY
-	printf 'SUBSYSTEM=="net", KERNEL=="%s", ACTION=="add", ENV{NM_UNMANAGED}="1"\n' "$APIF" >"$RULE"
-	udevadm control --reload
+(define (capture command . args)
+  (catch #t
+    (lambda ()
+      (let ([port (apply open-pipe* OPEN_READ command args)])
+        (let ([text (get-string-all port)]
+              [status (close-pipe port)])
+          (and (zero? status) text))))
+    (lambda _ #f)))
 
-	step "2/6 创建 $APIF 并确认未被 NM 接管"
-	iw dev "$WIFI" interface add "$APIF" type __ap
-	sleep 2
-	nmcli device set "$APIF" managed no 2>/dev/null || true
-	local typ
-	typ=$(iw dev "$APIF" info | sed -n 's/.*type \([A-Za-z_]*\).*/\1/p')
-	case "$typ" in
-	AP | __ap) ;;
-	*) die "$APIF 被 NM 强转为 $typ（udev 隔离未生效）" ;;
-	esac
+(define (capture-quiet command . args)
+  (let ([null (open-output-file "/dev/null")])
+    (dynamic-wind
+      (const #f)
+      (lambda ()
+        (parameterize ((current-error-port null))
+          (apply capture command args)))
+      (lambda () (close-port null)))))
 
-	step "3/6 配地址 $GW/24 并拉起接口"
-	ip addr replace "$GW/24" dev "$APIF"
-	ip link set "$APIF" up
+(define (mkdir-p path)
+  (unless (or (string=? path "/") (file-is-directory? path))
+    (let ([parent (dirname path)])
+      (unless (or (string=? parent path) (string=? parent "."))
+        (mkdir-p parent)))
+    (mkdir path #o700)))
 
-	step "4/6 启动 hostapd（2.4G ch$ch）"
-	cat >"$CONF" <<EOF
-interface=$APIF
-driver=nl80211
-ssid=$SSID
-hw_mode=g
-channel=$ch
-wpa=2
-wpa_passphrase=$PSK
-wpa_key_mgmt=WPA-PSK
-rsn_pairwise=CCMP
-EOF
-	"$hostapd/sbin/hostapd" -B -P "$RUN/hostapd.pid" "$CONF"
+(define (remove-file path)
+  (false-if-exception (delete-file path)))
 
-	step "5/6 启动 dnsmasq（DHCP + DNS → mihomo 的 127.0.0.1:53）"
-	# 127.0.0.1:53 被 mihomo 占用，listen-address 限定只绑热点网关
-	cat >"$DNS_CONF" <<EOF
-interface=$APIF
-listen-address=$GW
-except-interface=lo
-bind-interfaces
-user=root
-dhcp-range=10.42.0.50,10.42.0.150,255.255.255.0,12h
-dhcp-option=3,$GW
-dhcp-option=6,$GW
-no-resolv
-server=127.0.0.1#53
-EOF
-	if [ -f "$RUN/dnsmasq.pid" ]; then
-		pid=$(cat "$RUN/dnsmasq.pid")
-		kill "$pid" 2>/dev/null || true
-	fi
-	"$dnsmasq/sbin/dnsmasq" --conf-file="$DNS_CONF" --pid-file="$RUN/dnsmasq.pid"
+(define (read-pid path)
+  (let ([value (and (file-exists? path)
+                    (false-if-exception
+                     (call-with-input-file path read-line)))])
+    (and value (string->number (string-trim-both value)))))
 
-	step "6/6 nft 放行 $APIF（trusted_ifaces 整接口全端口）"
-	# shellcheck disable=SC1083  # { } 是 nft 集合字面量语法，非 shell 展开
-	nft add element inet filter trusted_ifaces { "$APIF" }
+(define (kill-pid path)
+  (let ([pid (read-pid path)])
+    (when (and pid (> pid 1))
+      (try-run (command-path "kill") (number->string pid)))))
 
-	printf '\n热点 %s 已启动：2.4G ch%s / WPA2 / 密码 %s / 网关 %s\n' "$SSID" "$ch" "$PSK" "$GW"
-	printf '客户端流量 → mihomo TUN → 代理；关闭：hotspot off\n'
-}
+(define (step text)
+  (format #t "==> ~a~%" text))
 
-stop() {
-	local pid
-	for pidfile in "$RUN/hostapd.pid" "$RUN/dnsmasq.pid"; do
-		if [ -f "$pidfile" ]; then
-			pid=$(cat "$pidfile")
-			kill "$pid" 2>/dev/null || true
-		fi
-	done
-	pkill -f 'hotspot/hostapd.conf' 2>/dev/null || true
-	pkill -f 'hotspot/dnsmasq.conf' 2>/dev/null || true
-	# shellcheck disable=SC1083  # 同上，nft 集合字面量
-	nft delete element inet filter trusted_ifaces { "$APIF" } 2>/dev/null || true
-	iw dev "$APIF" del 2>/dev/null || true
-	rm -f "$RULE" "$RUN/hostapd.pid" "$RUN/dnsmasq.pid"
-	udevadm control --reload 2>/dev/null || true
-	printf '热点已关闭（%s 已清理）\n' "$APIF"
-}
+(define (write-file path mode text)
+  (call-with-output-file path
+    (lambda (port) (display text port)))
+  (chmod path mode))
 
-status() {
-	local pid name
-	if iw dev "$APIF" info >/dev/null 2>&1; then
-		printf '接口: %s %s\n' "$APIF" "$(iw dev "$APIF" info | sed -n 's/.*channel \([0-9]*\) (\([0-9]*\) MHz).*/ch\1 (\2 MHz)/p')"
-	else
-		printf '接口: %s 未创建\n' "$APIF"
-	fi
-	for name in hostapd dnsmasq; do
-		pid=""
-		if [ -f "$RUN/$name.pid" ]; then
-			pid=$(cat "$RUN/$name.pid" 2>/dev/null) || pid=""
-		fi
-		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-			printf '%s: 运行中 (pid %s)\n' "$name" "$pid"
-		else
-			printf '%s: 未运行\n' "$name"
-		fi
-	done
-	if nft list set inet filter trusted_ifaces 2>/dev/null | grep -qw -- "$APIF"; then
-		printf 'nft: %s 在 trusted_ifaces（全端口放行）\n' "$APIF"
-	else
-		printf 'nft: %s 不在 trusted_ifaces\n' "$APIF"
-	fi
-	if [ -r /var/lib/misc/dnsmasq.leases ]; then
-		local leases
-		leases=$(awk 'NF == 4 { print "  " $3 " " $4 }' /var/lib/misc/dnsmasq.leases)
-		if [ -n "$leases" ]; then
-			printf '客户端:\n%s\n' "$leases"
-		fi
-	fi
-}
+(define (resolve-package command package)
+  (or (and=> (search-path (string-split (or (getenv "PATH") "") #\:) command)
+             (lambda (path) (dirname (dirname path))))
+      (let* ([guix (or (getenv "GUIX")
+                       (search-path (string-split (or (getenv "PATH") "") #\:)
+                                    "guix")
+                       "/run/current-system/profile/bin/guix")]
+             [output (capture-quiet guix "build" package)])
+        (and output (string-trim-both output)))))
 
-cmd=${1:-status}
-case "$cmd" in
--h | --help)
-	usage
-	exit 0
-	;;
-on | off | status) ;;
-*)
-	usage >&2
-	exit 2
-	;;
-esac
+(define (secret-package)
+  (let* ([script (canonicalize-path (car (command-line)))]
+         [tools-dir (canonicalize-path
+                     (string-append (dirname script) "/../../.."))]
+         [path (string-append tools-dir "/secrets")])
+    (if (file-is-directory? path)
+        path
+        (die "定位 secrets 包失败（stow 链是否完整）"))))
 
-# 非法参数与非交互查询在上方处理；此处起才是需要 root 的动作，
-# 非 root 用绝对路径重入 sudo（$0 可能是裸命令名）
-if [ "$(id -u)" -ne 0 ]; then
-	exec sudo -- "$(readlink -f -- "$(command -v -- "$0" || printf '%s' "$0")")" "$@"
-fi
+(define (secret-value text key)
+  (let loop ([lines (string-split text #\newline)])
+    (if (null? lines)
+        #f
+        (let ([match (string-match
+                      (string-append "^(export[[:space:]]+)?"
+                                     "([A-Za-z_][A-Za-z0-9_]*)=\\\"([^\\\"]*)\\\"[[:space:]]*$")
+                      (car lines))])
+          (if (and match (string=? (match:substring match 2) key))
+              (match:substring match 3)
+              (loop (cdr lines)))))))
 
-case "$cmd" in
-on) start ;;
-off) stop ;;
-status) status ;;
-esac
+(define (safe-value? value)
+  (and value
+       (not (string-null? value))
+       (every (lambda (char)
+                (and (>= (char->integer char) 32)
+                     (<= (char->integer char) 126)
+                     (not (char=? char #\\))))
+              (string->list value))))
+
+(define (read-credentials)
+  (let* ([cipher (string-append (secret-package)
+                                "/.local/share/secrets-encrypted/wifi-hotspot.age")]
+         [age (or (search-path (string-split (or (getenv "PATH") "") #\:) "age")
+                  (and=> (resolve-package "age" "age")
+                         (lambda (prefix) (string-append prefix "/bin/age"))))])
+    (unless (file-exists? cipher)
+      (die (format #f "缺 wifi-hotspot.age (~a)" cipher)))
+    (unless age (die "找不到 age"))
+    (let* ([plain (capture-quiet age "-d" "-i" key-file cipher)]
+           [ssid (and plain (secret-value plain "SSID"))]
+           [psk (and plain (secret-value plain "PSK"))])
+      (unless plain (die "解密 wifi-hotspot.age 失败"))
+      (unless (and (safe-value? ssid) (safe-value? psk))
+        (die "wifi-hotspot.age 缺少有效的 SSID/PSK 字段"))
+      (unless (<= (string-length ssid) 32)
+        (die "SSID 最长 32 个字符"))
+      (unless (<= 8 (string-length psk) 63)
+        (die "WPA2 PSK 必须为 8-63 个字符"))
+      (cons ssid psk))))
+
+(define (wifi-info)
+  (let ([info (capture-quiet (command-path "iw") "dev" wifi "info")])
+    (unless info
+      (die (format #f "~a 无法读取信道信息（接口未启用？）" wifi)))
+    (let ([frequency (string-match "\\(([0-9]+) MHz\\)" info)]
+          [channel (string-match "channel ([0-9]+)" info)])
+      (unless (and frequency channel)
+        (die (format #f "~a 无信道信息（接口未启用？）" wifi)))
+      (cons (string->number (match:substring frequency 1))
+            (string->number (match:substring channel 1))))))
+
+(define (stop)
+  (kill-pid hostapd-pid)
+  (kill-pid dnsmasq-pid)
+  (try-run (command-path "pkill") "-f" "hotspot/hostapd.conf")
+  (try-run (command-path "pkill") "-f" "hotspot/dnsmasq.conf")
+  (try-run (command-path "nft") "delete" "element" "inet" "filter"
+           "hotspot_ifaces" "{" ap-interface "}")
+  (try-run (command-path "nft") "delete" "element" "inet" "filter"
+           "forward_ifaces" "{" ap-interface "}")
+  (remove-file hotspot-marker)
+  (try-run (command-path "iw") "dev" ap-interface "del")
+  (remove-file udev-rule)
+  (remove-file hostapd-pid)
+  (remove-file dnsmasq-pid)
+  (remove-file hostapd-conf)
+  (remove-file dnsmasq-conf)
+  (try-run (command-path "udevadm") "control" "--reload")
+  (format #t "热点已关闭（~a 已清理）~%" ap-interface))
+
+(define (start)
+  (let ([committed #f])
+    (dynamic-wind
+      (const #f)
+      (lambda ()
+        (let* ([info (wifi-info)]
+               [frequency (car info)]
+               [channel (cdr info)]
+               [credentials (read-credentials)]
+               [ssid (car credentials)]
+               [psk (cdr credentials)]
+               [hostapd-root (resolve-package "hostapd" "hostapd")]
+               [dnsmasq-root (resolve-package "dnsmasq" "dnsmasq")])
+          (unless (and frequency (<= 2400 frequency 2494))
+            (die (format #f "~a 不在 2.4G（freq=~aMHz）" wifi frequency)))
+          (unless (and hostapd-root dnsmasq-root)
+            (die "找不到 hostapd 或 dnsmasq"))
+          (mkdir-p run-dir)
+          (chmod run-dir #o700)
+          (step (format #f "1/6 隔离 ~a（udev NM_UNMANAGED）" ap-interface))
+          (stop)
+          (mkdir-p "/run/udev/rules.d")
+          (write-file udev-rule #o600
+                      (format #f "SUBSYSTEM==\"net\", KERNEL==\"~a\", ACTION==\"add\", ENV{NM_UNMANAGED}=\"1\"~%"
+                              ap-interface))
+          (run (command-path "udevadm") "control" "--reload")
+          (step (format #f "2/6 创建 ~a 并确认未被 NM 接管" ap-interface))
+          (run (command-path "iw") "dev" wifi "interface" "add" ap-interface "type" "__ap")
+          (sleep 2)
+          (try-run (command-path "nmcli") "device" "set" ap-interface "managed" "no")
+          (let ([typ (capture (command-path "iw") "dev" ap-interface "info")])
+            (unless (and typ (or (string-contains typ "type AP")
+                                 (string-contains typ "type __ap")))
+              (die (format #f "~a 被 NM 强转，udev 隔离未生效" ap-interface))))
+          (step (format #f "3/6 配地址 ~a/24 并拉起接口" gateway))
+          (run (command-path "ip") "addr" "replace" (string-append gateway "/24")
+               "dev" ap-interface)
+          (run (command-path "ip") "link" "set" ap-interface "up")
+          (step (format #f "4/6 启动 hostapd（2.4G ch~a）" channel))
+          (write-file hostapd-conf #o600
+                      (format #f "interface=~a~%driver=nl80211~%ssid=~a~%hw_mode=g~%channel=~a~%wpa=2~%wpa_passphrase=~a~%wpa_key_mgmt=WPA-PSK~%rsn_pairwise=CCMP~%"
+                              ap-interface ssid channel psk))
+          (run (string-append hostapd-root "/sbin/hostapd") "-B" "-P"
+               hostapd-pid hostapd-conf)
+          (step "5/6 启动 dnsmasq（DHCP + DNS → mihomo 的 127.0.0.1:53）")
+          (write-file dnsmasq-conf #o600
+                      (format #f "interface=~a~%listen-address=~a~%except-interface=lo~%bind-interfaces~%user=root~%dhcp-range=10.42.0.50,10.42.0.150,255.255.255.0,12h~%dhcp-option=3,~a~%dhcp-option=6,~a~%no-resolv~%server=127.0.0.1#53~%"
+                              ap-interface gateway gateway gateway))
+          (kill-pid dnsmasq-pid)
+          (run (string-append dnsmasq-root "/sbin/dnsmasq") "--conf-file=" dnsmasq-conf
+               "--pid-file=" dnsmasq-pid)
+          (step (format #f "6/6 nft 放行 ~a（转发 + DNS/代理入口）" ap-interface))
+          (mkdir-p nft-state)
+          (write-file hotspot-marker #o600 "")
+          (run (command-path "nft") "add" "element" "inet" "filter"
+               "forward_ifaces" "{" ap-interface "}")
+          (run (command-path "nft") "add" "element" "inet" "filter"
+               "hotspot_ifaces" "{" ap-interface "}")
+          (set! committed #t)
+          (format #t "~%热点 ~a 已启动：2.4G ch~a / WPA2 / 网关 ~a~%"
+                  ssid channel gateway)
+          (display "客户端流量 → mihomo TUN → 代理；关闭：hotspot off\n")))
+      (lambda ()
+        (unless committed
+          (catch #t (lambda () (stop)) (lambda _ #t)))))))
+
+(define (status)
+  (let ([info (capture-quiet (command-path "iw") "dev" ap-interface "info")])
+    (if info
+        (let ([match (string-match "channel ([0-9]+) \\(([0-9]+) MHz\\)" info)])
+          (format #t "接口: ~a ~a~%" ap-interface
+                  (if match
+                      (format #f "ch~a (~a MHz)"
+                              (match:substring match 1)
+                              (match:substring match 2))
+                      "已创建")))
+        (format #t "接口: ~a 未创建~%" ap-interface)))
+  (for-each
+   (lambda (name)
+     (let* ([path (if (string=? name "hostapd") hostapd-pid dnsmasq-pid)]
+            [pid (read-pid path)])
+       (if (and pid (zero? (try-run (command-path "kill") "-0"
+                                    (number->string pid))))
+           (format #t "~a: 运行中 (pid ~a)~%" name pid)
+           (format #t "~a: 未运行~%" name))))
+   '("hostapd" "dnsmasq"))
+  (let ([set (capture-quiet (command-path "nft") "list" "set" "inet" "filter"
+                       "hotspot_ifaces")])
+    (if (and set (string-contains set ap-interface))
+        (format #t "nft: ~a 在 hotspot_ifaces（仅 DNS 入口）~%" ap-interface)
+        (format #t "nft: ~a 不在 hotspot_ifaces~%" ap-interface)))
+  (when (file-exists? "/var/lib/misc/dnsmasq.leases")
+    (let ([leases (call-with-input-file "/var/lib/misc/dnsmasq.leases"
+                    (lambda (port)
+                      (let loop ([lines '()])
+                        (let ([line (read-line port)])
+                          (if (eof-object? line)
+                              (reverse lines)
+                              (let ([fields (string-tokenize line)])
+                                (loop (if (= (length fields) 4)
+                                          (cons (format #f "  ~a ~a"
+                                                        (list-ref fields 2)
+                                                        (list-ref fields 3))
+                                                lines)
+                                          lines))))))))])
+      (unless (null? leases)
+        (format #t "客户端:~%~a~%" (string-join leases "\n"))))))
+
+(define (usage)
+  (display "用法: hotspot on|off|status\n  on      启动热点（仅 2.4G，须先连 2.4G WiFi）\n  off     停止热点并清理接口、规则、配置与防火墙放行\n  status  查看接口、进程、防火墙放行与客户端租约（默认动作）\n"))
+
+(define (root-reexec args)
+  (let* ([script (canonicalize-path (car (command-line)))]
+         [sudo (command-path "sudo")])
+    (apply execl sudo "sudo" "--" script args)))
+
+(define (main)
+  (let* ([args (cdr (command-line))]
+         [action (if (null? args) "status" (car args))])
+    (when (member action '("on" "off"))
+      (unless (zero? (getuid))
+        (root-reexec args)))
+    (cond
+     [(member action '("-h" "--help")) (usage)]
+     [(string=? action "on") (start)]
+     [(string=? action "off") (stop)]
+     [(string=? action "status") (status)]
+     [else (usage) (die (format #f "未知动作: ~a" action))])))
+
+(catch 'hotspot-error
+  main
+  (lambda (_ message)
+    (format (current-error-port) "hotspot: ~a~%" message)
+    (exit 1)))

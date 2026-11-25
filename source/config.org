@@ -79,6 +79,9 @@ blue build
              (gnu packages freedesktop)
              (gnu packages guile)
              (gnu packages image)
+             (gnu packages package-management)
+             (gnu packages tmux)
+             (gnu packages version-control)
              ((gnu packages power) #:hide (tuned))
              (gnu packages rust-apps)
              ((gnu packages video) #:select (kvmfr-linux-module))
@@ -676,9 +679,23 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
       (root-one-shot-service 'zswap-zstd '(kernel-module-loader)
                              #~(lambda _
-                                 (system* "/bin/sh" "-c"
-                                          "grep -qw zstd /proc/crypto 2>/dev/null && echo zstd > /sys/module/zswap/parameters/compressor 2>/dev/null; exit 0")
+                                 (use-modules (ice-9 textual-ports)
+                                              (srfi srfi-13))
+                                 (let ([crypto (false-if-exception
+                                                (call-with-input-file
+                                                    "/proc/crypto"
+                                                  get-string-all))])
+                                   (when (and crypto
+                                              (string-contains crypto "zstd"))
+                                     (false-if-exception
+                                      (call-with-output-file
+                                          "/sys/module/zswap/parameters/compressor"
+                                        (lambda (port)
+                                          (display "zstd\n" port))))))
                                  #t)
+                             #:modules (cons '(ice-9 textual-ports)
+                                             (cons '(srfi srfi-13)
+                                                   %default-modules))
                              #:documentation
                              "zstd 模块加载后把 zswap 压缩器切到 zstd。"))
 #+end_src
@@ -822,16 +839,47 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
 
 围绕 *Tmpfs on Root* 与 Btrfs 子卷持久化方案配套的五项底层启动服务：
 
-**** 固定 machine-id
+**** 持久 machine-id
 
-因根目录 =/= 在每次重启后清空，这里将 [[./information.scm][source/information.scm]] 中由用户名经 MD5 派生（ =generate-machine-id= ）的固定 =fixed-machine-id= 写入 =/etc/machine-id= ，防止日志系统或桌面组件在重启后将本机误判为全新设备。
+根目录 =/= 在每次重启后清空，因此不能把 =/etc/machine-id= 烘焙进不可变的 =/gnu/store= 。系统激活阶段在持久化的 =/var/lib/dbus/machine-id= 中首次生成随机 32 位标识，并将 =/etc/machine-id= 链接到该文件；后续重建只复用已有标识，避免克隆配置时让多台机器共享同一身份。
 
 #+NAME: machine-id-service
 #+begin_src scheme
-(list (simple-service 'fixed-machine-id etc-service-type
-                      (list (list "machine-id"
-                                  (plain-file "machine-id"
-                                              fixed-machine-id)))))
+(list (simple-service 'persistent-machine-id activation-service-type
+                      (with-imported-modules
+                       (source-module-closure '((guix build utils)))
+                       #~(begin
+                           (use-modules (guix build utils))
+                           (let* ([persistent "/var/lib/dbus/machine-id"]
+                                  [etc "/etc/machine-id"]
+                                  [uuidgen #$(file-append dbus "/bin/dbus-uuidgen")])
+                             (define (valid-id? file)
+                               ;; 只依赖核心字符端口：恰好 32 个十六进制字符，
+                               ;; 允许末尾一个换行。
+                               (false-if-exception
+                                (call-with-input-file
+                                    file
+                                  (lambda (port)
+                                    (let loop ([index 0])
+                                      (let ([char (read-char port)])
+                                        (cond
+                                         [(= index 32)
+                                          (or (eof-object? char)
+                                              (eqv? char #\newline))]
+                                         [(not (char? char)) #f]
+                                         [(or (char-numeric? char)
+                                              (and (char>=? char #\a)
+                                                   (char<=? char #\f)))
+                                          (loop (1+ index))]
+                                         [else #f])))))))
+                             (mkdir-p "/var/lib/dbus")
+                             (unless (and (file-exists? persistent)
+                                          (valid-id? persistent))
+                               (false-if-exception (delete-file persistent))
+                               (invoke uuidgen
+                                       (string-append "--ensure=" persistent)))
+                             (false-if-exception (delete-file etc))
+                             (symlink persistent etc))))))
 #+end_src
 
 **** 开机清空 /tmp
@@ -955,7 +1003,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 
 网络栈围绕 *nftables 接口信任模型* 与 *Age 机密动态注入* 构建：
 
-- *防火墙模型* :: =nftables= 规则集在开机时一次性全局加载，入站流量默认丢弃（ ~policy drop~ ）；虚拟网桥 =virbr0= 与 =tailscale0= 默认位于 =trusted_ifaces= 白名单集合中，而无线网卡仅在连上可信 WiFi Profile（存于加密文件 =wifi-trust.age= ）时由 NetworkManager dispatcher 动态加入该集合。
+- *防火墙模型* :: =nftables= 规则集在开机时一次性全局加载，入站流量默认丢弃（ ~policy drop~ ）；虚拟网桥 =virbr0= 与 =waydroid0= 位于 =forward_ifaces= 转发集合中，Tailscale 仅开放 SSH 与明确的本机服务端口；无线网卡仅在连上可信 WiFi Profile（存于加密文件 =wifi-trust.age= ）时由 NetworkManager dispatcher 动态加入 =trusted_ifaces= 。
 - *核心网络服务* :: 装配 =mihomo-daemon= 透明代理（数据目录 =/var/lib/mihomo= ）与 =openssh= （禁用密码登录，root 仅允许密钥）、 =tailscale= 、WiFi 省电关闭配置 =wifi-powersave.conf= 。
 
 **** 服务装配
@@ -966,7 +1014,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 *辅助函数* ： =spec->pkg= 与 =pkg-bin= （来自 =rosenthal utils packages= ）按包名查包对象并拼出 =/bin/= 路径；此处仅 =gettext= 不在 ~use-package-modules~ 之列，故经 =spec->pkg= 查表。
 #+end_quote
 
-- *=mihomo-run= 占位符映射* ： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@CHMOD_BIN@= / =@MKDIR_BIN@= / =@MV_BIN@= （ =coreutils= 各命令）、 =@ENVSUBST_BIN@= （ =gettext= 包）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SED_BIN@= （ =sed= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。
+- *=mihomo-run= 占位符映射* ： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@CHMOD_BIN@= / =@MKDIR_BIN@= / =@MKTEMP_BIN@= / =@MV_BIN@= / =@RM_BIN@= （ =coreutils= 各命令）、 =@ENVSUBST_BIN@= （ =gettext= 包）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SED_BIN@= （ =sed= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。
 - *=nm-dispatcher-trusted-connection= 占位符映射* ： =@AGE_BIN@= 与 =@AGE_IDENTITY@= 同上，另有 =@GREP_BIN@= （ =grep= ）、 =@NFT_BIN@= （ =nftables= 包 =/sbin/nft= ）、 =@TRUSTED_CONNECTIONS_CIPHER@= （同目录 =wifi-trust.age= ）。
 
 #+NAME: networking-services
@@ -1006,16 +1054,29 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
         (render-script
          "nm-dispatcher-trusted-connection"
          (local-file "./nm-dispatcher-trusted-connection")
-         `(("@AGE_BIN@" . ,age-bin)
+         `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
+           ("@AGE_BIN@" . ,age-bin)
            ("@AGE_IDENTITY@" . ,age-key)
            ("@GREP_BIN@" . ,(file-append grep "/bin/grep"))
+           ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
            ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))
+           ("@RM_BIN@" . ,(file-append coreutils "/bin/rm"))
            ("@TRUSTED_CONNECTIONS_CIPHER@" . ,(secret "wifi-trust"))))]
+
+       [nft-reconcile-script
+        (render-script
+         "nftables-reconcile" (local-file "./nftables-reconcile")
+         `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
+           ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
+           ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))
+           ("@RM_BIN@" . ,(file-append coreutils "/bin/rm"))
+           ("@SLEEP_BIN@" . ,(file-append coreutils "/bin/sleep"))))]
 
        [mihomo-run-script
         (render-script
          "mihomo-run" (local-file "./mihomo-run")
-         `(("@AGE_BIN@" . ,age-bin)
+         `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
+           ("@AGE_BIN@" . ,age-bin)
            ("@AGE_IDENTITY@" . ,age-key)
            ("@CHMOD_BIN@" . ,(file-append coreutils "/bin/chmod"))
            ("@ENVSUBST_BIN@" . ,(pkg-bin "gettext" "/bin/envsubst"))
@@ -1024,12 +1085,19 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
             . ,(string-append "/home/" username
                               "/.config/mihomo/config.yaml"))
            ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
+           ("@MKTEMP_BIN@" . ,(file-append coreutils "/bin/mktemp"))
            ("@MV_BIN@" . ,(file-append coreutils "/bin/mv"))
+           ("@RM_BIN@" . ,(file-append coreutils "/bin/rm"))
            ("@SED_BIN@" . ,(file-append sed "/bin/sed"))
            ("@SUBS_CIPHER@" . ,(secret "mihomo-subscriptions"))))])
 
-  (list (root-daemon-service 'mihomo-daemon (list mihomo-run-script)
-                             #:requirement '(user-processes)
+  (list (root-daemon-service 'nftables-reconciler (list nft-reconcile-script)
+                             #:requirement '(user-processes nftables)
+                             #:log-file "/var/log/nftables-reconciler.log"
+                             #:documentation "Restore dynamic nftables interface memberships.")
+
+        (root-daemon-service 'mihomo-daemon (list mihomo-run-script)
+                             #:requirement '(user-processes nftables)
                              #:log-file "/var/log/mihomo.log"
                              #:documentation "Run the mihomo daemon.")
 
@@ -1070,128 +1138,288 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 =mihomo= 的配置模板由不可变层 dotfiles 部署至 =~/.config/mihomo/config.yaml= ，其中订阅链接以 =$MIHOMO_SUB_ONE= / =$MIHOMO_SUB_TWO= 环境变量占位。本启动包装脚本负责在运行期补齐真实订阅并拉起守护进程：
 
 - *渲染与启动流* :: 解密 =mihomo-subscriptions.age= 密文并导出环境变量 → 调用 =envsubst= 将订阅注入 =/var/lib/mihomo/config.yaml= （权限收敛为 =0600= ， =DATA_DIR= 可由同名环境变量覆盖以便离线 mock 测试）→ ~exec~ 启动 =mihomo= 。
-- *降级容错设计* :: 若私钥缺失或解密失败，脚本降级为空订阅启动（保证基础直连网络可用），避免触发 Shepherd 无限重启；但模板缺失与 envsubst 渲染失败均以退出码 1 终止，宁可重启也不带破配置运行。订阅字段按 ~KEY="value"~ 提取注入（容忍 =export= 前缀），不 ~eval~ 解密内容。
+- *降级容错设计* :: 私钥缺失、密文损坏或订阅字段缺失时脚本退出，不启动 mihomo，避免在透明代理失效时静默直连；模板缺失、临时文件创建失败或 envsubst 渲染失败同样退出。订阅字段按 ~KEY="value"~ 提取注入（容忍 =export= 前缀），不 ~eval~ 解密内容。
 - *更换订阅命令* :: 执行 ~secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"~ （或 ~secrets edit~ ）后，运行 ~sudo herd restart mihomo-daemon~ 即可生效。
 
 #+NAME: mihomo-run
-#+CAPTION: 解密订阅 → envsubst 渲染模板 → exec mihomo；构建期注入 @VAR@，运行期同名环境变量可覆盖
-#+begin_src sh :tangle ../tmp/mihomo-run
-#!/bin/sh
+#+CAPTION: 解密订阅 → 渲染模板 → exec mihomo；构建期注入 @VAR@，运行期同名环境变量可覆盖
+#+begin_src scheme :tangle ../tmp/mihomo-run
+#!/usr/bin/env -S @GUILE_BIN@ --no-auto-compile
+!#
+(use-modules (ice-9 ftw)
+             (ice-9 popen)
+             (ice-9 regex)
+             (ice-9 textual-ports)
+             (srfi srfi-13)
+             (guix build utils))
 
-AGE_BIN="${AGE_BIN:-@AGE_BIN@}"
-AGE_IDENTITY="${AGE_IDENTITY:-@AGE_IDENTITY@}"
-CHMOD_BIN="${CHMOD_BIN:-@CHMOD_BIN@}"
-ENVSUBST_BIN="${ENVSUBST_BIN:-@ENVSUBST_BIN@}"
-MIHOMO_BIN="${MIHOMO_BIN:-@MIHOMO_BIN@}"
-MIHOMO_TEMPLATE="${MIHOMO_TEMPLATE:-@MIHOMO_TEMPLATE@}"
-MKDIR_BIN="${MKDIR_BIN:-@MKDIR_BIN@}"
-MV_BIN="${MV_BIN:-@MV_BIN@}"
-SED_BIN="${SED_BIN:-@SED_BIN@}"
-SUBS_CIPHER="${SUBS_CIPHER:-@SUBS_CIPHER@}"
+(define (env-or name default)
+  (or (getenv name) default))
 
-log() { echo "mihomo-run: $*" >&2; }
-die() { echo "mihomo-run: 失败: $*" >&2; exit 1; }
+(define age-bin (env-or "AGE_BIN" "@AGE_BIN@"))
+(define age-identity (env-or "AGE_IDENTITY" "@AGE_IDENTITY@"))
+(define mihomo-bin (env-or "MIHOMO_BIN" "@MIHOMO_BIN@"))
+(define template (env-or "MIHOMO_TEMPLATE" "@MIHOMO_TEMPLATE@"))
+(define cipher (env-or "SUBS_CIPHER" "@SUBS_CIPHER@"))
+(define data-dir (env-or "DATA_DIR" "/var/lib/mihomo"))
+(define output (string-append data-dir "/config.yaml"))
 
-DATA_DIR="${DATA_DIR:-/var/lib/mihomo}"
-OUT="$DATA_DIR/config.yaml"
-umask 077
+(define (die message)
+  (format (current-error-port) "mihomo-run: 失败: ~a~%" message)
+  (exit 1))
 
-"$MKDIR_BIN" -p "$DATA_DIR"
-[ -f "$MIHOMO_TEMPLATE" ] || die "模板不存在: $MIHOMO_TEMPLATE (immutable 部署, 需 blue home)"
+(define (read-command command . args)
+  (catch #t
+    (lambda ()
+      (let ([port (apply open-pipe* OPEN_READ command args)])
+        (let ([text (get-string-all port)]
+              [status (close-pipe port)])
+          (and (zero? status) text))))
+    (lambda args #f)))
 
-sub_value() { printf '%s\n' "$1" | "$SED_BIN" -nE "s/^(export +)?$2=\"(.*)\"[[:space:]]*\$/\\2/p"; }
+(define (subscription-value text key)
+  (let loop ([lines (string-split text #\newline)])
+    (if (null? lines)
+        #f
+        (let ([match (string-match
+                      "^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=\\\"([^\\\"]*)\\\"[[:space:]]*$"
+                      (car lines))])
+          (if (and match (string=? (match:substring match 2) key))
+              (match:substring match 3)
+              (loop (cdr lines)))))))
 
-if subs=$("$AGE_BIN" -d -i "$AGE_IDENTITY" "$SUBS_CIPHER" 2>/dev/null); then
-    MIHOMO_SUB_ONE=$(sub_value "$subs" MIHOMO_SUB_ONE)
-    MIHOMO_SUB_TWO=$(sub_value "$subs" MIHOMO_SUB_TWO)
-    export MIHOMO_SUB_ONE MIHOMO_SUB_TWO
-else
-    log "警告: 订阅解密失败 (age exit=$?), 以空订阅启动; 密文=$SUBS_CIPHER 私钥=$AGE_IDENTITY"
-fi
+(define (replace-all text needle replacement)
+  (let ([position (string-contains text needle)])
+    (if position
+        (string-append
+         (substring text 0 position)
+         replacement
+         (replace-all (substring text (+ position (string-length needle)))
+                      needle replacement))
+        text)))
 
-"$ENVSUBST_BIN" '$MIHOMO_SUB_ONE $MIHOMO_SUB_TWO' <"$MIHOMO_TEMPLATE" >"$OUT.tmp" ||
-    die "envsubst 渲染失败"
-"$CHMOD_BIN" 600 "$OUT.tmp"
-"$MV_BIN" "$OUT.tmp" "$OUT"
-log "配置已渲染: $OUT (sub1=$([ -n "${MIHOMO_SUB_ONE:-}" ] && echo 已注入 || echo 空), sub2=$([ -n "${MIHOMO_SUB_TWO:-}" ] && echo 已注入 || echo 空))"
+(define (write-atomically path text)
+  (let* ([directory (dirname path)]
+         [port (mkstemp (string-append directory "/.config.yaml.XXXXXX"))]
+         [temporary (port-filename port)])
+    (dynamic-wind
+      (const #f)
+      (lambda ()
+        (display text port)
+        (close-port port)
+        (chmod temporary #o600)
+        (rename-file temporary path))
+      (lambda ()
+        (when (file-exists? temporary)
+          (delete-file temporary))))))
 
-exec "$MIHOMO_BIN" -d "$DATA_DIR" -f "$OUT"
+(mkdir-p data-dir)
+(or (file-exists? template)
+    (die (format #f "模板不存在: ~a (immutable 部署, 需 blue home)" template)))
+
+(let* ([subscriptions (read-command age-bin "-d" "-i" age-identity cipher)]
+       [one (and subscriptions
+                 (subscription-value subscriptions "MIHOMO_SUB_ONE"))]
+       [two (and subscriptions
+                 (subscription-value subscriptions "MIHOMO_SUB_TWO"))])
+  (or subscriptions (die (format #f "订阅解密失败: ~a" cipher)))
+  (or (and one two)
+      (die "订阅密文缺少 MIHOMO_SUB_ONE 或 MIHOMO_SUB_TWO"))
+  (let* ([source (call-with-input-file template get-string-all)]
+         [rendered (replace-all
+                    (replace-all source "$MIHOMO_SUB_ONE" one)
+                    "$MIHOMO_SUB_TWO" two)])
+    (write-atomically output rendered)
+    (format (current-error-port)
+            "mihomo-run: 配置已渲染: ~a (sub1=已注入, sub2=已注入)~%"
+            output)
+    (execl mihomo-bin "mihomo" "-d" data-dir "-f" output)))
 #+end_src
 
 **** NM dispatcher 脚本
 
 无线网卡连接状态变化时，NetworkManager 会以 root 身份调用 =/etc/NetworkManager/dispatcher.d/10-trusted-ssid= ，并通过参数传入 =<接口名> <action>= 、通过环境变量传入 =CONNECTION_ID= （NM Profile 名称）：
 
-- *动态集合切换* :: 仅处理无线接口（存在 =/sys/class/net/$IFACE/wireless= ，有线与虚拟接口直接退出）。在 ~up~ 事件下，脚本在内存管道中解密 =wifi-trust.age= 并精确匹配 =CONNECTION_ID= ，命中则将无线接口加入 nftables 的 =trusted_ifaces= 集合；未命中或触发 ~down~ 事件时立即从集合中移除。
+- *动态集合切换* :: 仅处理无线接口（存在 =/sys/class/net/$IFACE/wireless= ，有线与虚拟接口直接退出）。在 ~up~ 事件下，脚本在内存管道中解密 =wifi-trust.age= 并精确匹配 =CONNECTION_ID= ，命中则将无线接口加入 nftables 的 =trusted_ifaces= 集合；未命中或触发 ~down~ 事件时立即从集合中移除。该集合只用于向主机代理、SSH 和 QuickTUI 等明确端口提供入站访问，不放行整接口的全部端口。
 - *安全降级与日志* :: 私钥或密文不可读时一律按「不可信网络」处理（移出集合），不阻断正常联网；运行日志输出至 stderr，可按 =trusted-ssid:= 前缀在 =/var/log/messages= 中检索。
 
 #+NAME: nm-dispatcher-trusted-connection
 #+CAPTION: NM dispatcher：按加密的可信名单把无线接口加进/移出 nftables trusted_ifaces
-#+begin_src sh :tangle ../tmp/nm-dispatcher-trusted-connection
-#!/bin/sh
+#+begin_src scheme :tangle ../tmp/nm-dispatcher-trusted-connection
+#!/usr/bin/env -S @GUILE_BIN@ --no-auto-compile
+!#
+(use-modules (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 regex)
+             (ice-9 textual-ports)
+             (guix build utils))
 
-AGE_BIN="@AGE_BIN@"
-AGE_IDENTITY="@AGE_IDENTITY@"
-GREP_BIN="@GREP_BIN@"
-NFT_BIN="@NFT_BIN@"
-TRUSTED_CONNECTIONS_CIPHER="@TRUSTED_CONNECTIONS_CIPHER@"
-IFACE="$1"
-ACTION="$2"
-CONNECTION_ID="${CONNECTION_ID:-}"
+(define age-bin "@AGE_BIN@")
+(define age-identity "@AGE_IDENTITY@")
+(define nft-bin "@NFT_BIN@")
+(define trusted-cipher "@TRUSTED_CONNECTIONS_CIPHER@")
+(define state-dir "/run/nftables-dynamic/trusted")
 
-[ -d "/sys/class/net/$IFACE/wireless" ] || exit 0
+(define (log message)
+  (format (current-error-port) "trusted-ssid: ~a~%" message))
 
-log() { echo "trusted-ssid: $*" >&2; }
+(define (valid-interface? interface)
+  (and (string-match "^[A-Za-z0-9_.-]+$" interface)
+       (<= (string-length interface) 15)))
 
-is_trusted_connection() {
-    if [ ! -r "$AGE_IDENTITY" ]; then
-        log "私钥不可读: $AGE_IDENTITY, 按不可信处理"
-        return 1
-    fi
-    "$AGE_BIN" -d -i "$AGE_IDENTITY" "$TRUSTED_CONNECTIONS_CIPHER" 2>/dev/null |
-        "$GREP_BIN" -Fqx -- "$1"
-}
+(define (run-nft action interface)
+  (catch #t
+    (lambda ()
+      (let ([status (system* nft-bin action "element" "inet" "filter"
+                             "trusted_ifaces" "{" interface "}")])
+        (and (number? status) (zero? status))))
+    (lambda args #f)))
 
-remove_wifi_from_trusted_set() {
-    "$NFT_BIN" delete element inet filter trusted_ifaces { "$IFACE" } 2>/dev/null || true
-}
+(define (marker-path interface)
+  (string-append state-dir "/" interface))
 
-add_wifi_to_trusted_set() {
-    remove_wifi_from_trusted_set
-    "$NFT_BIN" add element inet filter trusted_ifaces { "$IFACE" }
-}
+(define (remove-trusted interface)
+  (run-nft "delete" interface)
+  (false-if-exception (delete-file (marker-path interface))))
 
-log "action=$ACTION iface=$IFACE conn='${CONNECTION_ID:-}'"
+(define (write-marker interface)
+  (mkdir-p state-dir)
+  (let ([marker (marker-path interface)])
+    (call-with-output-file marker (lambda (port) (display "" port)))
+    (chmod marker #o600)))
 
-case "$ACTION" in
-    up)
-        if [ -z "$CONNECTION_ID" ]; then
-            remove_wifi_from_trusted_set
-            log "CONNECTION_ID 为空, 无法比对可信名单, 按不可信处理"
-        elif is_trusted_connection "$CONNECTION_ID"; then
-            if add_wifi_to_trusted_set; then
-                log "可信连接 '$CONNECTION_ID': $IFACE 已加入 trusted_ifaces"
-            else
-                log "nft 添加失败 (exit=$?), trusted_ifaces 可能未更新"
-            fi
-        else
-            remove_wifi_from_trusted_set
-            log "不在可信名单: $IFACE 已确保移出 trusted_ifaces"
-        fi
-        ;;
-    down)
-        remove_wifi_from_trusted_set
-        log "断开: $IFACE 已移出 trusted_ifaces"
-        ;;
-esac
+(define (add-trusted interface)
+  (remove-trusted interface)
+  (write-marker interface)
+  (if (run-nft "add" interface)
+      #t
+      (begin
+        (remove-trusted interface)
+        #f)))
+
+(define (trusted-connection? connection)
+  (if (not (file-exists? age-identity))
+      (begin
+        (log (format #f "私钥不可读: ~a, 按不可信处理" age-identity))
+        #f)
+      (catch #t
+        (lambda ()
+          (let ([port (open-pipe* OPEN_READ age-bin "-d" "-i"
+                                     age-identity trusted-cipher)])
+            (let loop ([found? #f])
+              (let ([line (read-line port)])
+                (if (eof-object? line)
+                    (let ([status (close-pipe port)])
+                      (and found? (zero? status)))
+                    (loop (or found? (string=? line connection))))))))
+        (lambda args #f))))
+
+(let ([args (cdr (command-line))])
+  (if (< (length args) 2)
+      (exit 2)
+      (let* ([interface (car args)]
+             [action (cadr args)]
+             [wireless (string-append "/sys/class/net/" interface "/wireless")]
+             [connection (or (getenv "CONNECTION_ID") "")])
+        (unless (valid-interface? interface)
+          (exit 2))
+        (unless (file-exists? wireless)
+          (exit 0))
+        (log (format #f "action=~a iface=~a conn='~a'"
+                     action interface connection))
+        (cond
+         [(string=? action "up")
+          (cond
+           [(string-null? connection)
+            (remove-trusted interface)
+            (log "CONNECTION_ID 为空, 无法比对可信名单, 按不可信处理")]
+           [(trusted-connection? connection)
+            (if (add-trusted interface)
+                (log (format #f "可信连接 '~a': ~a 已加入 trusted_ifaces"
+                             connection interface))
+                (log "nft 添加失败, trusted_ifaces 可能未更新"))]
+           [else
+            (remove-trusted interface)
+            (log (format #f "不在可信名单: ~a 已确保移出 trusted_ifaces"
+                         interface))])]
+         [(string=? action "down")
+          (remove-trusted interface)
+          (log (format #f "断开: ~a 已移出 trusted_ifaces" interface))]))))
+#+end_src
+
+#+NAME: nftables-reconcile
+#+CAPTION: nftables 重载后恢复静态虚拟接口、热点与可信 WiFi 的动态集合成员
+#+begin_src scheme :tangle ../tmp/nftables-reconcile
+#!/usr/bin/env -S @GUILE_BIN@ --no-auto-compile
+!#
+(use-modules (ice-9 ftw)
+             (ice-9 regex))
+
+(define nft-bin "@NFT_BIN@")
+(define state-dir "/run/nftables-dynamic")
+(define trusted-state-dir (string-append state-dir "/trusted"))
+(define hotspot-marker (string-append state-dir "/hotspot-uap0"))
+
+(define (run-nft action set-name interface)
+  (catch #t
+    (lambda ()
+      (system* nft-bin action "element" "inet" "filter"
+               set-name "{" interface "}"))
+    (lambda args #f)))
+
+(define (interface-present? interface)
+  (file-exists? (string-append "/sys/class/net/" interface)))
+
+(define (valid-marker? marker)
+  (and (string-match "^[A-Za-z0-9_.-]+$" marker)
+       (<= (string-length marker) 15)))
+
+(define (remove-marker path)
+  (false-if-exception (delete-file path)))
+
+(define (sync-interfaces)
+  (mkdir-p trusted-state-dir)
+  (for-each
+   (lambda (interface)
+     (if (interface-present? interface)
+         (run-nft "add" "forward_ifaces" interface)
+         (run-nft "delete" "forward_ifaces" interface)))
+   '("virbr0" "waydroid0"))
+  (if (and (file-exists? hotspot-marker)
+           (interface-present? "uap0"))
+      (begin
+        (run-nft "add" "forward_ifaces" "uap0")
+        (run-nft "add" "hotspot_ifaces" "uap0"))
+      (begin
+        (run-nft "delete" "forward_ifaces" "uap0")
+        (run-nft "delete" "hotspot_ifaces" "uap0")
+        (remove-marker hotspot-marker)))
+  (for-each
+   (lambda (marker)
+     (unless (member marker '("." ".."))
+       (let ([path (string-append trusted-state-dir "/" marker)])
+         (cond
+          [(not (valid-marker? marker))
+           (remove-marker path)]
+          [(interface-present? marker)
+           (run-nft "add" "trusted_ifaces" marker)]
+          [else
+           (run-nft "delete" "trusted_ifaces" marker)
+           (remove-marker path)]))))
+   (or (scandir trusted-state-dir) '())))
+
+(let loop ()
+  (sync-interfaces)
+  (sleep 5)
+  (loop))
 #+end_src
 
 **** nftables 规则集
 
-防火墙规则集开机整体加载一次，运行期仅由 dispatcher 脚本原子增删 =trusted_ifaces= 成员：
+防火墙规则集开机整体加载一次，运行期由 dispatcher 脚本原子增删 =trusted_ifaces= 成员，热点脚本增删 =hotspot_ifaces= 与 =forward_ifaces= 成员：
 
-- *入站与转发* :: 默认拒绝未匹配入站包，放行已建立连接、本地回环、DHCP/ICMP 与 Tailscale（UDP =41641= ）； =input= 链末条无条件 ~reject~ 覆盖剩余全部包（上方 ~policy drop~ 不可达，仅表意图）。
-- *虚拟网桥* :: =virbr0= 与 =waydroid0= 同在 =trusted_ifaces= 集合内，并为 =virbr0= 配置出站 masquerade（排除组播与广播地址）。
+- *入站与转发* :: 默认拒绝未匹配入站包，放行已建立连接、回环、DHCP/ICMP、Tailscale UDP =41641= 以及 Tailscale 明确 TCP 服务端口； =input= 链末条无条件 ~reject~ 覆盖剩余全部包（上方 ~policy drop~ 不可达，仅表意图）。
+- *虚拟网桥* :: =virbr0= 与 =waydroid0= 位于 =forward_ifaces= 转发集合内，并为 =virbr0= 配置出站 masquerade（按虚拟机网段匹配，排除组播与广播地址）。
 
 #+NAME: nftables-conf
 #+begin_src conf :tangle ../tmp/nftables.conf
@@ -1199,8 +1427,17 @@ flush ruleset
 
 table inet filter {
 set trusted_ifaces {
-type ifname
-elements = { "virbr0", "tailscale0", "waydroid0" }
+ type ifname;
+ flags dynamic;
+}
+set hotspot_ifaces {
+ type ifname;
+ flags dynamic;
+}
+set forward_ifaces {
+ type ifname;
+ flags dynamic;
+ elements = { "virbr0", "waydroid0" }
 }
 
 chain input {
@@ -1218,7 +1455,16 @@ parameter-problem
 } accept
 ip6 nexthdr ipv6-icmp accept
 
-iifname @trusted_ifaces accept
+iifname "tailscale0" tcp dport { 22, 3080 } accept
+iifname @trusted_ifaces tcp dport { 22, 3080, 8022 } accept
+# 虚拟接口只放行其 DHCP/DNS 入口，不把主机全部监听端口暴露给 guest。
+iifname "virbr0" udp dport { 53, 67 } accept
+iifname "virbr0" udp sport 68 udp dport 67 accept
+iifname "waydroid0" udp dport { 53 } accept
+iifname "waydroid0" udp sport 68 udp dport 67 accept
+iifname @hotspot_ifaces udp dport 53 accept
+iifname @hotspot_ifaces udp sport 68 udp dport 67 accept
+iifname @hotspot_ifaces tcp dport 53 accept
 
 udp dport 41641 accept
 
@@ -1228,8 +1474,11 @@ reject with icmpx type port-unreachable
 chain forward {
 type filter hook forward priority filter; policy drop;
 
-iifname @trusted_ifaces accept
-oifname @trusted_ifaces ct state { established, related } accept
+ct state { established, related } accept
+# Guests may reach the Internet, but not RFC1918/CGNAT or IPv6 ULA/link-local peers.
+iifname @forward_ifaces ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 } drop
+iifname @forward_ifaces ip6 daddr { fc00::/7, fe80::/10 } drop
+iifname @forward_ifaces oifname != @forward_ifaces accept
 }
 }
 
@@ -1237,8 +1486,8 @@ table inet nat {
 chain postrouting {
 type nat hook postrouting priority srcnat; policy accept;
 
-iifname "virbr0" ip daddr { 224.0.0.0/4, 255.255.255.255/32 } return
-iifname "virbr0" oifname != "virbr0" masquerade
+ip saddr 192.168.10.0/24 ip daddr { 224.0.0.0/4, 255.255.255.255/32 } return
+ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
 }
 }
 #+end_src
@@ -1435,7 +1684,18 @@ DEVICESCAN -a -o on -S on -n standby,q -s (S/../.././02|L/../../6/03)
 #+NAME: root-services
 #+begin_src scheme
 (let ([bees-uuid %btrfs-uuid])
-  (list (root-daemon-service 'beesd
+  (list (root-one-shot-service 'lock-root-password '(user-processes)
+                               #~(lambda _
+                                   ;; 构建出的账户声明对已有 shadow 条目只保留旧密码；
+                                   ;; 这里在每次启动时确保 root 密码仍为锁定状态。
+                                   (unless (zero? (system* #$(file-append shadow "/bin/passwd")
+                                                           "--lock" "root"))
+                                     (format (current-error-port)
+                                             "lock-root-password: passwd --lock root failed~%"))
+                                   #t)
+                               #:documentation "Ensure root password authentication remains locked.")
+
+        (root-daemon-service 'beesd
                              (list (program-file
                                     "beesd-run"
                                     (with-imported-modules '((guix build utils))
@@ -1849,7 +2109,7 @@ polkit.addRule(function(action, subject) {
 
 声明主机名、时区、语言环境以及系统账户（ =root= 与主力用户 =username= 默认均使用 =fish= 作为登录 Shell）：
 
-- *初始密码配置* :: 账户的 =password= 字段既可传入 ~(crypt "明文密码" "$6$salt")~ ，也可直接填入由 ~echo "Password" | guix shell openssl -- openssl passwd -6 -stdin~ 生成的 SHA-512 哈希串（ =root= 账户设为 ~#f~ 即锁定密码登录）。
+- *初始密码配置* :: 主力用户初始密码哈希由构建进程环境变量 =GUIX_USER_PASSWORD_HASH= 注入；仓库不保存明文密码或哈希。Guix activation 为已存在账户保留当前 shadow 条目，因此该变量只适用于首次创建账户；已部署系统改密码请于本机以主力用户执行 ~passwd~ 。首次部署未提供变量时账户保持锁定。 =root= 声明使用锁定/保留语义，并由启动时的一次性服务再次执行密码锁定。
 
 #+NAME: information-configs
 #+begin_src scheme
@@ -1867,8 +2127,10 @@ polkit.addRule(function(action, subject) {
               (user-account
                (name username)
                (group "users")
-               (password
-                "$6$C2H4Td9gJHEa4qFi$fN.tnh2XibU1aqHpwcq.zewxyMeHR83EyP0r8UROzjj6l88VijpOogCbVarmrlCnig8k967wT7ifcJAZunZ.l.")
+               ;; 密码哈希只从构建进程环境注入，不写入仓库；
+               ;; Guix activation 对已存在账户保留当前 shadow 条目，
+               ;; 因此该变量只适用于首次创建账户。
+               (password (or (getenv "GUIX_USER_PASSWORD_HASH") #f))
                (supplementary-groups '("adbusers"
                                        "audio"
                                        "cgroup"
@@ -1948,7 +2210,7 @@ polkit.addRule(function(action, subject) {
 
 *** 终端相关软件包
 
-现代化命令行效率工具链，包含 =Tmux= / =herdr= 终端复用、 =Atuin= 历史记录、 =Starship= 提示符以及 =ripgrep= / =fd= / =eza= / =fzf= / =zoxide= 等高频检索导航工具。注意不装独立 =binutils= ：它的 =bin/ld= 会盖掉 =gcc-toolchain= 的 =ld-wrapper= ，链接产物缺 RUNPATH（ =objdump= / =readelf= 等工具已由 =gcc-toolchain= 传递的 =binutils= 提供）。
+现代化命令行效率工具链，包含 =Tmux= / =herdr= 终端复用、 =Atuin= 历史记录、 =Starship= 提示符以及 =ripgrep= / =fd= / =eza= / =fzf= / =zoxide= 等高频检索导航工具。注意不装独立 =binutils= ：它的 =bin/ld= 会盖掉 =gcc-toolchain= 的 =ld-wrapper= ，链接产物缺 RUNPATH（ =objdump= / =readelf= 等工具已由 =gcc-toolchain= 传递的 =binutils= 提供）。Guile 运行时由已有的 Guile 工具链提供，系统服务通过 =program-file= 固定解释器路径。
 
 #+NAME: terminal-packages-list
 #+begin_src scheme
@@ -2049,7 +2311,6 @@ polkit.addRule(function(action, subject) {
    "cua-driver-bin"
    "magpie-bin"
    "qoder-cn"
-   "workbuddy-cn"
    "zcode"
 
    ;; Android
@@ -2428,10 +2689,11 @@ lalt grv  lctl _  _  _  _  _)
 (list (simple-service 'winapps-watchdog-service home-shepherd-service-type
                       (list
                        (home-daemon-service 'winapps-watchdog
-                                            (list (file-append bash
-                                                               "/bin/bash")
-                                                  "-c"
-                                                  "exec python3 $HOME/.local/bin/winapps-watchdog")
+                                            (list (file-append guile-3.0
+                                                               "/bin/guile")
+                                                  "--no-auto-compile"
+                                                  (local-file
+                                                   "../dotfiles/immutable/utilities/.local/bin/winapps-watchdog"))
                                             #:documentation
                                             "WinApps VM 冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset"))))
 #+end_src
@@ -2502,7 +2764,7 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
 
 (define (logline tag fmt . args)
   (format #t "[~a ~a] ~?\n"
-          (strftime "%H:%M:%S" (localtime (current-time))) tag fmt args)
+          (strftime "%H:%M:%S" (localtime (car (gettimeofday)))) tag fmt args)
   (force-output))
 
 (define (clip-read . args)
@@ -2673,15 +2935,25 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 
 #+NAME: tmux-server-service
 #+begin_src scheme
-(list (simple-service 'tmux-server home-shepherd-service-type
-                      (list (home-daemon-service
-                             'tmux-server
-                             (list "bash" "-c"
-                                   "tmux has-session -t main 2>/dev/null || exec tmux new-session -d -s main -c $HOME")
-                             #:requirement '(graphical-session)
-                             #:one-shot? #t
-                             #:documentation
-                             "tmux server 预热：图形会话就绪后建立 main 会话，供终端接入层继承完整环境。"))))
+(let* ((tmux-bin (file-append tmux "/bin/tmux"))
+      (tmux-bootstrap
+       (program-file
+        "tmux-server-bootstrap"
+        #~(let ((tmux #$tmux-bin)
+                (home (or (getenv "HOME") "/")))
+            (unless (zero? (system* tmux "has-session" "-t" "main"))
+              (exit (if (zero? (system* tmux "new-session" "-d" "-s" "main"
+                                      "-c" home))
+                        0
+                        1)))))))
+  (list (simple-service 'tmux-server home-shepherd-service-type
+                        (list (home-daemon-service
+                               'tmux-server
+                               (list tmux-bootstrap)
+                               #:requirement '(graphical-session)
+                               #:one-shot? #t
+                               #:documentation
+                               "tmux server 预热：图形会话就绪后建立 main 会话，供终端接入层继承完整环境。")))))
 #+end_src
 
 **** ad-hoc 外部服务
@@ -2698,7 +2970,8 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 (list (simple-service 'adhoc-services home-shepherd-service-type
                       (list (home-daemon-service
                              'adhoc-services
-                             (list "/bin/sh"
+                             (list (file-append guile-3.0 "/bin/guile")
+                                   "--no-auto-compile"
                                    (local-file
                                     "../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
                                    "reload")
@@ -2713,61 +2986,85 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 通过持有 =/dev/cpu_dma_latency= 并写入 =0= ，强制 CPU 保持浅层 C-state 以消除唤醒抖动。服务默认不自启（ ~#:auto-start? #f~ ），由 =ac-cpu-dma-policy= 脚本每 5 秒轮询 =/sys/class/power_supply/= 按外接电源状态启停（插电开启、拔电释放；root 侧 udev / tuned 无法操作用户 shepherd，只能轮询 sysfs），也可手动 ~herd start/stop cpu-dma-latency~ 干预。
 
 #+NAME: cpu-dma-latency-service
-#+begin_src scheme
+#+begin_src scheme :noweb yes
 (list (simple-service 'cpu-dma-latency-service home-shepherd-service-type
                       (list (home-daemon-service
                              'cpu-dma-latency
-                             (list "/bin/sh" "-c"
-                                   "exec 3>/dev/cpu_dma_latency && printf '\\000\\000\\000\\000' >&3 && exec sleep infinity")
+                             (list
+                              <<cpu-dma-latency>>)
                              #:auto-start? #f #:respawn? #f
                              #:documentation
                              "Hold /dev/cpu_dma_latency=0 to keep C-states shallow.")
                             (home-daemon-service
                              'ac-cpu-dma-policy
-                             (list "/bin/sh" (local-file "ac-cpu-dma-policy.sh"))
+                             (list
+                              <<ac-cpu-dma-policy>>)
                              #:documentation
                              "Start cpu-dma-latency while external power is connected."))))
 #+end_src
 
+#+NAME: cpu-dma-latency
+#+CAPTION: 持有 cpu_dma_latency 设备并保持低延迟状态
+#+begin_src scheme
+(program-file
+ "cpu-dma-latency"
+ #~(begin
+     (use-modules (ice-9 binary-ports))
+     (let ([port (open-file "/dev/cpu_dma_latency" "wb")])
+       (put-bytevector port #vu8(0 0 0 0))
+       (force-output port)
+       (let loop ()
+         (sleep 86400)
+         (loop)))))
+#+end_src
+
 #+NAME: ac-cpu-dma-policy
 #+CAPTION: 轮询 sysfs 电源状态，随外接电源启停 cpu-dma-latency 服务
-#+begin_src sh :tangle ../tmp/ac-cpu-dma-policy.sh
-#!/bin/sh
-set -u
+#+begin_src scheme
+(program-file
+ "ac-cpu-dma-policy"
+ #~(begin
+     (use-modules (ice-9 ftw)
+                  (ice-9 rdelim))
+     (define herd #$(file-append shepherd "/bin/herd"))
 
-herd=$(command -v herd) || {
-    echo "ac-cpu-dma-policy: 找不到 herd 命令" >&2
-    exit 1
-}
+     (define (read-line-if-readable path)
+       (false-if-exception
+        (call-with-input-file path read-line)))
 
-ac_online() {
-    for dev in /sys/class/power_supply/*; do
-        [ "$(cat "$dev/type" 2>/dev/null)" = Mains ] || continue
-        [ "$(cat "$dev/online" 2>/dev/null)" = 1 ] && return 0
-    done
-    return 1
-}
+     (define (mains-online?)
+       (let loop ([devices (or (scandir "/sys/class/power_supply") '())])
+         (if (null? devices)
+             #f
+             (let* ([device (car devices)]
+                    [base (string-append "/sys/class/power_supply/" device)])
+               (if (and (not (member device '("." "..")))
+                        (string=? (or (read-line-if-readable
+                                       (string-append base "/type")) "")
+                                   "Mains")
+                        (string=? (or (read-line-if-readable
+                                       (string-append base "/online")) "")
+                                   "1"))
+                   #t
+                   (loop (cdr devices)))))))
 
-state=
-while :; do
-    if ac_online; then now=on; else now=off; fi
-    if [ "$now" != "$state" ]; then
-        if [ "$now" = on ]; then
-            if "$herd" start cpu-dma-latency; then
-                state=$now
-            else
-                echo "ac-cpu-dma-policy: herd start cpu-dma-latency 失败" >&2
-            fi
-        else
-            if "$herd" stop cpu-dma-latency; then
-                state=$now
-            else
-                echo "ac-cpu-dma-policy: herd stop cpu-dma-latency 失败" >&2
-            fi
-        fi
-    fi
-    sleep 5
-done
+     (let loop ([state #f])
+       (let ([now (mains-online?)])
+         (if (eq? now state)
+             (begin
+               (sleep 5)
+               (loop state))
+             (let ([action (if now "start" "stop")])
+               (if (zero? (system* herd action "cpu-dma-latency"))
+                   (begin
+                     (sleep 5)
+                     (loop now))
+                   (begin
+                     (format (current-error-port)
+                             "ac-cpu-dma-policy: herd ~a cpu-dma-latency 失败~%"
+                             action)
+                     (sleep 5)
+                     (loop state)))))))))
 #+end_src
 
 **** logind 锁屏桥接
@@ -2779,42 +3076,47 @@ done
 
 服务依赖 =graphical-session= 以保证 nosdshell 已就绪； ~gdbus~ 退出（如 logind 重启）时脚本随之结束，交由 Shepherd 默认 ~respawn~ 重新拉起。 ~gdbus~ 与 ~nosdshell~ 均按名查找，缺失时打印错误并退出，由 Shepherd 重启重试。匹配按 ~gdbus~ 打印格式 ~"<path>: <interface>.<Member> <GVariant 文本>"~ 处理：信号名与参数之间有空格，无参打印 ~"()"~ ，单布尔参数打印 ~"(true,)"~ ，按连写匹配会永远落空。
 
-#+NAME: logind-lock-bridge-service
-#+begin_src scheme
-(list (simple-service 'logind-lock-bridge-service home-shepherd-service-type
-                      (list (home-daemon-service
-                             'logind-lock-bridge
-                             (list "/bin/sh" (local-file "logind-lock-bridge.sh"))
-                             #:requirement '(graphical-session)
-                             #:documentation
-                             "Bridge logind Lock/PrepareForSleep signals to nosdshell lock."))))
-#+end_src
-
 #+NAME: logind-lock-bridge
 #+CAPTION: 订阅 login1 信号，命中 Session.Lock / PrepareForSleep(true) 时调用 nosdshell 锁屏
-#+begin_src sh :tangle ../tmp/logind-lock-bridge.sh
-#!/bin/sh
-set -u
+#+begin_src scheme :tangle ../tmp/logind-lock-bridge.scm
+(use-modules (ice-9 ftw)
+             (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 textual-ports)
+             (srfi srfi-13))
 
-gdbus=$(command -v gdbus) || {
-    echo "logind-lock-bridge: 找不到 gdbus 命令" >&2
-    exit 1
-}
-nosdshell=$(command -v nosdshell) || {
-    echo "logind-lock-bridge: 找不到 nosdshell 命令" >&2
-    exit 1
-}
+(define (die message)
+  (format (current-error-port) "logind-lock-bridge: ~a~%" message)
+  (exit 1))
 
-lock() {
-    "$nosdshell" ipc call lockScreen lock
-}
+(define search-path-list
+  (string-split (or (getenv "PATH") "") #\:))
 
-"$gdbus" monitor --system --dest org.freedesktop.login1 | while IFS= read -r line; do
-    case "$line" in
-        *"org.freedesktop.login1.Session.Lock ()"*) lock ;;
-        *"org.freedesktop.login1.Manager.PrepareForSleep (true"*) lock ;;
-    esac
-done
+(define gdbus
+  (or (search-path search-path-list "gdbus")
+      (die "找不到 gdbus 命令")))
+
+(define nosdshell
+  (or (search-path search-path-list "nosdshell")
+      (die "找不到 nosdshell 命令")))
+
+(define (lock-screen)
+  (system* nosdshell "ipc" "call" "lockScreen" "lock"))
+
+(let ([port (open-pipe* OPEN_READ gdbus "monitor" "--system"
+                         "--dest" "org.freedesktop.login1")])
+  (let loop ()
+    (let ([line (read-line port)])
+      (unless (eof-object? line)
+        (when (or (string-contains line
+                                   "org.freedesktop.login1.Session.Lock ()")
+                  (string-contains line
+                                   "org.freedesktop.login1.Manager.PrepareForSleep (true"))
+          (lock-screen))
+        (loop))))
+  (let ([status (close-pipe port)])
+    (unless (zero? status)
+      (exit 1))))
 #+end_src
 
 *** 计时器服务
@@ -2828,32 +3130,53 @@ done
 
 #+NAME: timer-services
 #+begin_src scheme :noweb yes
-(list (simple-service 'auto-update home-shepherd-service-type
-                      (list
-                       (shepherd-timer '(flatpak-user-update)
-                                       #~(calendar-event #:days-of-week '(saturday)
-                                                         #:hours '(18)
-                                                         #:minutes '(0))
-                                       #~("/bin/sh"
-                                          #$(mixed-text-file
-                                             "flatpak-user-update.sh"
-                                             grep "/bin/grep"
-                                             " -q 1 /sys/class/power_supply/A*/online 2>/dev/null"
-                                             " && exec " flatpak
-                                             "/bin/flatpak update --user -y"))
-                                       #:requirement '(dbus))
-                       )))
+(let ([flatpak-update
+       (program-file
+        "flatpak-user-update"
+        #~(begin
+            (use-modules (ice-9 ftw)
+                         (ice-9 rdelim)
+                         (srfi srfi-1)
+                         (srfi srfi-13))
+            (define (online? name)
+              (let ([line (false-if-exception
+                           (call-with-input-file
+                               (string-append "/sys/class/power_supply/"
+                                              name "/online")
+                             read-line))])
+                (and line (string=? (string-trim-both line) "1"))))
+            (define (mains-online?)
+              (any (lambda (name)
+                     (and (string-prefix? "A" name)
+                          (online? name)))
+                   (or (scandir "/sys/class/power_supply") '())))
+            (if (not (mains-online?))
+                (exit 0)
+                (exit (if (zero? (system* #$(file-append flatpak "/bin/flatpak")
+                                           "update" "--user" "-y"))
+                          0
+                          1)))))])
+  (list (simple-service 'auto-update home-shepherd-service-type
+                        (list
+                         (shepherd-timer '(flatpak-user-update)
+                                         #~(calendar-event #:days-of-week '(saturday)
+                                                           #:hours '(18)
+                                                           #:minutes '(0))
+                                         #~(#$flatpak-update)
+                                         #:requirement '(dbus))))))
 #+end_src
 
 =kb-backup-services= 作为独立模块挂入 =%home= 服务列表（与 =timer-services= 平级），方便单独开关。
 
 #+NAME: kb-backup-services
-#+begin_src scheme
-(list (simple-service 'kb-backup home-shepherd-service-type
-                      (list (shepherd-timer '(kb-backup)
-                                            #~(calendar-event #:hours '(22)
-                                                              #:minutes '(0))
-                                            #~("/bin/sh" #$(local-file "kb-backup"))))))
+#+begin_src scheme :noweb yes
+(let ([backup-script
+       <<kb-backup-script>>])
+  (list (simple-service 'kb-backup home-shepherd-service-type
+                        (list (shepherd-timer '(kb-backup)
+                                              #~(calendar-event #:hours '(22)
+                                                                #:minutes '(0))
+                                              #~(#$backup-script))))))
 #+end_src
 
 **** kb-backup 备份脚本
@@ -2863,20 +3186,51 @@ done
 - *独立容错* :: 工作区无改动时静默跳过；失败仅写入告警日志，脚本退出码恒为 =0= 。
 
 #+NAME: kb-backup-script
-#+CAPTION: 每日自动 commit Org 知识库；独立容错，退出码恒 0
-#+begin_src sh :tangle ../tmp/kb-backup
-#!/bin/sh
-
-PATH="$HOME/.guix-home/profile/bin:/run/current-system/profile/bin:$PATH"
-log="$HOME/.cache/kb-backup.log"
-mkdir -p "$(dirname "$log")"
-warn() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $1" >>"$log"; }
-
-(
-    cd "$HOME/Documents/Org" || exit 1
-    git add -A || exit 1
-    git diff --cached --quiet || git commit -m "chore(backup): auto $(date '+%Y-%m-%d %H:%M:%S')" || exit 1
-) >>"$log" 2>&1 || warn "Org 知识库备份失败, 详见上方 git 输出"
+#+CAPTION: 每日自动 commit Org 知识库；独立容错，退出码恒为 0
+#+begin_src scheme
+(program-file
+ "kb-backup"
+ #~(begin
+     (use-modules (guix build utils)
+                  (srfi srfi-19))
+     (define home (or (getenv "HOME") "/"))
+     (define repo (string-append home "/Documents/Org"))
+     (define log-path (string-append home "/.cache/kb-backup.log"))
+     (define git #$(file-append git "/bin/git"))
+     (define (timestamp)
+       (strftime "%Y-%m-%d %H:%M:%S"
+               (localtime (time-second (current-time)))))
+     (define (run port . args)
+       (parameterize ((current-output-port port)
+                     (current-error-port port))
+         (apply system* git args)))
+     (mkdir-p (dirname log-path))
+     (let ([port (open-file log-path "a")])
+       (define (warn)
+         (format port "[~a] WARN: Org 知识库备份失败，详见上方 git 输出~%"
+                 (timestamp))
+         (force-output port))
+       (let ([success
+              (catch #t
+                (lambda ()
+                  (if (not (file-is-directory? repo))
+                      #f
+                      (let ([old (getcwd)])
+                        (dynamic-wind
+                          (lambda () (chdir repo))
+                          (lambda ()
+                            (and (zero? (run port "add" "-A"))
+                                 (or (zero? (run port "diff" "--cached"
+                                                   "--quiet"))
+                                     (zero? (run port "commit" "-m"
+                                                   (string-append
+                                                    "chore(backup): auto "
+                                                    (timestamp)))))))
+                          (lambda () (chdir old))))))
+                (lambda args #f))])
+         (unless success (warn)))
+       (close-port port))
+     (exit 0)))
 #+end_src
 
 *** dotfiles 管理相关服务
@@ -3211,13 +3565,13 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
 
 自包含的 *系统救援 + 全新装机* 双用途 Live ISO 声明（与宿主机的 =%system= 独立，通过 =blue build-iso= 抽离至 =tmp/live-iso-<variant>.scm= 并交由 =tools/build-image.scm= 构建镜像，详见 [[../docs/operations/iso-build.md][docs/operations/iso-build.md]]）：
 
-| 变体名称  | 输出文件                   | 适用场景与会话设计                                                                                                                                  |
-|-----------+----------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| =desktop= | =tmp/live-iso-desktop.scm= | 搭载 =XFCE= + =labwc= （Wayland）与 =IceCat= 浏览器， =greetd= 的初始与默认会话均指向 =%xfce-session= （登出后自动重进桌面），网络走 NetworkManager |
-| =minimal= | =tmp/live-iso-minimal.scm= | 纯终端轻量救援盘： =TTY1= 保留官方 TUI 安装器（kmscon）， =TTY2= 为手册， =TTY3= – =TTY6= 为免密 root Shell，登录前 =/etc/issue= 显示救援速查提示   |
+| 变体名称  | 输出文件                   | 适用场景与会话设计                                                                                                                                                    |
+|-----------+----------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| =desktop= | =tmp/live-iso-desktop.scm= | 搭载 =XFCE= + =labwc= （Wayland）与 =IceCat= 浏览器， =greetd= 的初始与默认会话均指向 =%xfce-session= （登出后自动重进桌面），网络走 NetworkManager                   |
+| =minimal= | =tmp/live-iso-minimal.scm= | 纯终端轻量救援盘： =TTY1= 保留官方 TUI 安装器（kmscon）， =TTY2= 为手册， =TTY3= – =TTY6= 由安装器自动登录 root（账户密码锁定），登录前 =/etc/issue= 显示救援速查提示 |
 
 - *救砖与装机载荷* :: =live-rescue-tools= 将 =rescue-chroot.sh= 与 =emergency-blue.sh= 装进系统 profile 的 =/bin= （其 builder 仅使用核心 Guile 过程 ~mkdir~ 、 ~copy-file~ 与 ~chmod~ ，无需外包 ~with-imported-modules~ ）。 =%live-skeletons= 将 =source/files/livecd= 配置与当前仓库快照（经 =%live-repo-select?= 剔除 =.git= 、 =dist= 与 =tmp= ，防止把 =dist/= 下的旧 ISO 打进镜像）预置到 =~/Guix-configs= ；由于骨架文件保留 store 的只读权限，使用前需先 ~cp -r~ 复制一份可写副本。 =%live-cli-packages= 内嵌 =emacs-minimal= （ =emergency-blue= 执行 Org Babel tangle 的硬依赖），启动后无需联网即可运行 ~emergency-blue.sh init~ 。
-- *硬件兼容、权限与远程排障* :: 内置完整 =linux= 内核与 =linux-firmware= ， =kernel-arguments= 仅保留 ~"quiet"~ （移除基底安装盘屏蔽 AMD 显卡 KMS 的 ~modprobe.blacklist=radeon,amdgpu~ ），并将 =privileged-programs= 恢复为 =%default-privileged-programs= （基底安装盘仅保留 =passwd= ，缺少 =sudo= 、 =su= 、 =mount= 等 setuid 权限）。 =%live-base-services= 默认自启 =sshd= 并允许密码登录（ =root= 与 =live= 账户均使用 =fish= ，密码同为 =live= ），同时通过 =special-files-service-type= 补齐 =/usr/bin/env= （基底仅提供 =/bin/sh= ，救援脚本的 shebang 依赖 =/usr/bin/env= ）。
+- *硬件兼容、权限与远程排障* :: 内置完整 =linux= 内核与 =linux-firmware= ， =kernel-arguments= 仅保留 ~"quiet"~ （移除基底安装盘屏蔽 AMD 显卡 KMS 的 ~modprobe.blacklist=radeon,amdgpu~ ），并将 =privileged-programs= 恢复为 =%default-privileged-programs= （基底安装盘仅保留 =passwd= ，缺少 =sudo= 、 =su= 、 =mount= 等 setuid 权限）。Live ISO 的 =live= 与 =root= 密码均锁定；桌面变体的 =live= 会话不提供 root 提权，需切换到 tty3–6 的 root 救援 shell 执行磁盘操作；SSH 默认不自启且禁用 root/密码认证；需要远程排障时应在隔离网络中临时配置密钥并显式启动 SSH。同时通过 =special-files-service-type= 补齐 =/usr/bin/env= （基底仅提供 =/bin/sh= ，救援脚本的 shebang 依赖 =/usr/bin/env= ）。
 - *桌面变体服务裁剪与模块自包含* :: =desktop= 变体显式加入 =network-manager-service-type= （ =xfce-desktop-service-type= 仅包含 polkit、PAM 与 profile 扩展，不含 =%desktop-services= ），并从 =%live-base-services= 中配对移除 =kmscon-service-type= 与依赖 =term-tty1= 的 =console-font-service-type= ，同时移除 =connman-service-type= 。两个变体块各自在顶部内联所需的 ~use-modules~ ，公共定义通过 ~<<live-common>>~ 展开（该块不独立 tangle），跨区复用的代码块仅有上文的 ~<<guix-substitutes>>~ 。
 
 #+NAME: live-common
@@ -3271,12 +3625,13 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
   (cons* (user-account
           (name "live")
           (group "users")
-          (password (crypt "live" "$6$abc"))
-          (supplementary-groups '("wheel" "audio" "video" "netdev"))
+          ;; 本地 TTY 由安装器自动登录；锁定密码避免默认口令登录。
+          (password #f)
+          (supplementary-groups '("audio" "video" "netdev"))
           (shell (file-append fish "/bin/fish")))
          (user-account
           (inherit %root-account)
-          (password (crypt "live" "$6$abc"))
+          (password #f)
           (shell (file-append fish "/bin/fish")))
          %base-user-accounts))
 
@@ -3334,9 +3689,9 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
                    (openssh-service-type
                     config => (openssh-configuration
                                (inherit config)
-                               (%auto-start? #t)
-                               (permit-root-login #t)
-                               (password-authentication? #t)))
+                               (%auto-start? #f)
+                               (permit-root-login #f)
+                               (password-authentication? #f)))
                    (guix-service-type
                     config => (guix-configuration (inherit config)
                                                   (channels channels-with-nonguix)))
@@ -3510,8 +3865,8 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
    (packages %live-cli-packages)
 
    (issue "
-\x1b[1;37mGuix Rescue/Install Live\x1b[0m  live/live · root/live
-tty1 installer · tty2 manual · tty3-6 root shell
+\x1b[1;37mGuix Rescue/Install Live\x1b[0m  live 用户无默认密码；SSH 默认关闭
+tty1 installer · tty2 manual · tty3-6 自动登录 root 救援 shell
 network: \x1b[1mnmtui\x1b[0m · rescue: \x1b[1mrescue-chroot.sh\x1b[0m · repo: ~/Guix-configs
 ")
 

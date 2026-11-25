@@ -1,150 +1,131 @@
-#!/usr/bin/env python3
-"""winapps-watchdog — WinApps 虚拟机冻结看门狗
+#!/usr/bin/env -S guile --no-auto-compile
+!#
+;;; winapps-watchdog — probe the WinApps guest and recover a frozen VM.
+;;; Documentation: dotfiles/immutable/utilities/AGENTS.md and source/config.org.
 
-dockur/windows 容器的 Windows guest 会间歇性整体冻结（见 agenote
-20261018-192923）：QEMU 进程活着但 guest 网络、显示、RDP 全部死透，
-只有 QEMU monitor 的 system_reset 能恢复。QEMU 设备级 watchdog
-（i6300esb/ib700）对 Windows 无效，因为 guest 侧没有自带驱动喂狗。
+(use-modules (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 textual-ports)
+             (srfi srfi-13)
+             (srfi srfi-19))
 
-本脚本在宿主侧轮询 guest 健康，冻结确认后先注入 NMI——guest 配置了
-NMICrashDump + AlwaysKeepMemoryDump 时会蓝屏转储并自动重启，留下
-minidump 供事后分析；若 NMI 无效（例如 guest 已彻底停在内核态）则
-fallback 到 system_reset。
+(define container "WinApps")
+(define guest-ip "172.30.0.2")
+(define poll-seconds 10)
+(define fail-limit 6)
+(define nmi-wait-seconds 90)
+(define reset-cooldown-seconds 600)
+(define timeout-bin
+  (or (search-path (string-split (or (getenv "PATH") "") #\:) "timeout")
+      "/run/current-system/profile/bin/timeout"))
+(define podman-bin
+  (or (search-path (string-split (or (getenv "PATH") "") #\:) "podman")
+      "/run/current-system/profile/bin/podman"))
 
-健康判据（每 10s 一轮）：
-  1. 容器存活且 QEMU 进程在跑（podman exec 内 ps）
-  2. guest IP 可 ping（容器内 ping -c1 -W2）
-  3. guest 3389 可连（容器内 /dev/tcp，等价 winapps 探测路径）
+(define (log message)
+  (format #t "[~a] ~a~%"
+          (strftime "%Y-%m-%d %H:%M:%S" (localtime (time-second (current-time))))
+          message)
+  (force-output))
 
-连续失败 >= 6 轮（约 60s，与 QEMU watchdog 默认超时同档）视为冻结。
-判定后先 nmi，90s 内恢复则不 reset；仍未恢复再 system_reset。
-复位/NMI 后进入 10 分钟冷却期，避免反复拍砖。
-容器不在运行时静默休眠，不做任何动作。
-"""
-import socket
-import subprocess
-import time
-from datetime import datetime, timezone
+(define (run seconds command args)
+  (catch #t
+    (lambda ()
+      (let ([port (apply open-pipe* OPEN_READ timeout-bin
+                         (number->string seconds) "--" command args)])
+        (let ([output (get-string-all port)]
+              [status (close-pipe port)])
+          (cons (zero? status) (string-trim-both output)))))
+    (lambda _ (cons #f "command failed"))))
 
-CONTAINER = "WinApps"
-GUEST_IP = "172.30.0.2"
-POLL_SEC = 10
-FAIL_LIMIT = 6
-NMI_WAIT_SEC = 90
-RESET_COOLDOWN_SEC = 600
+(define (healthy-result healthy detail)
+  (list healthy detail))
 
+(define (guest-healthy)
+  (let* ([inspect (run 10 podman-bin
+                       (list "inspect" "-f" "{{.State.Running}}" container))]
+         [running (and (car inspect)
+                       (string-contains (cdr inspect) "true"))])
+    (if (not running)
+        (healthy-result 'unknown "container not running")
+        (let ([ping (run 10 podman-bin
+                         (list "exec" container "ping" "-c1" "-W2" guest-ip))])
+          (if (not (car ping))
+              (healthy-result #f "guest ping fail")
+              (let ([rdp (run 10 podman-bin
+                              (list "exec" container "python3" "-c"
+                                    (string-append
+                                     "import socket;s=socket.socket();"
+                                     "s.settimeout(3);"
+                                     "exit(0 if s.connect_ex(('" guest-ip
+                                     "',3389))==0 else 1)")))])
+                (if (car rdp)
+                    (healthy-result #t "ok")
+                    (healthy-result #f "rdp probe fail"))))))))
 
-def log(msg):
-    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"[{ts}] {msg}", flush=True)
+(define (monitor command)
+  (let ([script (string-append
+                 "import socket,time\\n"
+                 "s=socket.socket(socket.AF_UNIX);s.settimeout(5)\\n"
+                 "s.connect('/run/shm/monitor.sock');time.sleep(0.3)\\n"
+                 "try:s.recv(65536)\\n"
+                 "except:pass\\n"
+                 "s.sendall(b'" command "\\\\n');time.sleep(0.5)\\n"
+                 "s.close()\\n")])
+    (run 15 podman-bin
+         (list "exec" container "python3" "-c" script))))
 
+(define (now-seconds)
+  (quotient (get-internal-real-time) internal-time-units-per-second))
 
-def run(cmd, timeout=10):
-    try:
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout)
-        return r.returncode == 0, r.stdout.decode("utf-8", "replace").strip()
-    except subprocess.TimeoutExpired:
-        return False, "TIMEOUT"
-    except Exception as e:
-        return False, str(e)
+(define (shorten text)
+  (substring text 0 (min 120 (string-length text))))
 
+(define (recovered-after-nmi? deadline)
+  (let loop ()
+    (if (>= (now-seconds) deadline)
+        #f
+        (begin
+          (sleep poll-seconds)
+          (if (eq? (car (guest-healthy)) #t)
+              #t
+              (loop))))))
 
-def guest_healthy():
-    """返回 (bool, detail)。容器不在运行直接判不健康但细节注明。"""
-    ok, out = run(["podman", "inspect", "-f", "{{.State.Running}}", CONTAINER])
-    if not ok or "true" not in out:
-        return None, "container not running"
-    ok, _ = run(
-        [
-            "podman",
-            "exec",
-            CONTAINER,
-            "sh",
-            "-c",
-            f"ping -c1 -W2 {GUEST_IP} >/dev/null 2>&1",
-        ]
-    )
-    if not ok:
-        return False, "guest ping fail"
-    ok, _ = run(
-        [
-            "podman",
-            "exec",
-            CONTAINER,
-            "python3",
-            "-c",
-            "import socket;s=socket.socket();s.settimeout(3);"
-            f"exit(0 if s.connect_ex(('{GUEST_IP}',3389))==0 else 1)",
-        ]
-    )
-    if not ok:
-        return False, "rdp probe fail"
-    return True, "ok"
+(define (recover-frozen-guest detail now)
+  (log (format #f "guest frozen (~a), injecting NMI for crash dump" detail))
+  (let ([nmi (monitor "nmi 0")])
+    (log (format #f "monitor nmi: ok=~a ~a" (car nmi) (shorten (cdr nmi))))
+    (if (recovered-after-nmi? (+ now nmi-wait-seconds))
+        (log "guest recovered after NMI (dump written)")
+        (begin
+          (log "NMI did not recover guest, sending system_reset")
+          (let ([reset (monitor "system_reset")])
+            (log (format #f "monitor system_reset: ok=~a ~a"
+                         (car reset) (shorten (cdr reset)))))))))
 
-
-def monitor(cmd):
-    """向 QEMU monitor socket 发命令。容器内 /run/shm/monitor.sock。"""
-    script = (
-        "import socket,time\n"
-        "s=socket.socket(socket.AF_UNIX);s.settimeout(5)\n"
-        "s.connect('/run/shm/monitor.sock');time.sleep(0.3)\n"
-        "try:s.recv(65536)\n"
-        "except:pass\n"
-        f"s.sendall(b'{cmd}\\\\n');time.sleep(0.5)\n"
-        "s.close()\n"
-    )
-    ok, out = run(
-        ["podman", "exec", CONTAINER, "python3", "-c", script],
-        timeout=15,
-    )
-    return ok, out
-
-
-def main():
-    fails = 0
-    last_action = 0.0
-    log("winapps-watchdog started")
-    while True:
-        time.sleep(POLL_SEC)
-        healthy, detail = guest_healthy()
-        if healthy is None:
-            if fails:
-                log(f"probe: {detail}")
-            fails = 0
-            continue
-        if healthy:
-            if fails:
-                log(f"recovered after {fails} failed probes")
-            fails = 0
-            continue
-        fails += 1
-        if fails < FAIL_LIMIT:
-            continue
-        now = time.monotonic()
-        if now - last_action < RESET_COOLDOWN_SEC:
-            continue
-        log(f"guest frozen ({detail} x{fails}), injecting NMI for crash dump")
-        last_action = now
-        ok, out = monitor("nmi 0")
-        log(f"monitor nmi: ok={ok} {out[:120]}")
-        # 给 guest 留转储+重启窗口
-        deadline = time.monotonic() + NMI_WAIT_SEC
-        recovered = False
-        while time.monotonic() < deadline:
-            time.sleep(10)
-            healthy, detail = guest_healthy()
-            if healthy is True:
-                recovered = True
-                break
-        if recovered:
-            log("guest recovered after NMI (dump written)")
-            fails = 0
-            continue
-        log("NMI did not recover guest, sending system_reset")
-        ok, out = monitor("system_reset")
-        log(f"monitor system_reset: ok={ok} {out[:120]}")
-        fails = 0
-
-
-if __name__ == "__main__":
-    main()
+(define (main)
+  (log "winapps-watchdog started")
+  (let loop ((failures 0) (last-action 0))
+    (sleep poll-seconds)
+    (let* ((health (guest-healthy))
+           (state (car health))
+           (detail (cadr health)))
+      (cond
+       ((eq? state 'unknown)
+        (when (> failures 0)
+          (log (format #f "probe: ~a" detail)))
+        (loop 0 last-action))
+       (state
+        (when (> failures 0)
+          (log (format #f "recovered after ~a failed probes" failures)))
+        (loop 0 last-action))
+       (else
+        (let* ((new-failures (+ failures 1))
+               (now (now-seconds)))
+          (if (or (< new-failures fail-limit)
+                  (< (- now last-action) reset-cooldown-seconds))
+              (loop new-failures last-action)
+              (begin
+                (recover-frozen-guest detail now)
+                (loop 0 now)))))))))
+(main)

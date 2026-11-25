@@ -1,100 +1,139 @@
-#!/bin/sh
-# adhoc-services — 读取外部服务定义，交给 GNU Shepherd 管理。
-#
-# 适用范围：无法仅靠 Guix 安装与管理的服务（distrobox 容器内的 agent、
-# 外部二进制发行版等）。"是否已安装"由各自的安装流程负责，本命令不做探测：
-# 目录里有定义就交给 shepherd，没有就什么都不发生——全新安装不会留下永久
-# 故障态。
-#
-# 目录：$ADHOC_SERVICES_DIR（默认 ~/.local/share/adhoc-services）
-# 约定：每个 <名称>.scm 是一个 shepherd 原生服务定义，文件名即服务名：
-#
-#   (use-modules (shepherd service))
-#   (register-services
-#    (list (service '(名称)
-#                   ;; 包一层 lambda，让环境在每次 start 时重新求值
-#                   #:start (lambda args
-#                             ((make-forkexec-constructor '("命令" "参数")) args))
-#                   #:stop (make-kill-destructor)
-#                   #:respawn? #t)))
-#
-# 用法：
-#   adhoc-services reload            扫描目录，加载并启动全部服务（默认）
-#   adhoc-services list              列出目录中的服务名
-#   adhoc-services enable <名称>     从 stdin 读定义写入 <名称>.scm 并重载
-#   adhoc-services disable <名称>    停止、注销并把定义移入 .disabled-<名称>.scm
-set -u
+#!/usr/bin/env -S guile --no-auto-compile
+!#
+;;; adhoc-services — load user-supplied Shepherd service definitions.
+;;; Documentation: source/config.org, “ad-hoc 外部服务”.
 
-dir="${ADHOC_SERVICES_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/adhoc-services}"
-herd="${HERD:-$HOME/.guix-home/profile/bin/herd}"
+(use-modules (ice-9 ftw)
+             (ice-9 match)
+             (ice-9 rdelim)
+             (srfi srfi-1)
+             (srfi srfi-13))
 
-die() {
-    printf 'adhoc-services: %s\n' "$*" >&2
-    exit 1
-}
+(define home (or (getenv "HOME") "/"))
+(define data-home (or (getenv "XDG_DATA_HOME")
+                      (string-append home "/.local/share")))
+(define services-dir (or (getenv "ADHOC_SERVICES_DIR")
+                         (string-append data-home "/adhoc-services")))
+(define herd (or (getenv "HERD")
+                 (string-append home "/.guix-home/profile/bin/herd")))
 
-# 名称白名单：name 拼进 $dir/<name>.scm，../ 与 . 前缀会越出目录
-valid_name() {
-    case "$1" in
-        ""|.*|*[!A-Za-z0-9._-]*)
-            die "非法服务名: '$1'（只允许 A-Z a-z 0-9 . _ -，且不得以 . 开头）"
-            ;;
-    esac
-}
+(define (die message)
+  (format (current-error-port) "adhoc-services: ~a~%" message)
+  (exit 1))
 
-# 加载并启动目录中的全部服务。已注册的只 start，不重复 load。
-#
-# 两阶段：先注册全部定义，再逐个启动。单阶段（load 完立即 start）下，被依赖的
-# 服务若文件名排序靠后，依赖方启动时它还不在 shepherd 注册表里，shepherd 的
-# lookup-service* 会抛 missing-service 让依赖方直接启动失败——#:requirement 就
-# 成了假依赖。两阶段与文件名顺序无关。
-reload() {
-    [ -d "$dir" ] || return 0
-    for f in "$dir"/*.scm; do
-        [ -f "$f" ] || continue
-        name=$(basename "$f" .scm)
-        "$herd" status "$name" >/dev/null 2>&1 && continue
-        "$herd" load root "$f" >/dev/null 2>&1 ||
-            printf 'adhoc-services: 加载失败：%s\n' "$name" >&2
-    done
-    for f in "$dir"/*.scm; do
-        [ -f "$f" ] || continue
-        name=$(basename "$f" .scm)
-        "$herd" start "$name" >/dev/null 2>&1 ||
-            printf 'adhoc-services: 启动失败：%s\n' "$name" >&2
-    done
-}
+(define (valid-name? name)
+  (and (not (string-null? name))
+       (not (char=? (string-ref name 0) #\.))
+       (every (lambda (char)
+                (or (char-alphabetic? char)
+                    (char-numeric? char)
+                    (memv char '(#\. #\_ #\-))))
+              (string->list name))))
 
-case "${1:-reload}" in
-    reload)
-        reload
-        ;;
-    list)
-        [ -d "$dir" ] || exit 0
-        for f in "$dir"/*.scm; do
-            [ -f "$f" ] && basename "$f" .scm
-        done
-        ;;
-    enable)
-        name=${2:-}
-        [ -n "$name" ] || die "用法：adhoc-services enable <名称> < <定义文件>"
-        valid_name "$name"
-        mkdir -p "$dir"
-        cat >"$dir/$name.scm"
-        # 定义可能变化：先卸旧实例，再让 reload 重新加载。
-        "$herd" stop "$name" >/dev/null 2>&1
-        "$herd" unload root "$name" >/dev/null 2>&1
-        reload
-        ;;
-    disable)
-        name=${2:-}
-        [ -n "$name" ] || die "用法：adhoc-services disable <名称>"
-        valid_name "$name"
-        "$herd" stop "$name" >/dev/null 2>&1
-        "$herd" unload root "$name" >/dev/null 2>&1
-        [ -f "$dir/$name.scm" ] && mv "$dir/$name.scm" "$dir/.disabled-$name.scm"
-        ;;
-    *)
-        die "未知命令：$1（可用：reload|list|enable|disable）"
-        ;;
-esac
+(define (require-name name usage)
+  (unless (and name (valid-name? name))
+    (die (format #f "非法服务名或用法错误: ~a" usage)))
+  name)
+
+(define (directory? path)
+  (and (file-exists? path) (file-is-directory? path)))
+
+(define (mkdir-p path)
+  (unless (or (string=? path "/") (directory? path))
+    (let ([parent (dirname path)])
+      (unless (or (string=? parent path) (string=? parent "."))
+        (mkdir-p parent)))
+    (mkdir path #o700)))
+
+(define (service-file? name)
+  (and (string-suffix? ".scm" name)
+       (file-exists? (string-append services-dir "/" name))))
+
+(define (service-files)
+  (if (file-is-directory? services-dir)
+      (sort (filter service-file? (scandir services-dir)) string<?)
+      '()))
+
+(define (service-name path)
+  (substring (basename path) 0 (- (string-length (basename path)) 4)))
+
+(define (quiet-herd . args)
+  (let ([null (open-output-file "/dev/null")])
+    (dynamic-wind
+      (const #f)
+      (lambda ()
+        (parameterize ((current-output-port null)
+                      (current-error-port null))
+          (catch #t
+            (lambda () (apply system* herd args))
+            (lambda _ 127))))
+      (lambda () (close-port null)))))
+
+(define (load-service path name)
+  (if (zero? (quiet-herd "status" name))
+      #t
+      (if (zero? (quiet-herd "load" "root" path))
+          #t
+          (begin
+            (format (current-error-port)
+                    "adhoc-services: 加载失败：~a~%" name)
+            #f))))
+
+(define (start-service name)
+  (unless (zero? (quiet-herd "start" name))
+    (format (current-error-port)
+            "adhoc-services: 启动失败：~a~%" name)))
+
+(define (reload)
+  (for-each
+   (lambda (path) (load-service path (service-name path)))
+   (service-files))
+  (for-each
+   (lambda (path) (start-service (service-name path)))
+   (service-files)))
+
+(define (copy-stdin path)
+  (let* ([port (mkstemp (string-append path ".tmp.XXXXXX"))]
+         [temporary (port-filename port)])
+    (dynamic-wind
+      (const #f)
+      (lambda ()
+        (let loop ()
+          (let ([char (read-char (current-input-port))])
+            (unless (eof-object? char)
+              (write-char char port)
+              (loop))))
+        (close-port port)
+        (chmod temporary #o600)
+        (rename-file temporary path))
+      (lambda ()
+        (when (file-exists? temporary)
+          (delete-file temporary))))))
+
+(define (enable name)
+  (require-name name "adhoc-services enable <名称> < <定义文件>")
+  (mkdir-p services-dir)
+  (copy-stdin (string-append services-dir "/" name ".scm"))
+  (quiet-herd "stop" name)
+  (quiet-herd "unload" "root" name)
+  (reload))
+
+(define (disable name)
+  (require-name name "adhoc-services disable <名称>")
+  (quiet-herd "stop" name)
+  (quiet-herd "unload" "root" name)
+  (let ([path (string-append services-dir "/" name ".scm")]
+        [disabled (string-append services-dir "/.disabled-" name ".scm")])
+    (when (file-exists? path)
+      (rename-file path disabled))))
+
+(let ([args (cdr (command-line))])
+  (match args
+    (() (reload))
+    (("reload") (reload))
+    (("list")
+     (for-each (lambda (path) (display (service-name path)) (newline))
+               (service-files)))
+    (("enable" name) (enable name))
+    (("disable" name) (disable name))
+    (_ (die "未知命令（可用：reload|list|enable|disable）"))))

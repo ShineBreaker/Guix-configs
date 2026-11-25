@@ -27,6 +27,7 @@ source/
 - **最小化原则**：系统层保持精简；Home 层能解决的不上浮 System 层。优先改 `dotfiles/immutable/<app>/`，仅在需要 Guix 介入时才动 `config.org`。
 - **两套部署路径互不干扰**：`source/files/` 走 `home-files-service-type`（支持 `$$bin/foo$$` 路径注入占位符）；`dotfiles/immutable/` 走 Guix Home stow 布局（改源后须 `blue home` 生效）。
 - **新增配置流程**：在 `dotfiles/immutable/<app>/` 建目录 → 在 `config.org` 的对应包清单里加入 → 在 `dotfile-services` 的 `packages` 列表登记。Emacs 插件包另须登记 `emacs-packages` 块。
+- **系统耦合脚本**：凡由 system/Home 服务、activation、Shepherd、udev、NetworkManager dispatcher 或 Live ISO 直接调用，或直接操作系统服务、内核 `sysfs`、挂载、nftables 的自研脚本，使用 Guile Scheme 块或独立 `.scm` 文件实现，并通过 `program-file`、gexp 或对应 service API 注入依赖路径。`mihomo-run`、`nm-dispatcher-trusted-connection`、`nftables-reconcile`、`ac-cpu-dma-policy`、`logind-lock-bridge`、`tools/rescue-chroot.sh` 与 `hotspot` 均使用 Guile 实现。
 
 `config.org` 顶层章节顺序即阅读顺序：`导览` / `维护操作` / `模块导入` / `全局 define` / `配置文件骨架` / `系统配置` / `用户配置` / `Live ISO`。系统与用户配置各自拆成 `** Bootloader | FileSystems | Kernel | Packages | Services | Users` 这类二级章节，每个二级章节带一个 `CUSTOM_ID`，`导览` 用 `[[#id]]` 索引它们。
 
@@ -83,7 +84,7 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 - **存储拓扑**：根目录 `/` 为 tmpfs（每次重启自动清空）；持久化数据放 Btrfs 子卷并挂载到 `/var/lib`、`/gnu`、`/boot`；用户主目录数据挂自 `/data` 分区。
 - **持久化登记**：`%data-dirs` 与 `%btrfs-subvolumes` 用途不同。新增随 @data 子卷持久化并绑进用户目录的目录，写 `%data-dirs`（喂 `%bind-mounts`）；新增独立挂载的系统目录，写 `%btrfs-subvolumes`。
 - **休眠机制**：Guile initrd 无法从加密 swap 恢复休眠镜像，故 swap 采用明文独立分区。内核参数传入裸 UUID（`resume=<uuid>`，不可带 `UUID=` 前缀），由 initrd 在挂载文件系统之前写入 `/sys/power/resume` 完成恢复。
-- `fixed-machine-id` 的生成算法（`generate-machine-id`）定义在 `information.scm`，由 `machine-id-service` 块写成 `/etc/machine-id`。
+- `machine-id-service` 在激活阶段首次生成随机标识并持久化到 `/var/lib/dbus/machine-id`，再把 `/etc/machine-id` 链到该文件；救援脚本只复刻挂载，不生成或覆盖 machine-id。
 
 ## files/ 模板系统
 
@@ -97,7 +98,7 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 
 ## Live ISO 构建
 
-`blue build-iso` 先 tangle 出 `tmp/live-iso-<variant>.scm`（`desktop` = XFCE + labwc、免密自动登录 live 用户；`minimal` = 保留 tty1 TUI 安装器与 tty3-6 root 免密 shell），再由 `tools/build-image.scm` 构建镜像，产物落到 `dist/`。**tangle 目标必须是独立的 `tmp/live-iso-<variant>.scm`，绝对不能复用 `tmp/config.scm`**；ISO 专用的模块引用内联在各变体块内部，共享部分走 `<<live-common>>` noweb 片段（不独立 tangle）。完整构建流程见 `docs/operations/iso-build.md`。
+`blue build-iso` 先 tangle 出 `tmp/live-iso-<variant>.scm`（`desktop` = XFCE + labwc、自动登录锁定密码的 live 用户；`minimal` = 保留 tty1 TUI 安装器与 tty3-6 的自动登录 root 救援 shell），再由 `tools/build-image.scm` 构建镜像，产物落到 `dist/`。Live ISO 默认不自启 SSH，且禁用 root/密码认证。**tangle 目标必须是独立的 `tmp/live-iso-<variant>.scm`，绝对不能复用 `tmp/config.scm`**；ISO 专用的模块引用内联在各变体块内部，共享部分走 `<<live-common>>` noweb 片段（不独立 tangle）。完整构建流程见 `docs/operations/iso-build.md`。
 
 ## 频道管理
 

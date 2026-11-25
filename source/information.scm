@@ -2,24 +2,13 @@
 ;;;
 ;;; SPDX-License-Identifier: MIT
 
-(use-modules (bytestructures guile bytevectors)
-             (gcrypt base16)
-             (gcrypt hash)
-             (guix channels)
+(use-modules (guix channels)
              (guix gexp))
 
 (define username "brokenshine")
 
 (define guix-channels
   (include "./channel.lock"))
-
-(define (generate-machine-id username)
-  (let* ([input (string->utf8 username)]
-         [hash (md5 input)]
-         [hex-string (bytevector->base16-string hash)])
-    (string-downcase hex-string)))
-
-(define fixed-machine-id (generate-machine-id username))
 
 (define %data-dirs
   '("Desktop"
@@ -41,6 +30,7 @@
 (define %swap-uuid "169557cc-00a4-448c-9bb6-7bd80fc2b023") ; 明文 swap，休眠镜像所在（禁 mkswap/格式化）
 (define %btrfs-label "Linux") ; LUKS 内 Btrfs 卷标
 (define %btrfs-uuid "2f6b6499-2a27-4583-847f-dd70b9fcb036") ; LUKS 内 Btrfs 卷 UUID（bees 去重等按 UUID 寻址的消费者共用）
+
 (define %btrfs-mount-opts "compress=zstd:3") ; 与系统日常挂载一致的 Btrfs 选项
 (define %repo-in-data "/data/Projects/dotfiles/guix/Guix-configs") ; 配置仓库物理路径（Projects 在 %data-dirs）
 
