@@ -1008,12 +1008,11 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 
 **** 服务装配
 
-=mihomo-run= 、 =nm-dispatcher-trusted-connection= 与 =nftables-reconcile= 三份脚本通过同一条构建流水线注入 store 路径与密文路径：脚本块 tangle 至 =tmp/= → ~local-file~ 纳入构建输入（动态拼接路径须包 ~assume-source-relative-file-name~ ）→ ~render-script~ 用 ~computed-file~ + ~substitute*~ 将 =@VAR@= 占位符批量替换为真实路径并赋 =0555= → 交 Shepherd 直接执行或经 activation 安装至 =/etc/NetworkManager/= 。占位符按字面名匹配， *拼写错误不会触发构建期报错* ，增改时对照下方映射表核对。
+=mihomo-run= 、 =nm-dispatcher-trusted-connection= 与 =nftables-reconcile= 三份脚本通过同一条构建流水线注入 store 路径与密文路径：脚本块 tangle 至 =tmp/= → ~local-file~ 纳入构建输入（动态拼接路径须包 ~assume-source-relative-file-name~ ）→ ~render-script~ 用 ~computed-file~ + ~substitute*~ 将 =@VAR@= 占位符批量替换为真实路径并赋 =0555= → 交 Shepherd 直接执行或经 activation 安装至 =/etc/NetworkManager/= 。主机系统同时由 =special-files-service-type= 提供 =/usr/bin/env= ，确保内核能解析这些带 =env -S= 的 Guile shebang。占位符按字面名匹配， *拼写错误不会触发构建期报错* ，增改时对照下方映射表核对。
 
-
-- *=mihomo-run= 占位符映射* ： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@MKDIR_BIN@= （ =coreutils= /bin/mkdir）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。文件操作用 Guile 原生过程（=mkstemp= / =chmod= / =rename-file=），不经 shell。
-- *=nm-dispatcher-trusted-connection= 占位符映射* ： =@AGE_BIN@= 与 =@AGE_IDENTITY@= 同上，另有 =@MKDIR_BIN@= （ =coreutils= ）、 =@NFT_BIN@= （ =nftables= 包 =/sbin/nft= ）、 =@TRUSTED_CONNECTIONS_CIPHER@= （同目录 =wifi-trust.age= ）。
-- *=nftables-reconcile= 占位符映射* ： =@MKDIR_BIN@= 与 =@NFT_BIN@= 同上，仅此二项。
+- *mihomo-run* 占位符映射： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@MKDIR_BIN@= （ =coreutils= /bin/mkdir）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。文件操作用 Guile 原生过程（ =mkstemp= / =chmod= / =rename-file= ），不经 shell。
+- *nm-dispatcher-trusted-connection* 占位符映射： =@AGE_BIN@= 与 =@AGE_IDENTITY@= 同上，另有 =@MKDIR_BIN@= （ =coreutils= ）、 =@NFT_BIN@= （ =nftables= 包 =/sbin/nft= ）、 =@TRUSTED_CONNECTIONS_CIPHER@= （同目录 =wifi-trust.age= ）。
+- *nftables-reconcile* 占位符映射： =@MKDIR_BIN@= 与 =@NFT_BIN@= 同上，仅此二项。
 
 #+NAME: networking-services
 #+begin_src scheme :noweb yes
@@ -1023,6 +1022,10 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
                    (string-append
                     "../dotfiles/mutable/tools/secrets/.local/share/secrets-encrypted/"
                     name ".age"))))]
+       [system-special-files
+        (simple-service 'system-special-files special-files-service-type
+                        (list (list "/usr/bin/env"
+                                    (file-append coreutils "/bin/env"))))]
        [age-key (string-append "/home/" username "/.local/share/keys/age")]
        [age-bin (file-append age "/bin/age")]
 
@@ -1077,7 +1080,8 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
                               "/.config/mihomo/config.yaml"))
            ("@SUBS_CIPHER@" . ,(secret "mihomo-subscriptions"))))])
 
-  (list (root-daemon-service 'nftables-reconciler (list nft-reconcile-script)
+  (list system-special-files
+        (root-daemon-service 'nftables-reconciler (list nft-reconcile-script)
                              #:requirement '(user-processes nftables)
                              #:log-file "/var/log/nftables-reconciler.log"
                              #:documentation "Restore dynamic nftables interface memberships.")
@@ -3121,6 +3125,19 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 
 服务依赖 =graphical-session= 以保证 nosdshell 已就绪； ~gdbus~ 退出（如 logind 重启）时脚本随之结束，交由 Shepherd 默认 ~respawn~ 重新拉起。 ~gdbus~ 与 ~nosdshell~ 均按名查找，缺失时打印错误并退出，由 Shepherd 重启重试。匹配按 ~gdbus~ 打印格式 ~"<path>: <interface>.<Member> <GVariant 文本>"~ 处理：信号名与参数之间有空格，无参打印 ~"()"~ ，单布尔参数打印 ~"(true,)"~ ，按连写匹配会永远落空。
 
+#+NAME: logind-lock-bridge-service
+#+begin_src scheme
+(list (simple-service 'logind-lock-bridge-service home-shepherd-service-type
+                      (list (home-daemon-service
+                             'logind-lock-bridge
+                             (list (file-append guile-3.0 "/bin/guile")
+                                   "--no-auto-compile"
+                                   (local-file "logind-lock-bridge.scm"))
+                             #:requirement '(graphical-session)
+                             #:documentation
+                             "Bridge logind Lock/PrepareForSleep signals to nosdshell lock."))))
+#+end_src
+
 #+NAME: logind-lock-bridge
 #+CAPTION: 订阅 login1 信号，命中 Session.Lock / PrepareForSleep(true) 时调用 nosdshell 锁屏
 #+begin_src scheme :tangle ../tmp/logind-lock-bridge.scm
@@ -3922,5 +3939,3 @@ network: \x1b[1mnmtui\x1b[0m · rescue: \x1b[1mrescue-chroot.sh\x1b[0m · repo: 
 
 %live-minimal-os
 #+end_src
-
-

@@ -79,6 +79,8 @@
 
 niri 窗口切换与面板、非 NixOS GPU 链接、KeePassXC 凭据、ALSA 解静音兜底、只读家目录体检、Live ISO 的 fish 载荷合成一篇：[misc-scripts.md](desktop/misc-scripts.md)。全部在 `dotfiles/immutable/`，改源后须 `blue home`。
 
+`winapps-watchdog` 位于 `dotfiles/immutable/utilities/.local/bin/`，由 `source/config.org` 的 Home Shepherd 服务启动，负责探测 WinApps guest 并在冻结时执行 NMI / `system_reset`；改源后须 `blue home`。
+
 mutable 侧另有 `hotspot`（WiFi 热点启停，仅 2.4G（AP 与 STA 同信道），客户端流量走 mihomo TUN 代理；`blue stow tools/hotspot`，改源即生效）：[hotspot.md](desktop/hotspot.md)。
 
 ## emacs
@@ -108,6 +110,7 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 | `mihomo-run`                                        | 解密订阅、渲染模板并 exec mihomo                                                |
 | `nm-dispatcher-trusted-connection`                  | NetworkManager dispatcher：可信 WiFi 接口进出 nftables 集合                     |
 | `nftables-reconcile`                                | 重载后恢复动态 nftables 接口集合成员                                            |
+| `winapps-watchdog`                                  | WinApps guest 健康探测、NMI 转储与 system_reset 恢复                           |
 | `cpu-dma-latency` / `ac-cpu-dma-policy`             | 低延迟设备持有与外接电源状态策略                                                |
 | `tuned-services`                                    | tuned 服务与 tuned-ppd 档位映射（profile 在 `source/files/tuned/`，无内嵌脚本） |
 | `ppd-profile-switch-services`                       | 电源事件驱动 PPD 档位：udev 规则与开机初始化调 `powerprofilesctl set`           |

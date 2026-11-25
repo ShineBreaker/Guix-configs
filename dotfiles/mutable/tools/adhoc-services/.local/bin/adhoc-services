@@ -47,6 +47,7 @@
 
 (define (service-file? name)
   (and (string-suffix? ".scm" name)
+       (not (string-prefix? ".disabled-" name))
        (file-exists? (string-append services-dir "/" name))))
 
 (define (service-files)

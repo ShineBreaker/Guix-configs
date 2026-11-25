@@ -16,6 +16,12 @@
                        ":/run/current-system/profile/bin"
                        ":/run/current-system/profile/sbin"))
 
+(define script-path (canonicalize-path (car (command-line))))
+(define tools-dir
+  (canonicalize-path (string-append (dirname script-path) "/../../..")))
+(define repo-root
+  (canonicalize-path (string-append tools-dir "/../../..")))
+(define channel-lock (string-append repo-root "/source/channel.lock"))
 (define wifi "wlp0s20f3")
 (define ap-interface "uap0")
 (define gateway "10.42.0.1")
@@ -103,7 +109,9 @@
                        (search-path (string-split (or (getenv "PATH") "") #\:)
                                     "guix")
                        "/run/current-system/profile/bin/guix")]
-             [output (capture-quiet guix "build" package)])
+             [output (capture-quiet guix "time-machine"
+                                    (string-append "--channels=" channel-lock)
+                                    "--" "build" package)])
         (and output (string-trim-both output)))))
 
 (define (secret-package)

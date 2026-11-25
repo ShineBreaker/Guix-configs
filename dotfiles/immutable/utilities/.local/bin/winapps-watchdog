@@ -4,13 +4,14 @@
 ;;; Documentation: dotfiles/immutable/utilities/AGENTS.md and source/config.org.
 
 (use-modules (ice-9 popen)
+             (ice-9 regex)
              (ice-9 rdelim)
              (ice-9 textual-ports)
+             (srfi srfi-1)
              (srfi srfi-13)
              (srfi srfi-19))
 
 (define container "WinApps")
-(define guest-ip "172.30.0.2")
 (define poll-seconds 10)
 (define fail-limit 6)
 (define nmi-wait-seconds 90)
@@ -31,8 +32,8 @@
 (define (run seconds command args)
   (catch #t
     (lambda ()
-      (let ([port (apply open-pipe* OPEN_READ timeout-bin
-                         (number->string seconds) "--" command args)])
+        (let ([port (apply open-pipe* OPEN_READ timeout-bin
+                           (number->string seconds) command args)])
         (let ([output (get-string-all port)]
               [status (close-pipe port)])
           (cons (zero? status) (string-trim-both output)))))
@@ -41,6 +42,22 @@
 (define (healthy-result healthy detail)
   (list healthy detail))
 
+(define (valid-ipv4? value)
+  (let ([parts (string-split (string-trim-both value) #\.)])
+    (and (= (length parts) 4)
+         (every (lambda (part)
+                  (and (not (string-null? part))
+                       (string-match "^[0-9]+$" part)
+                       (<= (string->number part) 255)))
+                parts))))
+
+(define (guest-ip)
+  (let ([result (run 10 podman-bin
+                     (list "exec" container "cat" "/run/shm/qemu.ip"))])
+    (and (car result)
+         (let ([value (string-trim-both (cdr result))])
+           (and (valid-ipv4? value) value)))))
+
 (define (guest-healthy)
   (let* ([inspect (run 10 podman-bin
                        (list "inspect" "-f" "{{.State.Running}}" container))]
@@ -48,35 +65,43 @@
                        (string-contains (cdr inspect) "true"))])
     (if (not running)
         (healthy-result 'unknown "container not running")
-        (let ([ping (run 10 podman-bin
-                         (list "exec" container "ping" "-c1" "-W2" guest-ip))])
-          (if (not (car ping))
-              (healthy-result #f "guest ping fail")
-              (let ([rdp (run 10 podman-bin
-                              (list "exec" container "python3" "-c"
-                                    (string-append
-                                     "import socket;s=socket.socket();"
-                                     "s.settimeout(3);"
-                                     "exit(0 if s.connect_ex(('" guest-ip
-                                     "',3389))==0 else 1)")))])
-                (if (car rdp)
-                    (healthy-result #t "ok")
-                    (healthy-result #f "rdp probe fail"))))))))
+        (let ([ip (guest-ip)])
+          (if (not ip)
+              (healthy-result 'unknown "guest IP unavailable")
+              (let ([ping (run 10 podman-bin
+                               (list "exec" container "ping" "-c1" "-W2" ip))])
+                (if (not (car ping))
+                    (healthy-result #f "guest ping fail")
+                    (let ([rdp (run 10 podman-bin
+                                      (list "exec" container "python3" "-c"
+                                            (string-append
+                                                   "import socket;s=socket.socket();"
+                                                   "s.settimeout(3);"
+                                                   "exit(0 if s.connect_ex(('" ip
+                                                   "',3389))==0 else 1)")))])
+                      (if (car rdp)
+                          (healthy-result #t "ok")
+                          (healthy-result #f "rdp probe fail"))))))))))
 
 (define (monitor command)
   (let ([script (string-append
-                 "import socket,time\\n"
-                 "s=socket.socket(socket.AF_UNIX);s.settimeout(5)\\n"
-                 "s.connect('/run/shm/monitor.sock');time.sleep(0.3)\\n"
-                 "try:s.recv(65536)\\n"
-                 "except:pass\\n"
-                 "s.sendall(b'" command "\\\\n');time.sleep(0.5)\\n"
-                 "s.close()\\n")])
+                 "import socket,time\n"
+                 "s=socket.socket(socket.AF_UNIX);s.settimeout(5)\n"
+                 "s.connect('/run/shm/monitor.sock');time.sleep(0.3)\n"
+                 "try:s.recv(65536)\n"
+                 "except:pass\n"
+                 "s.sendall(b'" command "\\n');time.sleep(0.5)\n"
+                 "s.close()\n")])
     (run 15 podman-bin
          (list "exec" container "python3" "-c" script))))
 
 (define (now-seconds)
   (quotient (get-internal-real-time) internal-time-units-per-second))
+
+(define (sleep-for seconds)
+  (if (positive? seconds)
+      (sleep seconds)
+      (usleep 1000)))
 
 (define (shorten text)
   (substring text 0 (min 120 (string-length text))))
@@ -86,7 +111,7 @@
     (if (>= (now-seconds) deadline)
         #f
         (begin
-          (sleep poll-seconds)
+          (sleep-for poll-seconds)
           (if (eq? (car (guest-healthy)) #t)
               #t
               (loop))))))
@@ -105,8 +130,8 @@
 
 (define (main)
   (log "winapps-watchdog started")
-  (let loop ((failures 0) (last-action 0))
-    (sleep poll-seconds)
+  (let loop ((failures 0) (last-action #f))
+    (sleep-for poll-seconds)
     (let* ((health (guest-healthy))
            (state (car health))
            (detail (cadr health)))
@@ -123,7 +148,8 @@
         (let* ((new-failures (+ failures 1))
                (now (now-seconds)))
           (if (or (< new-failures fail-limit)
-                  (< (- now last-action) reset-cooldown-seconds))
+                  (and last-action
+                       (< (- now last-action) reset-cooldown-seconds)))
               (loop new-failures last-action)
               (begin
                 (recover-frozen-guest detail now)
