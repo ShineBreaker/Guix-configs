@@ -12,7 +12,8 @@ volumes:
   data:
 services:
   windows:
-    image: ghcr.io/dockur/windows:latest
+    # Pin the VM image; update the digest only after checking the upstream release.
+    image: ghcr.io/dockur/windows@sha256:02073944f71e78a7797a655a3d7fd6fb396837bd3ee11d38530e4ff63c61ba11
     container_name: WinApps # Created Docker VM Name.
     environment:
       # Version of Windows to configure. For valid options, visit:
@@ -24,7 +25,9 @@ services:
       DISK_SIZE: 60G # Size of the primary hard disk.
       # DISK2_SIZE: "32G" # Uncomment to add an additional hard disk to the Windows VM. Ensure it is mounted as a volume below.
       USERNAME: BrokenShine # Edit here to set a custom Windows username. The default is 'MyWindowsUser'.
-      PASSWORD: "114514" # Edit here to set a password for the Windows user. The default is 'MyWindowsPassword'.
+      # Never commit the Windows password. Export WINAPPS_PASSWORD from a protected
+      # runtime secret before running compose, or the container will refuse to start.
+      PASSWORD: ${WINAPPS_PASSWORD:?set WINAPPS_PASSWORD in the protected runtime environment}
       HOME: ${HOME} # Set path to Linux user home folder.
       LANGUAGE: Chinese
     ports:

@@ -4,7 +4,7 @@
 
 # ── quicktui-server 子命令补全 ──────────────────────────────────────
 # 上游不提供 fish 补全；子命令清单摘自 `quicktui-server --help`。
-# 服务日常由 home shepherd 管理（herd restart quicktui），勿手动 serve。
+# 本机没有 quicktui 的 Shepherd 服务；需要时手动运行 serve。
 
 complete -c quicktui-server -f
 

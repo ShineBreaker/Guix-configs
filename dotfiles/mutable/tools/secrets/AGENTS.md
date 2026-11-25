@@ -61,7 +61,7 @@ secrets edit example
 # KEY="value" 型条目的单字段操作（无需开编辑器）
 secrets set mihomo-subscriptions MIHOMO_SUB_ONE "https://..."
 secrets get mihomo-subscriptions MIHOMO_SUB_ONE
-eval "$(secrets env mihomo-subscriptions)"   # 不落盘加载为环境变量
+source <(secrets env mihomo-subscriptions)   # 不落盘加载为环境变量
 
 # 复制到剪贴板（45s 后自动清空）/ 管理操作
 secrets clip example

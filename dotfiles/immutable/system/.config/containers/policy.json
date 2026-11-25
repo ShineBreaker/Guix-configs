@@ -1,5 +1,13 @@
 {
   "default": [{
-    "type": "insecureAcceptAnything"
-  }]
+    "type": "reject"
+  }],
+  "transports": {
+    "docker": {
+      "docker.io/library/archlinux": [{"type": "insecureAcceptAnything"}],
+      "registry.fedoraproject.org/fedora-toolbox": [{"type": "insecureAcceptAnything"}],
+      "ghcr.io/zelikos/davincibox-opencl": [{"type": "insecureAcceptAnything"}],
+      "ghcr.io/dockur/windows": [{"type": "insecureAcceptAnything"}]
+    }
+  }
 }

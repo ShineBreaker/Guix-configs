@@ -61,12 +61,14 @@ if [[ -f "$GATE_PAUSE_FILE" ]]; then
 fi
 
 # ─── Phase 1: 调决策核（待检内容经 stdin 传入）──────────────────────────────
-if [[ ! -f "$CORE" ]]; then
-  printf '[警告] gate-core.sh 未部署（dotfiles/immutable/agents/.agents/），路径与敏感信息检查降级跳过\n' >&2
-  exit 0
+# 决策核缺失或执行失败时 fail-closed，避免路径/敏感检查静默失效。
+if [[ ! -f "$CORE" || ! -x "$CORE" ]]; then
+  deny "edit-gate：gate-core.sh 未部署或不可执行（fail-closed 拦截）。请先运行 blue home。"
 fi
 
-VERDICT="$(printf '%s' "$CONTENT" | GATE_CWD="$CWD" bash "$CORE" edit "$FILE" 2>/dev/null)" || true
+if ! VERDICT="$(printf '%s' "$CONTENT" | GATE_CWD="$CWD" bash "$CORE" edit "$FILE" 2>/dev/null)"; then
+  deny "edit-gate：gate-core.sh 执行失败（fail-closed 拦截）。请检查 ~/.agents/gate-core.sh。"
+fi
 
 # ─── Phase 2: 行协议 → zcode 协议 ────────────────────────────────────────────
 HINTS=()

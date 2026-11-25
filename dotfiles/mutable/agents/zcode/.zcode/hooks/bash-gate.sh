@@ -60,14 +60,14 @@ if [[ -f "$GATE_PAUSE_FILE" ]]; then
 fi
 
 # ─── Phase 1: 调决策核 ───────────────────────────────────────────────────────
-# 核未部署（blue home 未跑）：sudo 保底 + stderr 提醒，其余放行
-if [[ ! -f "$CORE" ]]; then
-  case "$CMD" in *sudo*) deny "冻结命令「sudo」禁止执行（gate-core 未部署，保底拦截）。" ;; esac
-  printf '[警告] gate-core.sh 未部署（dotfiles/immutable/agents/.agents/），gate 仅保底 sudo 检查\n' >&2
-  exit 0
+# 决策核缺失或执行失败时 fail-closed，避免部署断链/异常把安全检查降级成放行。
+if [[ ! -f "$CORE" || ! -x "$CORE" ]]; then
+  deny "bash-gate：gate-core.sh 未部署或不可执行（fail-closed 拦截）。请先运行 blue home。"
 fi
 
-VERDICT="$(GATE_CWD="$CWD" bash "$CORE" bash "$CMD" 2>/dev/null)" || true
+if ! VERDICT="$(GATE_CWD="$CWD" bash "$CORE" bash "$CMD" 2>/dev/null)"; then
+  deny "bash-gate：gate-core.sh 执行失败（fail-closed 拦截）。请检查 ~/.agents/gate-core.sh。"
+fi
 
 # ─── Phase 2: 行协议 → zcode 协议 ────────────────────────────────────────────
 PARTS=()

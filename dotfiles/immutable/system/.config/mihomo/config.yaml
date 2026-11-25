@@ -22,6 +22,7 @@ use: &use
     - AUTO
   use:
     - one
+    - two
 auto: &auto
   type: url-test
   url: https://www.gstatic.com/generate_204
@@ -37,8 +38,9 @@ proxy-providers:
     url: "$MIHOMO_SUB_TWO"
     path: proxies/two.yaml
 mixed-port: 7890
-# allow-lan 若需让局域网/热点设备走本机代理再开 true；false 时仅本机可用，无开放代理暴露面
-allow-lan: true
+# 默认只监听回环；热点脚本会按需通过防火墙放行客户端转发，不把代理端口暴露给局域网
+allow-lan: false
+bind-address: 127.0.0.1
 mode: rule
 ipv6: true
 udp: true
@@ -128,6 +130,7 @@ proxy-groups:
     !!merge <<: *auto
     use:
       - one
+      - two
 rule-anchor:
   ip: &ip
     type: http
