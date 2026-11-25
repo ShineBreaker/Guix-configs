@@ -1008,20 +1008,16 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 
 **** 服务装配
 
-=mihomo-run= 与 =nm-dispatcher-trusted-connection= 两份脚本通过同一条构建流水线注入 store 路径与密文路径：脚本块 tangle 至 =tmp/= → ~local-file~ 纳入构建输入（动态拼接路径须包 ~assume-source-relative-file-name~ ）→ ~render-script~ 用 ~computed-file~ + ~substitute*~ 将 =@VAR@= 占位符批量替换为真实路径并赋 =0555= → 交 Shepherd 直接执行或经 activation 安装至 =/etc/NetworkManager/= 。占位符按字面名匹配， *拼写错误不会触发构建期报错* ，增改时对照下方映射表核对。
+=mihomo-run= 、 =nm-dispatcher-trusted-connection= 与 =nftables-reconcile= 三份脚本通过同一条构建流水线注入 store 路径与密文路径：脚本块 tangle 至 =tmp/= → ~local-file~ 纳入构建输入（动态拼接路径须包 ~assume-source-relative-file-name~ ）→ ~render-script~ 用 ~computed-file~ + ~substitute*~ 将 =@VAR@= 占位符批量替换为真实路径并赋 =0555= → 交 Shepherd 直接执行或经 activation 安装至 =/etc/NetworkManager/= 。占位符按字面名匹配， *拼写错误不会触发构建期报错* ，增改时对照下方映射表核对。
 
-#+begin_quote
-*辅助函数* ： =spec->pkg= 与 =pkg-bin= （来自 =rosenthal utils packages= ）按包名查包对象并拼出 =/bin/= 路径；此处仅 =gettext= 不在 ~use-package-modules~ 之列，故经 =spec->pkg= 查表。
-#+end_quote
 
-- *=mihomo-run= 占位符映射* ： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@CHMOD_BIN@= / =@MKDIR_BIN@= / =@MKTEMP_BIN@= / =@MV_BIN@= / =@RM_BIN@= （ =coreutils= 各命令）、 =@ENVSUBST_BIN@= （ =gettext= 包）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SED_BIN@= （ =sed= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。
-- *=nm-dispatcher-trusted-connection= 占位符映射* ： =@AGE_BIN@= 与 =@AGE_IDENTITY@= 同上，另有 =@GREP_BIN@= （ =grep= ）、 =@NFT_BIN@= （ =nftables= 包 =/sbin/nft= ）、 =@TRUSTED_CONNECTIONS_CIPHER@= （同目录 =wifi-trust.age= ）。
+- *=mihomo-run= 占位符映射* ： =@AGE_BIN@= （ =age= 包 =/bin/age= ）、 =@AGE_IDENTITY@= （ =/home/brokenshine/.local/share/keys/age= ）、 =@MKDIR_BIN@= （ =coreutils= /bin/mkdir）、 =@MIHOMO_BIN@= （ =rosenthal= 频道 =mihomo= ）、 =@MIHOMO_TEMPLATE@= （ =~/.config/mihomo/config.yaml= ）、 =@SUBS_CIPHER@= （ =dotfiles/mutable/tools/secrets= 下 =mihomo-subscriptions.age= ）。文件操作用 Guile 原生过程（=mkstemp= / =chmod= / =rename-file=），不经 shell。
+- *=nm-dispatcher-trusted-connection= 占位符映射* ： =@AGE_BIN@= 与 =@AGE_IDENTITY@= 同上，另有 =@MKDIR_BIN@= （ =coreutils= ）、 =@NFT_BIN@= （ =nftables= 包 =/sbin/nft= ）、 =@TRUSTED_CONNECTIONS_CIPHER@= （同目录 =wifi-trust.age= ）。
+- *=nftables-reconcile= 占位符映射* ： =@MKDIR_BIN@= 与 =@NFT_BIN@= 同上，仅此二项。
 
 #+NAME: networking-services
 #+begin_src scheme :noweb yes
-(let* ([pkg-bin (lambda (pkg path)
-                  (file-append (spec->pkg pkg) path))]
-       [secret (lambda (name)
+(let* ([secret (lambda (name)
                  (local-file
                   (assume-source-relative-file-name
                    (string-append
@@ -1057,10 +1053,8 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
          `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
            ("@AGE_BIN@" . ,age-bin)
            ("@AGE_IDENTITY@" . ,age-key)
-           ("@GREP_BIN@" . ,(file-append grep "/bin/grep"))
            ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
            ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))
-           ("@RM_BIN@" . ,(file-append coreutils "/bin/rm"))
            ("@TRUSTED_CONNECTIONS_CIPHER@" . ,(secret "wifi-trust"))))]
 
        [nft-reconcile-script
@@ -1068,9 +1062,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
          "nftables-reconcile" (local-file "./nftables-reconcile")
          `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
            ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
-           ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))
-           ("@RM_BIN@" . ,(file-append coreutils "/bin/rm"))
-           ("@SLEEP_BIN@" . ,(file-append coreutils "/bin/sleep"))))]
+           ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))))]
 
        [mihomo-run-script
         (render-script
@@ -1078,17 +1070,11 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
          `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
            ("@AGE_BIN@" . ,age-bin)
            ("@AGE_IDENTITY@" . ,age-key)
-           ("@CHMOD_BIN@" . ,(file-append coreutils "/bin/chmod"))
-           ("@ENVSUBST_BIN@" . ,(pkg-bin "gettext" "/bin/envsubst"))
+           ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
            ("@MIHOMO_BIN@" . ,(file-append mihomo "/bin/mihomo"))
            ("@MIHOMO_TEMPLATE@"
             . ,(string-append "/home/" username
                               "/.config/mihomo/config.yaml"))
-           ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
-           ("@MKTEMP_BIN@" . ,(file-append coreutils "/bin/mktemp"))
-           ("@MV_BIN@" . ,(file-append coreutils "/bin/mv"))
-           ("@RM_BIN@" . ,(file-append coreutils "/bin/rm"))
-           ("@SED_BIN@" . ,(file-append sed "/bin/sed"))
            ("@SUBS_CIPHER@" . ,(secret "mihomo-subscriptions"))))])
 
   (list (root-daemon-service 'nftables-reconciler (list nft-reconcile-script)
@@ -1137,7 +1123,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 
 =mihomo= 的配置模板由不可变层 dotfiles 部署至 =~/.config/mihomo/config.yaml= ，其中订阅链接以 =$MIHOMO_SUB_ONE= / =$MIHOMO_SUB_TWO= 环境变量占位。本启动包装脚本负责在运行期补齐真实订阅并拉起守护进程：
 
-- *渲染与启动流* :: 解密 =mihomo-subscriptions.age= 密文并导出环境变量 → 调用 =envsubst= 将订阅注入 =/var/lib/mihomo/config.yaml= （权限收敛为 =0600= ， =DATA_DIR= 可由同名环境变量覆盖以便离线 mock 测试）→ ~exec~ 启动 =mihomo= 。
+- *渲染与启动流* :: 解密 =mihomo-subscriptions.age= 密文并按 ~KEY="value"~ 解析订阅 → 以 Guile 字符串替换将订阅注入 =/var/lib/mihomo/config.yaml= （经 =mkstemp= 原子写入，权限收敛为 =0600= ， =DATA_DIR= 可由同名环境变量覆盖以便离线 mock 测试）→ ~execl~ 启动 =mihomo= 。
 - *降级容错设计* :: 私钥缺失、密文损坏或订阅字段缺失时脚本退出，不启动 mihomo，避免在透明代理失效时静默直连；模板缺失、临时文件创建失败或 envsubst 渲染失败同样退出。订阅字段按 ~KEY="value"~ 提取注入（容忍 =export= 前缀），不 ~eval~ 解密内容。
 - *更换订阅命令* :: 执行 ~secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"~ （或 ~secrets edit~ ）后，运行 ~sudo herd restart mihomo-daemon~ 即可生效。
 
@@ -1150,8 +1136,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
              (ice-9 popen)
              (ice-9 regex)
              (ice-9 textual-ports)
-             (srfi srfi-13)
-             (guix build utils))
+             (srfi srfi-13))
 
 (define (env-or name default)
   (or (getenv name) default))
@@ -1162,6 +1147,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 (define template (env-or "MIHOMO_TEMPLATE" "@MIHOMO_TEMPLATE@"))
 (define cipher (env-or "SUBS_CIPHER" "@SUBS_CIPHER@"))
 (define data-dir (env-or "DATA_DIR" "/var/lib/mihomo"))
+(define mkdir-bin (env-or "MKDIR_BIN" "@MKDIR_BIN@"))
 (define output (string-append data-dir "/config.yaml"))
 
 (define (die message)
@@ -1213,7 +1199,9 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
         (when (file-exists? temporary)
           (delete-file temporary))))))
 
-(mkdir-p data-dir)
+(unless (file-exists? data-dir)
+  (unless (zero? (system* mkdir-bin "-p" data-dir))
+    (die (format #f "无法创建数据目录: ~a" data-dir))))
 (or (file-exists? template)
     (die (format #f "模板不存在: ~a (immutable 部署, 需 blue home)" template)))
 
@@ -1251,12 +1239,12 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 (use-modules (ice-9 popen)
              (ice-9 rdelim)
              (ice-9 regex)
-             (ice-9 textual-ports)
-             (guix build utils))
+             (ice-9 textual-ports))
 
 (define age-bin "@AGE_BIN@")
 (define age-identity "@AGE_IDENTITY@")
 (define nft-bin "@NFT_BIN@")
+(define mkdir-bin "@MKDIR_BIN@")
 (define trusted-cipher "@TRUSTED_CONNECTIONS_CIPHER@")
 (define state-dir "/run/nftables-dynamic/trusted")
 
@@ -1283,7 +1271,10 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
   (false-if-exception (delete-file (marker-path interface))))
 
 (define (write-marker interface)
-  (mkdir-p state-dir)
+  (unless (file-exists? state-dir)
+    (unless (zero? (system* mkdir-bin "-p" state-dir))
+      (log (format #f "无法创建状态目录: ~a" state-dir))
+      (exit 1)))
   (let ([marker (marker-path interface)])
     (call-with-output-file marker (lambda (port) (display "" port)))
     (chmod marker #o600)))
@@ -1356,6 +1347,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
              (ice-9 regex))
 
 (define nft-bin "@NFT_BIN@")
+(define mkdir-bin "@MKDIR_BIN@")
 (define state-dir "/run/nftables-dynamic")
 (define trusted-state-dir (string-append state-dir "/trusted"))
 (define hotspot-marker (string-append state-dir "/hotspot-uap0"))
@@ -1378,7 +1370,11 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
   (false-if-exception (delete-file path)))
 
 (define (sync-interfaces)
-  (mkdir-p trusted-state-dir)
+  (unless (file-exists? trusted-state-dir)
+    (unless (zero? (system* mkdir-bin "-p" trusted-state-dir))
+      (format (current-error-port)
+              "nftables-reconcile: 无法创建状态目录: ~a~%"
+              trusted-state-dir)))
   (for-each
    (lambda (interface)
      (if (interface-present? interface)
@@ -1683,17 +1679,65 @@ DEVICESCAN -a -o on -S on -n standby,q -s (S/../.././02|L/../../6/03)
 
 #+NAME: root-services
 #+begin_src scheme
-(let ([bees-uuid %btrfs-uuid])
+(let ([bees-uuid %btrfs-uuid]
+      [user-password-script
+       (program-file
+        "user-password-apply"
+        #~(begin
+            (use-modules (ice-9 popen)
+                         (ice-9 rdelim)
+                         (srfi srfi-13))
+            (define user #$username)
+            (define hash-file
+              (string-append "/var/lib/accounts/" #$username ".password-hash"))
+            (define chpasswd-bin #$(file-append shadow "/sbin/chpasswd"))
+            (define (log message)
+              (format (current-error-port) "user-password: ~a~%" message))
+            (define (read-hash)
+              (catch #t
+                (lambda ()
+                  (let ([line (with-input-from-file hash-file read-line)])
+                    (and (string? line) line)))
+                (lambda args #f)))
+            (define (valid-hash? hash)
+              (and (>= (string-length hash) 2)
+                   (char=? (string-ref hash 0) #\$)
+                   (not (string-index hash #\:))
+                   (not (string-index hash #\space))
+                   (not (string-index hash (integer->char 9)))))
+            (let ([hash (read-hash)])
+              (cond
+               [(not (file-exists? hash-file))
+                (log (format #f "哈希文件缺失, 账户保持锁定: ~a" hash-file))
+                (exit 1)]
+               [(not (and hash (valid-hash? hash)))
+                (log (format #f "哈希内容非法, 账户保持锁定: ~a" hash-file))
+                (exit 1)]
+               [else
+                (let ([port (open-pipe* OPEN_WRITE chpasswd-bin "-e")])
+                  (format port "~a:~a~%" user hash)
+                  (force-output port)
+                  (let ([status (close-pipe port)])
+                    (if (zero? status)
+                        (log (format #f "已注入用户 ~a 的密码哈希" user))
+                        (begin
+                          (log "chpasswd 失败, 账户保持锁定")
+                          (exit 1)))))]))))])
   (list (root-one-shot-service 'lock-root-password '(user-processes)
                                #~(lambda _
-                                   ;; 构建出的账户声明对已有 shadow 条目只保留旧密码；
-                                   ;; 这里在每次启动时确保 root 密码仍为锁定状态。
+                                   ;; /etc 在 tmpfs 根上，shadow 每次开机由 activation 重建，
+                                   ;; password #f 直接落为锁定标记；这里再冗余上锁一次。
                                    (unless (zero? (system* #$(file-append shadow "/bin/passwd")
                                                            "--lock" "root"))
                                      (format (current-error-port)
                                              "lock-root-password: passwd --lock root failed~%"))
                                    #t)
                                #:documentation "Ensure root password authentication remains locked.")
+
+        (root-one-shot-service 'user-password '(user-processes)
+                               #~(lambda _
+                                   (zero? (system* #$user-password-script)))
+                               #:documentation "Apply the persistent password hash for the primary user at boot.")
 
         (root-daemon-service 'beesd
                              (list (program-file
@@ -2109,7 +2153,7 @@ polkit.addRule(function(action, subject) {
 
 声明主机名、时区、语言环境以及系统账户（ =root= 与主力用户 =username= 默认均使用 =fish= 作为登录 Shell）：
 
-- *初始密码配置* :: 主力用户初始密码哈希由构建进程环境变量 =GUIX_USER_PASSWORD_HASH= 注入；仓库不保存明文密码或哈希。Guix activation 为已存在账户保留当前 shadow 条目，因此该变量只适用于首次创建账户；已部署系统改密码请于本机以主力用户执行 ~passwd~ 。首次部署未提供变量时账户保持锁定。 =root= 声明使用锁定/保留语义，并由启动时的一次性服务再次执行密码锁定。
+- *密码注入（tmpfs 根约束）* :: =/etc= 位于 tmpfs 根， =/etc/shadow= 每次开机由 activation 重建：声明 =password #f= 的账户直接写入锁定标记 =!= ，运行期 ~passwd~ 的改动也不会跨重启保留。因此密码哈希不进仓库与 store，改由 ~user-password~ 一次性服务在每次启动时读取持久化文件 =/var/lib/accounts/<username>.password-hash= （root:root 600，随 =@data= 子卷持久化）并经 =chpasswd -e= 原样注入；文件缺失或格式非法时账户保持锁定并记日志。 =root= 恒为锁定，由 ~lock-root-password~ 每次启动再次上锁。首次设置：以 root 执行 ~install -d -m 700 /var/lib/accounts~ 后写入哈希文件（可从旧系统的 =/etc/shadow= 复制既有字段，或用 ~openssl passwd -6~ 生成新哈希）。
 
 #+NAME: information-configs
 #+begin_src scheme
@@ -2127,10 +2171,10 @@ polkit.addRule(function(action, subject) {
               (user-account
                (name username)
                (group "users")
-               ;; 密码哈希只从构建进程环境注入，不写入仓库；
-               ;; Guix activation 对已存在账户保留当前 shadow 条目，
-               ;; 因此该变量只适用于首次创建账户。
-               (password (or (getenv "GUIX_USER_PASSWORD_HASH") #f))
+               ;; /etc 在 tmpfs 根上，shadow 每次开机重建，#f 即锁定标记；
+               ;; 实际密码由 root-services 的 user-password 服务在每次启动时
+               ;; 从 /var/lib/accounts/<username>.password-hash 注入（fail-closed）。
+               (password #f)
                (supplementary-groups '("adbusers"
                                        "audio"
                                        "cgroup"
@@ -2310,6 +2354,7 @@ polkit.addRule(function(action, subject) {
    "codex-bin"
    "cua-driver-bin"
    "magpie-bin"
+   "paseo-bin"
    "qoder-cn"
    "zcode"
 
@@ -3877,3 +3922,5 @@ network: \x1b[1mnmtui\x1b[0m · rescue: \x1b[1mrescue-chroot.sh\x1b[0m · repo: 
 
 %live-minimal-os
 #+end_src
+
+
