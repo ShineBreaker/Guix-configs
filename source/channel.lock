@@ -12,7 +12,7 @@
        (name 'bluebox)
        (url "https://codeberg.org/lapislazuli/bluebox")
        (branch "main")
-       (commit "ca029acc666b290e3da793913f838687c557ad2a")
+       (commit "db72ed92aca17d4ca7b85e6bd6ee3c210c7cb2ae")
        (introduction
         (make-channel-introduction
          "63350484aaacc362aea28fb14236019fced4050f"
