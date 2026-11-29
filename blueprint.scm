@@ -768,6 +768,21 @@
 ;;            ((invoke "xxx") (category 'cat) (synopsis "...") (help "..."))
 ;;            <body>)
 
+;; 调用另一条命令的命令体。blue 0.0.0-20 用 command-procedure getter（命令
+;; 对象不可应用）；0.0.0-21 把 procedure 槽上移到 <blue-callable>，getter 沦为
+;; #:export 里无绑定的悬空名、对象本身可应用。加载时探测一次，两版共用。
+(define %command-procedure
+  (catch #t
+    (lambda ()
+      (module-ref (resolve-module '(blue types command)) 'command-procedure))
+    (lambda _
+      #f)))
+
+(define (%call-command command arguments)
+  (if %command-procedure
+      ((%command-procedure command) arguments)
+      (command arguments)))
+
 ;;; ---------- 部署 ----------
 
 ;; 世代修剪上限：limine 每次 reconfigure 按全部 system 世代在 ESP 重建
@@ -807,7 +822,7 @@
    (synopsis "应用 Guix System 配置")
    (help "应用 operating-system 表。blue --dry-run 只做 tangle + 括号检查、不构建；要真验证用 blue prebuild 或手工 guix system build tmp/config.scm。"))
   (%prune-system-generations)
-  ((command-procedure clean-artifacts-command) '())
+  (%call-command clean-artifacts-command '())
   (apply-config "system" "%system"
                 #:sudo? #t
                 #:after (lambda () (%guix '("locate" "--update")))))
@@ -857,7 +872,7 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
    (category 'deployment)
    (synopsis "应用 Guix Home 配置")
    (help "应用 home-environment 表。blue --dry-run 只做 tangle + 括号检查、不构建；要真验证用 blue prebuild 或手工 guix home build tmp/config.scm。"))
-  ((command-procedure clean-artifacts-command) '())
+  (%call-command clean-artifacts-command '())
   (apply-config "home" "%home"))
 
 ;; dry-run 下仅 tangle+括号检查+预演打印，不做 build 验证（init 没有
@@ -1130,7 +1145,7 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
        ;; 成本，profile 已对齐则直接跳过构建）。仅 guix 侧更新时需要。
        (when guix
          (format #t "~%--- 自动执行 blue pull（对齐用户 profile 到新 lock）---~%")
-         ((command-procedure pull-command) '()))])))
+         (%call-command pull-command '()))])))
 
 ;; ---- 子模块辅助（sub-update / sub-push 用） ----
 

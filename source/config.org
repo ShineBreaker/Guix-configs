@@ -107,10 +107,12 @@ blue build
              (jeans home services desktop)
              (jeans home services emacs-xyz)
              (jeans home services hardware)
+             (jeans home services telemetry)
              (jeans home services tools)
              (jeans packages android)
              (jeans packages desktop)
              (jeans packages hardware)
+             (jeans packages java)
              (jeans services android)
              (jeans services hardware)
              (jeans services nix-ld)
@@ -124,7 +126,6 @@ blue build
 
              (rosenthal bootloader limine)
              (rosenthal home services desktop)
-             (rosenthal home services emacs)
              (rosenthal packages networking)
              (rosenthal packages wm)
              (rosenthal services base)
@@ -142,7 +143,6 @@ blue build
                      commencement
                      compression
                      cups
-                     emacs
                      fcitx5
                      firmware
                      freedesktop
@@ -2253,6 +2253,7 @@ polkit.addRule(function(action, subject) {
    "qt5ct"
    "qt6ct"
    "kvantum"
+   "kvantum-qt5"
    "qtsvg"))
 #+end_src
 
@@ -2273,9 +2274,7 @@ polkit.addRule(function(action, subject) {
    "just"
 
    ;; 终端复用器
-   "herdr-bin"
    "tmux"
-   "tmux-xpanes"
 
    ;; 命令行工具
    "bat"
@@ -2300,14 +2299,13 @@ polkit.addRule(function(action, subject) {
    "ccls"
    "clang"
    "ditaa"
-   "godot"
    "go"
    "figlet"
    "graphviz"
    "jdtls-bin"
    "jupyter"
    "node"
-   "openjdk@25"
+   "openjdk"
    "plantuml"
    "python"
    "rust"
@@ -2333,9 +2331,11 @@ polkit.addRule(function(action, subject) {
    "zig-zls"
 
    ;; 编辑器
+   "openidea-bin"
    "wu-bin"
 
    ;; 数据库
+   "dbx-bin"
    "sqlite"
 
    ;; 环境管理
@@ -2355,17 +2355,16 @@ polkit.addRule(function(action, subject) {
 
    ;; AI Agent
    "cindy-cn-bin"
+   "claude-code"
    "codex-bin"
    "cua-driver-bin"
    "magpie-bin"
-   "paseo-bin"
-   "qoder-cn"
-   "zcode"
+   "orca-ide-bin"
+   "pi-bin"
 
    ;; Android
    "adb"
    "fastboot"
-   "pmbootstrap"
 
    ;; 工具
    "gh"
@@ -2412,9 +2411,9 @@ polkit.addRule(function(action, subject) {
    "gst-plugins-ugly"
 
    ;; 影音
-   "mpv"
    "nomacs"
    "obs"
+   "vlc"
 
    ;; 生产力工具
    "filezilla"
@@ -2434,6 +2433,7 @@ polkit.addRule(function(action, subject) {
    "spice"
    "virt-manager"
    "waydroid"
+   "waydroid-helper-se"
    "winapps"
    "winetricks"
 
@@ -2443,9 +2443,8 @@ polkit.addRule(function(action, subject) {
    "lzsync"
    "mangohud"
 
-   "deltalazer-bin"
+   "ez2lazer-bin"
    "g0v0-bin"
-   "neomod-bin"
    "osu-lazer-bin"
 
    "prismlauncher-dolly"
@@ -2491,7 +2490,6 @@ polkit.addRule(function(action, subject) {
                                                               "atuin"
                                                               "direnv"
                                                               "fzf"
-                                                              "herdr-bin"
                                                               "starship"
                                                               "zoxide")))
                             `("fish/functions/fenv.main.fish" ,(file-append
@@ -2509,7 +2507,6 @@ and begin
 
 $$bin/atuin$$ init fish | source
 $$bin/direnv$$ hook fish | source
-$$bin/herdr$$ completions fish | source
 $$bin/fzf$$ --fish | source
 $$bin/zoxide$$ init fish | source
 $$bin/starship$$ init fish | source
@@ -3328,7 +3325,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
                              (list (in-vicinity
                                     ".local/share/PrismLauncher/java/"
                                     (package-version jdk)) jdk))
-                           (list openjdk25 openjdk21 openjdk17))))
+                           (list temurin17-bin temurin21-bin temurin25-bin))))
 #+end_src
 
 **** 文件管理服务
@@ -3423,6 +3420,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 - *Shell 展开语义* :: 字符串值中的 =$HOME= 与 =$XDG_*= 均为 *Shell 字面量* （而非 Guile 变量），Guix 在生成 =setup-environment= 时原样保留，待用户登录 Shell 加载时再行展开。
 - *折行拼接* :: 反引号列表中的 ~,(string-append……)~ 在 Guile 求值期执行，用于将超长的搜索路径或命令行旗标折行排版；若某项需要引用 =/gnu/store= 路径，则改用 gexp 与 ~file-append~ 。
 - *=CHROMIUM_FLAGS= 现状* :: 本机 Chromium 的 Ozone 参数由包自带 wrapper 传入，此处声明的 =CHROMIUM_FLAGS= 当前没有消费者。
+- *遥测默认关闭* :: ~home-telemetry-service-type~ 把 =jeans= 频道维护的通用遥测开关（ =DO_NOT_TRACK= 、 =DISABLE_TELEMETRY= 、 =OTEL_SDK_DISABLED= 等）注入会话环境。包自带 wrapper 已内建同一张表，这一层补的是无法 wrap 的裸 ELF（ =codex-bin= 、 =omo-bin= 、 =zellij= ）与源码构建包；变量表随频道更新，此处不重复列出。
 
 #+NAME: environment-variable-services
 #+begin_src scheme :noweb yes
@@ -3447,7 +3445,8 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
                          ("XDG_DATA_DIRS" . ,(string-append
                                               "$XDG_DATA_HOME/flatpak/exports/share:"
                                               "/var/lib/flatpak/exports/share:"
-                                              "$XDG_DATA_DIRS"))))))
+                                              "$XDG_DATA_DIRS")))))
+      (service home-telemetry-service-type))
 #+end_src
 
 *** 其他服务
@@ -3517,7 +3516,7 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
             "image/heif" "image/jxl" "image/vnd.microsoft.icon"
             "image/x-eps" "image/x-portable-bitmap"
             "image/x-portable-graymap" "image/x-portable-pixmap")
-           ("mpv.desktop"
+           ("vlc.desktop"
             "video/mp4" "video/webm" "video/mpeg" "video/x-matroska"
             "application/x-matroska" "audio/x-matroska"
             "video/vnd.avi" "video/x-flv" "video/quicktime"
@@ -3528,7 +3527,7 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
             "audio/vnd.wave" "audio/x-wav" "audio/aac"
             "audio/x-m4a" "audio/x-mpegurl"
             "application/vnd.apple.mpegurl")
-           ("emacsclient.desktop"
+           ("neomacs.desktop"
             "text/plain" "text/org" "text/markdown"
             "text/javascript" "application/javascript"
             "text/x-scheme" "text/x-emacs-lisp" "text/csv"
@@ -3552,8 +3551,6 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
             "application/zstd" "application/x-zstd-compressed-tar"
             "application/x-7z-compressed" "application/vnd.rar"
             "application/x-java-archive")
-           ("emacsclient-mail.desktop"
-            "x-scheme-handler/mailto")
            ("org.telegram.desktop.desktop"
             "x-scheme-handler/tg" "x-scheme-handler/tonsite")
            ("org.kde.kdeconnect.handler.desktop"
