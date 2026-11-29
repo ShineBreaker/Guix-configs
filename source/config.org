@@ -2577,20 +2577,16 @@ lalt grv  lctl _  _  _  _  _)
 
 *** Emacs 服务
 
-以 ~emacs --fg-daemon~ 守护进程方式常驻后台，配置源为 UniEmacs 子模块（ ~dotfiles/mutable/emacs/.config/emacs/~ ），插件包与辅助 CLI 隔离在专属 profile 中：
+以 Neomacs 的 ~--fg-daemon=neomacs~ 守护进程方式常驻后台，配置源为 UniEmacs 子模块（ ~dotfiles/mutable/emacs/.config/emacs/~ ），插件包与辅助 CLI 隔离在专属 profile 中：
 
-- *共享 Manifest 片段* :: 下方的 =emacs-packages= 代码块展开的是完整配置字段 ~(packages (specifications->manifest '(……)))~ （因为该字段要求传入 manifest 对象而非普通包列表；插件清单与 UniEmacs =profiles/ide.el= 的 =self:profile-packages= 对齐，其中 =embark-consult= 随 =emacs-embark= 一并提供）。
-- *双前端共用* :: =home-emacs-service-type= （ =emacs-next-pgtk= ）与 =home-neomacs-service-type= 共同引用 ~<<emacs-packages>>~ ，全部插件与辅助工具只需在一处维护。
+- *Manifest 片段* :: 下方的 =emacs-packages= 代码块展开的是完整配置字段 ~(packages (specifications->manifest '(……)))~ （因为该字段要求传入 manifest 对象而非普通包列表；插件清单与 UniEmacs =profiles/ide.el= 的 =self:profile-packages= 对齐，其中 =embark-consult= 随 =emacs-embark= 一并提供）。
+- *Neomacs daemon* :: 命名 socket（ =$XDG_RUNTIME_DIR/emacs/neomacs= ）避免占用 GNU Emacs 惯用的 =server= 名字；服务排到 =graphical-session= 之后启动，daemon 才能继承 =WAYLAND_DISPLAY= 开 GUI frame——启动时没有 display 的 daemon 之后无法补连图形连接。
 
 #+NAME: emacs-services
 #+begin_src scheme :noweb yes
-(list (service home-emacs-service-type
-               (home-emacs-configuration
-                (emacs emacs-next-pgtk)
-                (shepherd-requirement '(graphical-session))
-                <<emacs-packages>>))
-      (service home-neomacs-service-type
+(list (service home-neomacs-service-type
                (home-neomacs-configuration
+                (shepherd-requirement '(graphical-session))
                 <<emacs-packages>>)))
 #+end_src
 
@@ -3369,7 +3365,7 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 #+begin_src scheme
 '(("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
   ("BROWSER" . "zen")
-  ("EDITOR" . "emacsclient")
+  ("EDITOR" . "neomacsclient")
   ("FREERDP_ASKPASS" . "1")
   ("GUIX_PROFILE" . "$HOME/.guix-profile")
   ("GUIX_SANDBOX_HOME" . "$XDG_DATA_HOME/Sandbox")

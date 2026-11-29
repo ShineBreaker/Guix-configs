@@ -190,7 +190,14 @@ window-rule {
   match app-id="resolve"
 
   open-on-workspace "Work"
-  open-floating false
   open-maximized true
 
+}
+
+// 开机自启拉起的 Cindy：照样落在 Work 工作区，但不抢焦点，登录后停在原来的工作区。
+// 手动打开 Cindy 不走这条规则，照旧切过去。
+window-rule {
+  match app-id="cindy" at-startup=true
+
+  open-focused false
 }

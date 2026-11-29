@@ -93,6 +93,12 @@ case "$locked" in
 esac
 "##
 
+// 开机自启 Cindy。前面的钥匙环段会先把 org.freedesktop.secrets 交给带 --login
+// 的 oo7-daemon，这里等它接管完再拉 Cindy，免得 Cindy 抢先启动
+// gnome-keyring-daemon 跟 oo7 抢总线名。窗口由 window-rules.kdl 的启动规则
+// 送到 Work 工作区且不抢焦点，登录后不遮挡当前工作区。
+spawn-sh-at-startup "sleep 3; exec cindy"
+
 // 清理 at-spi 的旧会话残留
 spawn-sh-at-startup r##"
 for p in $(pgrep -f 'libexec/at-spi-bus-launcher( |$)') \
