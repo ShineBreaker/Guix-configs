@@ -3386,6 +3386,8 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
 
 尽量将所有的配置与数据目录收纳至 XDG Base Directory 规范路径下，保持 =$HOME= 顶层目录整洁，并通过 =%data-dirs= 统一控制持久化边界。
 
+=pi= 的目录分三处：配置根由 =PI_CODING_AGENT_DIR= 指定，与 =~/.config/pi= 的 stow 源一致；会话状态由 =PI_CODING_AGENT_SESSION_DIR= 指定，落 =$XDG_STATE_HOME/pi/sessions= ；context-mode 扩展的状态由 =CONTEXT_MODE_DIR= 指定，沿用 =$XDG_STATE_HOME/pi/context-mode= 里已有数据。 =PI_PACKAGE_DIR= 指 /gnu/store 下的只读资源，设成 XDG 路径会让主题与导出模板找不到； =PI_MANAGED_INSTALL_ROOT= 只服务 pi 自带安装器，Guix 包装的 pi 不设。
+
 #+NAME: xdg-basedir-env-vars
 #+begin_src scheme
 '(("HISTFILE" . "$XDG_STATE_HOME/bash_history")
@@ -3405,6 +3407,8 @@ server 的环境由第一个拉起它的 client 决定。VS Code 系终端（Qod
   ("CUDA_CACHE_PATH" . "$XDG_CACHE_HOME/nv")
   ("PASEO_HOME" . "$XDG_DATA_HOME/paseo")
   ("PASSWORD_STORE_DIR" . "$XDG_DATA_HOME/pass")
+  ("PI_CODING_AGENT_DIR" . "$XDG_CONFIG_HOME/pi")
+  ("PI_CODING_AGENT_SESSION_DIR" . "$XDG_STATE_HOME/pi/sessions")
   ("PYTHON_HISTORY" . "$XDG_STATE_HOME/python_history")
   ("REASONIX_HOME" . "$XDG_DATA_HOME/reasonix")
   ("CARGO_HOME" . "$XDG_DATA_HOME/cargo")

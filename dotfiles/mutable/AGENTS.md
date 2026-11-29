@@ -29,9 +29,8 @@ mutable/
 │   ├── .stow-local-ignore
 │   └── .stow-package
 ├── agents/
-│   ├── dsh/
-│   ├── skills/
-│   └── zcode/
+│   ├── pi/
+│   └── skills/
 ├── emacs/
 │   ├── .config/
 │   ├── .local/
@@ -62,6 +61,7 @@ mutable/
 | `wu`                   | `~/.config/wu/`                                                                                                      | Zed fork 编辑器配置（settings/tasks/themes；`.stow-folding` 整目录折叠，UI 原子写直接落仓库）                                                                        |
 | `agents/dsh`           | `~/.local/share/dsh/`（配置/状态）+ `~/.local/share/agents/dsh/`（CLI 安装树）+ `~/.local/bin/dsh` + 图标/desktop 项 | DeepSeek Harness 配置层与 CLI（update/web/tui 为 Guix 增强子命令），详见 [dsh/AGENTS.md](agents/dsh/AGENTS.md)；入口手册 [dsh.md](../../docs/scripts/agents/dsh.md)  |
 | `agents/lazydsh`       | `~/.local/share/agents/lazydsh/`（pnpm 安装树）                                                                      | 独立 TUI lazydsh（`dsh tui` 承载体，取代 dsh-tui 插件，无独立 `~/.local/bin` 入口），手册 [lazydsh.md](../../docs/scripts/agents/lazydsh.md)                         |
+| `agents/pi`            | `~/.config/pi/`                                                                                                  | Pi 编码 Agent 配置层（本体由系统提供），详见 [pi/AGENTS.md](agents/pi/AGENTS.md)                                                   |
 | `agents/skills`        | `~/.agents/skills/` + `~/.local/bin/askill`                                                                          | 第三方技能锁（`skills-lock.json`）、自建技能与 `askill` 管理器（手册 [askill.md](../../docs/scripts/agents/askill.md)）                                              |
 | `agents/zcode`         | `~/.zcode/`                                                                                                          | ZCode 配置与子智能体规则，详见 [zcode/.../AGENTS.md](agents/zcode/.zcode/AGENTS.md)                                                                                  |
 | `agenote`              | `~/.config/agenote/`                                                                                                 | 知识库同步锁与同步脚本（zcode 插件由 `agents/zcode` 包提供）                                                                                                         |
@@ -69,6 +69,8 @@ mutable/
 | `tools/appimage-run`   | `~/.local/bin/appimage-run`                                                                                          | AppImage 运行器（子模块）                                                                                                                                            |
 | `tools/toolbox`        | `~/.local/bin/toolbox` + `~/.local/share/toolbox/`                                                                   | 自研工具统一入口（fzf 清单），详见 [toolbox/AGENTS.md](tools/toolbox/AGENTS.md)；手册 [toolbox.md](../../docs/scripts/repo/toolbox.md)                               |
 | `tools/adhoc-services` | `~/.local/bin/adhoc-services`                                                                                        | 外部服务目录管理：扫描 `~/.local/share/adhoc-services/<名称>.scm` 交给 shepherd，见 `source/config.org` 的「ad-hoc 外部服务」                                        |
+
+> `agents/extensions/` 无 `.stow-package` 标记，不单独部署：它是 pi 自建扩展的源码存放点，`extensions/<name>/` 经软链被 `~/.config/pi/extensions/` 引用（见 [pi/AGENTS.md](agents/pi/AGENTS.md)）。
 
 ## `.local/bin` 入口准入规则
 

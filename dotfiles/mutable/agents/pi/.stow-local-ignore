@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+#
+# Pi 配置包的 stow 忽略清单（Perl 正则，逐行，# 注释允许）。
+# 运行时产物与维护者文档不软链到 $HOME。
+
+# pnpm 安装树与 store：由 pi 在 ~/.config/pi/npm/ 下生成
+node_modules$
+\.pnpm-store$
+# pnpm 拒写软链 lockfile，部署侧须为真实文件
+pnpm-lock\.yaml$
+
+# 维护者文档不部署到 $HOME
+AGENTS\.md$
+extensions/.*AGENTS\.md$
+
+# 子模块元数据不部署
+\.git$
+
+# 工具链偶发的缓存产物
+extensions/.*(__pycache__|.*\.pyc)$
