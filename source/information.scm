@@ -2,6 +2,18 @@
 ;;;
 ;;; SPDX-License-Identifier: MIT
 
+;; information.scm — 机器身份与磁盘拓扑（当前生效值）
+;;;
+;;; 职责划分见 machines.scm 头部：本文件保存用户名、主机名与磁盘拓扑。
+;;; 拓扑字段（%luks-uuid / %esp-uuid / %swap-uuid / %btrfs-* / %btrfs-subvolumes
+;;; / %repo-in-data）被 tools/rescue-chroot.sh 与 tools/linux-setup 以文本正则
+;;; 解析，必须保持字面 define，不得改为函数求值。
+;;; 硬件平台、散热、电源档位、外设与并行度等值在 machines.scm 的机器档案里。
+
+;; 单独 load 本文件时（不经 config.org 的 modules 块）补上档案定义。
+(unless (defined? 'machine-ref)
+  (load (string-append (dirname (current-filename)) "/machines.scm")))
+
 (use-modules (guix channels)
              (guix gexp))
 

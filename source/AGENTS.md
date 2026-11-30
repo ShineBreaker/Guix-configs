@@ -15,6 +15,7 @@ source/
 ├── channel.scm
 ├── config.org
 ├── information.scm
+├── machines.scm
 └── manifest.scm
 ```
 
@@ -76,6 +77,15 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 - `#~(string-append (getenv "HOME") …)` 的 `#~` **不可去**：去掉会在配置求值期（root 执行重建时）取到 `/root` 并烘焙进服务闭包。
 - shepherd one-shot 服务**不需要**传 `#:stop` / `#:respawn?`：两者对 one-shot 均惰性，且 stop 回调返回 `#f` 才表示「已停止」（返回 `#t` 语义反向，`herd stop` 会报停止失败）。
 - 非字面量路径必须用 `assume-source-relative-file-name` 标记，否则 `local-file` 退化成按 cwd 解析。
+
+## 机器档案（`machines.scm`）
+
+`config.org` 在头部依次 `(load "../source/machines.scm")` 与 `(load "../source/information.scm")`。
+
+- **职责**：`machines.scm` 是硬件平台与行为开关的档案库（`%machine-profiles` + `%machine-id` 选择器 + `machine-ref`/`machine-required` 取值函数）；`information.scm` 是身份与磁盘拓扑（用户名、主机名、UUID、子卷表）。
+- **纯 Guile 约束**：`machines.scm` 在 `(use-modules ...)` 之前被 load，不得引用任何 `(gnu ...)`/`(guix ...)` 绑定；包对象与 `local-file` 在 `config.org` 中按档案里的名字就地构造。
+- **换机**：复制一份档案改字段、把 `%machine-id` 指向新 id，`config.org` 不动。新增字段时同步 `machine-required` 的调用点与 `docs/operations/machine-provision.md`。
+- **拓扑字面量**：`information.scm` 的 UUID/子卷字段被 `tools/rescue-chroot.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")`，不能改为函数求值。
 
 ## 全局变量与文件系统（`information.scm`）
 

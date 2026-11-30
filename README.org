@@ -69,13 +69,18 @@ source/config.org ──( blue rebuild : tangle + 括号校验 )──▶ tmp/co
 git clone https://codeberg.org/BrokenShine/Guix-configs
 cd Guix-configs
 
-# 2. 准备 blue 运行所需的引导环境（仅拉取工具链，不改动磁盘分区）
+# 2. 分区 → LUKS2 → Btrfs 子卷（手工，按 docs/operations/machine-provision.md §1-§3）
+#    然后用 tools/provision-check.sh /mnt 核对布局与 UUID
+
+# 3. 准备 blue 运行所需的引导环境（仅拉取工具链，不改动磁盘分区）
 ./tools/bootstrap.sh
 
-# 3. 核对并修改 source/information.scm 中的用户名、分区 UUID 与子卷表，随后一键部署至 /mnt
+# 4. 按新机改写 source/machines.scm（硬件档案；%machine-id 选择档案）
+#    与 source/information.scm（用户名、分区 UUID 与子卷表），随后一键部署至 /mnt
+#    磁盘准备与 UUID 抓取的分步命令见 docs/operations/machine-provision.md
 blue init
 
-# 4. 预置持久密码哈希（/etc/shadow 每次开机由 activation 重建，passwd 改动不跨重启）
+# 5. 预置持久密码哈希（/etc/shadow 每次开机由 activation 重建，passwd 改动不跨重启）
 sudo install -d -m 700 /mnt/var/lib/accounts
 openssl passwd -6 | sudo tee /mnt/var/lib/accounts/brokenshine.password-hash >/dev/null
 sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
@@ -103,7 +108,8 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 - *无状态根与持久化* :: =/= 与 =/etc= 在 tmpfs 上每次开机归零；=/var/lib= 、 =/var/log= 、 =/home= 等由 Btrfs 子卷接管。新增持久目录须先登记 =%data-dirs= 或 =%btrfs-subvolumes= 再 =blue rebuild=，否则重启即丢。详见 [[./source/information.scm][source/information.scm]]。
 - *账户密码（tmpfs 根约束）* :: =/etc/shadow= 每次开机由 activation 重建，~passwd~ 的改动不跨重启。密码哈希持久化在 =/var/lib/accounts/<user>.password-hash= （root 600），由 =user-password= 服务开机经 ~chpasswd -e~ 注入；改密码时用 ~openssl passwd -6~ 覆盖该文件，下次启动生效。详见 [[./docs/systems/source-mechanisms.md][source-mechanisms.md]]。
-- *机密管理（age）* :: SSH 私钥、WiFi 信任名单与代理订阅均以 =.age= 密文入仓；日常用 ~secrets init/list/add/edit/set/get/env~ 维护，部署随 =blue stow=。详见 [[./docs/systems/secrets.md][secrets.md]]。
+- *机密管理（age）* :: SSH 私钥、WiFi 信任名单与代理订阅均以 =.age= 密文入仓；日常用 ~secrets init/list/add/edit/set/get/env~ 维护，部署随 =blue stow=。换机用 ~secrets export-keyring~ / ~import-keyring~ 一次口令迁移全部密钥，~wifi-capture~ / ~wifi-render~ 迁移 WiFi 连接。详见 [[./docs/systems/secrets.md][secrets.md]]。
+- *机器档案（多机共存）* :: 硬件平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）集中在 =source/machines.scm=，磁盘拓扑与身份在 =source/information.scm=；换机只改这两份档案，不改 =config.org=。装机步骤见 [[./docs/operations/machine-provision.md][machine-provision.md]]，数据迁移见 [[./docs/operations/machine-migration.md][machine-migration.md]]。
 - *透明代理（mihomo）* :: 订阅密文由 =mihomo-run= 解密渲染后 ~execl~ 启动；更换订阅执行 ~secrets set mihomo-subscriptions KEY "url"~ 后 ~sudo herd restart mihomo-daemon~。模板与占位符映射见 [[./dotfiles/immutable/system/AGENTS.md][system/AGENTS.md]]。
 - *WiFi 信任与热点* :: 可信网络按 NetworkManager 连接名登记在 =wifi-trust.age=，dispatcher 在接口 up/down 时动态进出 =trusted_ifaces=；热点用 ~hotspot on~ / ~hotspot off~ 启停，客户端仅放行 DNS/DHCP，流量走 mihomo。详见 [[./docs/scripts/desktop/hotspot.md][hotspot.md]]。
 - *nftables 动态集合* :: =trusted_ifaces= / =hotspot_ifaces= / =forward_ifaces= 由 reconciler 依据 =/run/nftables-dynamic/= 标记周期性恢复；规则源在 config.org，手工 ~nft~ 改动重启后不保留。详见 [[./docs/systems/source-mechanisms.md][source-mechanisms.md]]。
@@ -112,7 +118,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 - *Live ISO* :: =blue build-iso= 构建带完整固件与图形环境的安装/救援盘，流程见 [[./docs/operations/iso-build.md][iso-build.md]]。
 - *Windows 虚拟机* :: SRIOV 直通 + WinApps；启动前必须导出 =RDP_PASS= 与 =WINAPPS_PASSWORD=，缺失即中止。详见 [[./docs/systems/sriov-windows-vm.md][sriov-windows-vm.md]]。
 
-桌面侧自研工具（QuickTUI 远程终端、dsh、clipsync、WinApps 看门狗等）的用法与排障见 [[./docs/scripts/desktop/][docs/scripts/desktop/]] 下的专题文档；全部脚本的索引与跨语言协议约定见 [[./docs/scripts/README.md][docs/scripts/README.md]]。
+桌面侧自研工具（dsh、clipsync、WinApps 看门狗等）的用法与排障见 [[./docs/scripts/desktop/][docs/scripts/desktop/]] 下的专题文档；全部脚本的索引与跨语言协议约定见 [[./docs/scripts/README.md][docs/scripts/README.md]]。
 
 * 寻路指南与排障
 

@@ -53,10 +53,12 @@ blue build
 除导入 Guix 官方与扩展频道（ =bluebox= / =jeans= / =nosd= / =nongnu= / =rosenthal= ）模块外，文件头部还通过 ~load~ 引入两份本地定义（相对路径以 =source/= 为基准）：
 
 - =source/information.scm= :: 用户名、磁盘分区 UUID 与 Btrfs 子卷清单等全局共享数据。
+- =source/machines.scm= :: 机器硬件档案（CPU/GPU/微码/散热/电源档位/外设/代理/并行度），一台机器一份档案，由 =%machine-id= 选择；换机只改档案与选择器。
 - =source/files/kernel/linux-cachyos.scm= :: 本机定制内核包定义（详见 [[#sys-kernel][Kernel]]）。
 
 #+NAME: modules
 #+begin_src scheme :noweb yes
+(load "../source/machines.scm")
 (load "../source/information.scm")
 
 (use-modules (bluebox packages blue)
@@ -406,7 +408,7 @@ blue build
               <<user-desktop-services>>
               <<essential-desktop-services>>
               <<winapps-watchdog-service>>
-              <<dsh-web-service>>
+              <<flatpak-app-install>>
               <<adhoc-services>>
               <<cpu-dma-latency-service>>
               <<logind-lock-bridge-service>>
@@ -604,37 +606,38 @@ blue build
 - ~resume=<uuid>~ :: 传裸 UUID（ *不可带 =UUID= 前缀* ：initrd 的 ~%uuid-rx~ 不匹配该前缀，带前缀会退化为按卷标查找并空等约 20 秒）。
 - ~preempt=lazy~ + ~threadirqs~ :: 惰性抢占与中断线程化，配合 =@audio= 实时优先级减少低延迟音频 XRUN。
 - ~zswap.enabled=1~ + ~zswap.compressor=zstd~ :: 启用内存压缩池（上限 35%）。
-- ~kvm_intel.nested=1~ 等 KVM 参数 :: 开启嵌套虚拟化并静默未知 MSR 日志（ =kvm_intel= 由 udev 抢先加载，参数必须写在内核命令行）。
+- 平台相关参数 :: =kvm_intel.*= 与 =snd-intel-dspcfg.dsp_driver=3= 随 CPU/声卡平台变化， =module_blacklist=xe= 随 GPU 驱动栈变化；这些值不在本块写死，而是读 =source/machines.scm= 当前档案的 =kernel-hardware-arguments=。换到 AMD 平台时只改档案，内核参数名从 =kvm_intel.*= 换成 =kvm_amd.*=。
 - ~modprobe.blacklist=wacom,hid_uclogic~ :: 屏蔽内核数位板驱动，交由用户态 =OpenTabletDriver= 接管。
 
 #+NAME: kernel-configs
 #+begin_src scheme
-(initrd microcode-initrd)
+(initrd (if (eq? (machine-ref 'microcode) 'none)
+            '()
+            microcode-initrd))
 (firmware (list bluez-firmware linux-firmware ovmf-x86-64 sof-firmware))
 (kernel linux-cachyos)
 
 (kernel-arguments
  (cons* (string-append "resume=" %swap-uuid)
-        "kvm_intel.nested=1"
-        "kvm_intel.emulate_invalid_guest_state=0"
+        (machine-required 'kernel-hardware-arguments)
         "kvm.ignore_msrs=1"
         "kvm.report_ignored_msrs=0"
         "loglevel=0"
         "modprobe.blacklist=wacom,hid_uclogic"
-        "module_blacklist=xe"
         "nowatchdog"
         "preempt=lazy"
         "quiet"
-        "snd-intel-dspcfg.dsp_driver=3"
         "threadirqs"
         "zswap.compressor=zstd"
         "zswap.enabled=1"
         "zswap.max_pool_percent=35"
         %default-kernel-arguments))
 
-(kernel-loadable-modules (list i915-sriov-linux-module
-                               v4l2loopback-linux-module
-                               kvmfr-linux-module))
+(kernel-loadable-modules (append (if (machine-ref 'sriov-gpu?)
+                                     (list i915-sriov-linux-module)
+                                     '())
+                                 (list v4l2loopback-linux-module
+                                       kvmfr-linux-module)))
 #+end_src
 
 *** 内核相关服务设置
@@ -1497,7 +1500,7 @@ ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
 
 **** 静态规则
 
-为手柄、背光控制、CPU DMA 延迟节点、Intel VPU、罗技接收器（Solaar）及自定义客制化键盘配置设备访问权限：
+为手柄、背光控制、CPU DMA 延迟节点、Intel VPU、罗技接收器（Solaar）及自定义客制化键盘配置设备访问权限。外设的 =VID:PID= 取自 =source/machines.scm= 当前档案（=controller-*= / =sayodevice-vid= / =ichip-*=），换外设只改档案：
 
 - *客制化键盘 WebHID 授权* :: 通过 ~KERNEL=="hidraw*"~ 配合 ~ATTRS{idVendor}~ 沿 sysfs 父链匹配 USB 厂商 ID，一次性覆盖键盘下的全部分支接口。
 - *双 Tag 最小权限原则* :: 浏览器 WebHID 要求当前活跃会话用户对 =/dev/hidraw*= 拥有访问权。这里采用 ~TAG+="uaccess", TAG+="udev-acl"~ 交由 elogind 为当前登录用户动态下发 ACL，替代粗暴的 ~MODE="0666"~ 全局暴露。
@@ -1511,7 +1514,12 @@ ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
 
       (udev-rules-service 'controller
                           (udev-rule "60-controller-permission.rules"
-                                     "KERNEL==\"event*\", ATTRS{idVendor}==\"045e\", ATTRS{idProduct}==\"028e\", MODE=\"0660\", GROUP=\"users\""))
+                                     (string-append
+                                      "KERNEL==\"event*\", ATTRS{idVendor}==\""
+                                      (machine-required 'controller-vid)
+                                      "\", ATTRS{idProduct}==\""
+                                      (machine-required 'controller-pid)
+                                      "\", MODE=\"0660\", GROUP=\"users\"")))
 
       (udev-rules-service 'cpu-dma
                           (udev-rule "99-cpu-dma-latency.rules"
@@ -1523,11 +1531,19 @@ ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
 
       (udev-rules-service 'sayodevice
                           (udev-rule "60-sayodevice.rules"
-                                     "KERNEL==\"hidraw*\", ATTRS{idVendor}==\"8089\", TAG+=\"uaccess\", TAG+=\"udev-acl\""))
+                                     (string-append
+                                      "KERNEL==\"hidraw*\", ATTRS{idVendor}==\""
+                                      (machine-required 'sayodevice-vid)
+                                      "\", TAG+=\"uaccess\", TAG+=\"udev-acl\"")))
 
       (udev-rules-service 'ichip-keyboard
                           (udev-rule "60-ichip-keyboard.rules"
-                                     "KERNEL==\"hidraw*\", ATTRS{idVendor}==\"28e9\", ATTRS{idProduct}==\"31ff\", TAG+=\"uaccess\", TAG+=\"udev-acl\""))
+                                     (string-append
+                                      "KERNEL==\"hidraw*\", ATTRS{idVendor}==\""
+                                      (machine-required 'ichip-vid)
+                                      "\", ATTRS{idProduct}==\""
+                                      (machine-required 'ichip-pid)
+                                      "\", TAG+=\"uaccess\", TAG+=\"udev-acl\"")))
 
       (udev-rules-service 'solaar (spec->pkg "solaar"))
 
@@ -1536,7 +1552,7 @@ ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
 
 **** tuned 调优与电源档位
 
-电源调优由 =tuned= 守护进程（来自 =jeans= 频道，确保读取 =/etc/tuned= 下的 activation 产物）负责。四个针对本机的 profile（位于 =source/files/tuned/= ）以声明式 INI 描述各档位参数； =tuned-ppd= 兼容层提供 =net.hadess.PowerProfiles= D-Bus 接口以承接 =powerprofilesctl= 与桌面电源档 UI（与 =power-profiles-daemon= 的 Shepherd provision 同名，不可同时启用服务）：
+电源调优由 =tuned= 守护进程（来自 =jeans= 频道，确保读取 =/etc/tuned= 下的 activation 产物）负责。profile 名单与所在目录取自 =source/machines.scm= 当前档案的 =tuned-profiles= 与 =tuned-dir=：本机为四个 =redmibook-*= （位于 =source/files/tuned/=），以声明式 INI 描述各档位参数；换机时改档案里的名单即可，无需改本块； =tuned-ppd= 兼容层提供 =net.hadess.PowerProfiles= D-Bus 接口以承接 =powerprofilesctl= 与桌面电源档 UI（与 =power-profiles-daemon= 的 Shepherd provision 同名，不可同时启用服务）。下表是本机档案的取值，profile 名与映射表以 =machines.scm= 为准：
 
 | 调优维度                        | 插电（ =redmibook-ac= ）                                                         | 电池（ =redmibook-battery= ）                                     |
 |---------------------------------+----------------------------------------------------------------------------------+-------------------------------------------------------------------|
@@ -1562,29 +1578,24 @@ ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
            (tuned tuned)
            (power-profiles-daemon-support? #t)
            (profiles
-            (list (list "redmibook-ac"
-                        (local-file "../source/files/tuned/redmibook-ac"
-                                    #:recursive? #t))
-                  (list "redmibook-ac-performance"
-                        (local-file "../source/files/tuned/redmibook-ac-performance"
-                                    #:recursive? #t))
-                  (list "redmibook-battery"
-                        (local-file "../source/files/tuned/redmibook-battery"
-                                    #:recursive? #t))
-                  (list "redmibook-battery-powersave"
-                        (local-file "../source/files/tuned/redmibook-battery-powersave"
-                                    #:recursive? #t))))
+            (map (lambda (name)
+                   (list name
+                         ;; 动态拼接路径必须标记源目录基准，否则 local-file
+                         ;; 退化为按 cwd 解析（仓库根运行时拼出 ../source 的
+                         ;; 上一级，canonicalize-path 失败）。
+                         (local-file (assume-source-relative-file-name
+                                      (string-append (machine-required 'tuned-dir)
+                                                     "/" name))
+                                     #:recursive? #t)))
+                 (machine-required 'tuned-profiles)))
            (ppd-settings
             (tuned-ppd-settings
-             (profiles '(("power-saver" . "redmibook-battery")
-                         ("balanced" . "redmibook-ac")
-                         ("performance" . "redmibook-ac-performance")))
-             (battery '(("power-saver" . "redmibook-battery-powersave")
-                        ("balanced" . "redmibook-battery")))
+             (profiles (machine-required 'ppd-ac))
+             (battery (machine-required 'ppd-battery))
              (sysfs-acpi-monitor? #f))))))
 #+end_src
 
-PPD 档位本身仍由电源事件驱动。tuned-ppd 只负责把「PPD 档位 + 电源状态」翻译成 TuneD profile，它不会改动 PPD 档位；而桌面 shell 与 =powerprofilesctl= 观察的是 PPD 档位属性，档位不变就不会弹通知。因此插拔电源的档位联动另由 udev 规则承担：插电写 =balanced= ，电池写 =power-saver= ，开机由 one-shot 服务按 =ADP1/online= 初始化。档位变化后 tuned-ppd 再按 =ppd.conf= 映射到对应 profile，调优参数不在这层重复。
+PPD 档位本身仍由电源事件驱动。tuned-ppd 只负责把「PPD 档位 + 电源状态」翻译成 TuneD profile，它不会改动 PPD 档位；而桌面 shell 与 =powerprofilesctl= 观察的是 PPD 档位属性，档位不变就不会弹通知。因此插拔电源的档位联动另由 udev 规则承担：插电写 =balanced= ，电池写 =power-saver= ，开机由 one-shot 服务初始化：档案指定了电源节点名就按名读，未指定（本机为 =#f=）则扫描 =/sys/class/power_supply/*/type= 为 =Mains= 的节点，换机不必修改电源节点名。档位变化后 tuned-ppd 再按 =ppd.conf= 映射到对应 profile，调优参数不在这层重复。
 
 =performance= 档不随电源自动切换，因为它在 =redmibook-ac-performance= 里对应 EC 的 FULL_SPEED，风扇会持续全速。需要时手动触发：点击 nosDshell 顶栏的电源档位组件（循环 balanced、performance、power-saver），或执行 =powerprofilesctl set performance= 。两者都走 tuned-ppd，会连带应用该 profile 的 EPP、ASPM 与 EC 散热档。直接写 =/sys/firmware/acpi/platform_profile= 只改 EC，其他调优项保持当前 profile 的值。若希望插电即全速，把下方脚本里的 =balanced= 换成 =performance= 即可。
 
@@ -1594,11 +1605,43 @@ PPD 档位本身仍由电源事件驱动。tuned-ppd 只负责把「PPD 档位 +
        [switch-script
         (program-file
          "ppd-profile-switch"
-         #~(let ((target (if (and (> (length (command-line)) 1)
-                                  (string=? (cadr (command-line)) "on"))
-                             "balanced"
-                             "power-saver")))
-             (exit (if (zero? (system* #$ppdctl "set" target)) 0 1))))]
+         #~(begin
+             (use-modules (ice-9 ftw))
+             (define (read-value path)
+               (false-if-exception (call-with-input-file path read)))
+             ;; 档案指定了名称就优先按名读；未指定或名字不匹配（换机后常见）
+             ;; 则扫描 type=Mains 节点，避免写死 ADP1 导致永远按电池档启动。
+             (define (ac-supply-online?)
+               (let ([named #$(or (machine-ref 'ac-supply-name) "")])
+                 (if (and (not (string=? named ""))
+                          (equal? (read-value
+                                   (string-append "/sys/class/power_supply/"
+                                                  named "/online"))
+                                  1))
+                     #t
+                     (let loop ([left (or (false-if-exception
+                                           (scandir "/sys/class/power_supply"))
+                                          '())])
+                       (cond
+                        [(null? left) #f]
+                        [else
+                         (let ([base (string-append
+                                      "/sys/class/power_supply/"
+                                      (car left))])
+                           (if (and (eq? (read-value (string-append base "/type"))
+                                         'Mains)
+                                    (equal? (read-value (string-append base "/online"))
+                                            1))
+                               #t
+                               (loop (cdr left))))])))))
+             (let* ([args (command-line)]
+                    [mode (if (> (length args) 1) (cadr args) "init")]
+                    [target (cond [(string=? mode "on") "balanced"]
+                                  [(string=? mode "off") "power-saver"]
+                                  [else (if (ac-supply-online?)
+                                            "balanced"
+                                            "power-saver")])])
+               (exit (if (zero? (system* #$ppdctl "set" target)) 0 1)))))]
        [rules
         (file->udev-rule
          "90-ppd-profile-switch.rules"
@@ -1614,13 +1657,7 @@ PPD 档位本身仍由电源事件驱动。tuned-ppd 只负责把「PPD 档位 +
    (root-one-shot-service 'ppd-profile-init
                           '(tuned-ppd user-processes)
                           #~(lambda _
-                              (let ((online (false-if-exception
-                                             (call-with-input-file
-                                                 "/sys/class/power_supply/ADP1/online"
-                                               read))))
-                                (zero? (system* #$switch-script
-                                                (if (and (number? online) (= online 1))
-                                                    "on" "off")))))
+                              (zero? (system* #$switch-script "init")))
                           #:documentation
                           "按当前电源状态初始化 PPD 档位。")
    (udev-rules-service 'ppd-profile-switch rules)))
@@ -1972,10 +2009,17 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
                                             (guix-configuration (inherit config)
                                                                 (channels guix-channels)
                                                                 (guix (guix-for-channels guix-channels))
-                                                                (extra-options (list "--cores=22"
-                                                                                     "--max-jobs=6"
-                                                                                     "--gc-keep-outputs=no"))
-                                                                (http-proxy "http://127.0.0.1:7890")
+                                                                (extra-options
+                                                                 (list (string-append "--cores="
+                                                                                      (number->string
+                                                                                       (machine-required 'cpu-cores)))
+                                                                       (string-append "--max-jobs="
+                                                                                      (number->string
+                                                                                       (machine-required 'guix-max-jobs)))
+                                                                       "--gc-keep-outputs=no"))
+                                                                ;; 首次装机（age 私钥未就位、mihomo 未起）
+                                                                ;; 时档案里置 #f，否则 substitute 全部下载失败。
+                                                                (http-proxy (machine-ref 'guix-http-proxy))
                                                                 (discover? #f)
                                                                 (tmpdir "/var/tmp")))
                          (delete mingetty-service-type)
@@ -2094,8 +2138,8 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
 
          (service thermald-service-type
                   (thermald-configuration
-                   (adaptive? #t)
-                   (ignore-cpuid-check? #t)))
+                   (adaptive? (machine-ref 'thermald-adaptive? #t))
+                   (ignore-cpuid-check? (machine-ref 'thermald-ignore-cpuid? #t))))
 
          (simple-service 'udisks-ntfs3 etc-service-type
                          (list `("udisks2/mount_options.conf"
@@ -2161,7 +2205,7 @@ polkit.addRule(function(action, subject) {
 #+NAME: information-configs
 #+begin_src scheme
 (timezone "Asia/Shanghai")
-(host-name "BrokenShine-Laptop")
+(host-name (machine-required 'host-name))
 (locale "zh_CN.utf8")
 #+end_src
 
@@ -2518,7 +2562,7 @@ end
 
 *** Kanata 键盘映射
 
-针对笔记本内置键盘（ =AT Translated Set 2 keyboard= ）定制键位重映射，使未接入外接客制化小键盘时仍保持一致的键位布局与层切换行为。
+针对笔记本内置键盘定制键位重映射（当前机器匹配名为 =AT Translated Set 2 keyboard= ，写在下方 =tmp/kanata-laptop.kbd= 的 =linux-dev-names-include= 里；换机后须用 =grep -A2 'Name=' /proc/bus/input/devices= 核对内置键盘名并就地修改，名字不匹配时 kanata 静默不生效），使未接入外接客制化小键盘时仍保持一致的键位布局与层切换行为。
 
 外接小键盘为 4 行布局，各行依次对应标准键盘的 =QWERTY= / =ASDF= / =ZXCV= / 底部修饰行；行首键自上而下为 MT 键（短按 =Tab= 、按住 ≥150 ms 为 =Esc= ）与 =Ctrl= / =Shift= ，底行 =Ctrl-Win-Alt= 与标准键盘一致。据此将内置键盘映射为两层：
 
@@ -2979,6 +3023,73 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
 
 手动共享：偶尔需要跨终端看同一现场时，显式 =zellij attach <name>= 接入既有 session（此时镜像是有意行为）。hub/会话选择器暂不重建，先用 zellij 自带 session-manager（解锁后 Ctrl+o w）。
 
+**** flatpak 应用清单
+
+=source/files/flatpak/apps.list= 登记用户级安装的 flatpak 应用。下面的单次服务在每次登录时做差集，只安装尚未存在的条目——幂等，离线失败时不阻塞会话，可 ~herd start flatpak-profile-install~ 重试。应用更新仍由 =flatpak-user-update= 定时器负责，两者职责不重叠。
+
+#+NAME: flatpak-app-install
+#+begin_src scheme
+(let ([script
+       (program-file
+        "flatpak-profile-install"
+        #~(begin
+            (use-modules (ice-9 rdelim)
+                         (ice-9 popen)
+                         (srfi srfi-1)
+                         (srfi srfi-13))
+            (define flatpak #$(file-append flatpak "/bin/flatpak"))
+            (define apps-file #$(local-file "../source/files/flatpak/apps.list"))
+            (define (read-lines path)
+              (call-with-input-file path
+                (lambda (port)
+                  (let loop ([acc '()])
+                    (let ([line (read-line port)])
+                      (if (eof-object? line)
+                          (reverse acc)
+                          (loop (cons line acc))))))))
+            (define (run-lines command)
+              (let* ([port (open-input-pipe command)]
+                     [lines (let loop ([acc '()])
+                              (let ([line (read-line port)])
+                                (if (eof-object? line)
+                                    (reverse acc)
+                                    (loop (cons line acc)))))])
+                (close-pipe port)
+                lines))
+            (define wanted
+              (filter (lambda (line)
+                        (and (not (string-null? line))
+                             (not (char=? (string-ref line 0) #\#))))
+                      (map string-trim-both (read-lines apps-file))))
+            (define installed
+              (filter (lambda (line) (not (string-null? line)))
+                      (map string-trim-both
+                           (run-lines
+                            (string-append flatpak " list --app --columns=application")))))
+            (define missing (lset-difference string= wanted installed))
+            (if (null? missing)
+                (begin
+                  (format #t "flatpak: 清单内 ~a 个应用已齐~%" (length wanted))
+                  (exit 0))
+                (begin
+                  (format #t "flatpak: 安装 ~a 个缺失应用：~{~a ~}~%"
+                          (length missing) missing)
+                  (exit (if (zero? (apply system* flatpak
+                                          "install" "--user" "-y" "flathub"
+                                          missing))
+                            0
+                            1))))))])
+  (list (simple-service 'flatpak-profile-install
+                        home-shepherd-service-type
+                        (list (home-daemon-service
+                               'flatpak-profile-install
+                               (list script)
+                               #:one-shot? #t
+                               #:respawn? #f
+                               #:documentation
+                               "按 source/files/flatpak/apps.list 安装缺失的用户级 flatpak 应用（幂等）。")))))
+#+end_src
+
 **** ad-hoc 外部服务
 
 只用于无法仅靠 Guix 安装与管理的服务。这类服务的「是否已安装」由各自的安装流程负责，本配置不做探测：目录里有定义就交给 shepherd，没有就什么都不发生。全新安装不会留下永久故障态，也不必为一个容器内的进程在系统声明里写死路径。
@@ -3217,7 +3328,7 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
 
 **** kb-backup 备份脚本
 
-每晚 22:00 自动为本地知识库 =~/Documents/Org= 生成 Git 提交，日志追加至 =~/.cache/kb-backup.log= ：
+每晚 22:00 自动为本地知识库 =~/Documents/Org= 生成 Git 提交；仓库配置了远程时再推送一份异地副本。日志追加至 =~/.cache/kb-backup.log= ：
 
 - *独立容错* :: 工作区无改动时静默跳过；失败仅写入告警日志，脚本退出码恒为 =0= 。
 
@@ -3228,11 +3339,19 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
  "kb-backup"
  #~(begin
      (use-modules (guix build utils)
+                  (ice-9 popen)
+                  (ice-9 rdelim)
                   (srfi srfi-19))
      (define home (or (getenv "HOME") "/"))
      (define repo (string-append home "/Documents/Org"))
      (define log-path (string-append home "/.cache/kb-backup.log"))
      (define git #$(file-append git "/bin/git"))
+     ;; 配了远程就推送，本地 git 之外多一份异地副本；未配远程时跳过。
+     (define (has-remote?)
+       (let ([port (open-input-pipe (string-append git " remote"))])
+         (let ([line (read-line port)])
+           (close-pipe port)
+           (not (eof-object? line)))))
      (define (timestamp)
        (strftime "%Y-%m-%d %H:%M:%S"
                  (localtime (time-second (current-time)))))
@@ -3261,8 +3380,12 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
                                      (zero? (run port "commit" "-m"
                                                  (string-append
                                                   "chore(backup): auto "
-                                                  (timestamp)))))))
-                          (lambda () (chdir old))))))
+                                                  (timestamp)))))
+                                 ;; 有远程时推送；离线或认证失败会进 WARN，
+                                 ;; 让“备份没推上去”可见而不是静默成功。
+                                 (or (not (has-remote?))
+                                     (zero? (run port "push" "--quiet"))))
+                          (lambda () (chdir old)))))))
                 (lambda args #f))])
          (unless success (warn)))
        (close-port port))
