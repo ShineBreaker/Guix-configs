@@ -14,6 +14,7 @@ utilities/
 │   ├── fcitx5/
 │   ├── git/
 │   ├── npm/
+│   ├── wget/
 │   └── winapps/
 └── .local/
     ├── bin/
