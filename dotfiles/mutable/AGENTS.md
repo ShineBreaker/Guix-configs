@@ -39,6 +39,11 @@ mutable/
 ├── herdr/
 │   ├── .config/
 │   └── .stow-package
+├── nosdshell/
+│   ├── .config/
+│   ├── .stow-folding
+│   ├── .stow-local-ignore
+│   └── .stow-package
 ├── tools/
 │   ├── adhoc-services/
 │   ├── appimage-run/
@@ -55,20 +60,18 @@ mutable/
 
 ## 纳管软件包列表
 
-| 软件包                 | 部署目标                                                                                                             | 说明与手册                                                                                                                                                           |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `emacs`                | `~/.config/emacs/`                                                                                                   | UniEmacs 子模块（上游独立仓库），插件包由 `source/config.org` 的 `<<emacs-packages>>` 提供，详见子模块内的 [AGENTS.md](emacs/.config/emacs/AGENTS.md)                |
-| `wu`                   | `~/.config/wu/`                                                                                                      | Zed fork 编辑器配置（settings/tasks/themes；`.stow-folding` 整目录折叠，UI 原子写直接落仓库）                                                                        |
-| `agents/dsh`           | `~/.local/share/dsh/`（配置/状态）+ `~/.local/share/agents/dsh/`（CLI 安装树）+ `~/.local/bin/dsh` + 图标/desktop 项 | DeepSeek Harness 配置层与 CLI（update/web/tui 为 Guix 增强子命令），详见 [dsh/AGENTS.md](agents/dsh/AGENTS.md)；入口手册 [dsh.md](../../docs/scripts/agents/dsh.md)  |
-| `agents/lazydsh`       | `~/.local/share/agents/lazydsh/`（pnpm 安装树）                                                                      | 独立 TUI lazydsh（`dsh tui` 承载体，取代 dsh-tui 插件，无独立 `~/.local/bin` 入口），手册 [lazydsh.md](../../docs/scripts/agents/lazydsh.md)                         |
-| `agents/pi`            | `~/.config/pi/`                                                                                                  | Pi 编码 Agent 配置层（本体由系统提供），详见 [pi/AGENTS.md](agents/pi/AGENTS.md)                                                   |
-| `agents/skills`        | `~/.agents/skills/` + `~/.local/bin/askill`                                                                          | 第三方技能锁（`skills-lock.json`）、自建技能与 `askill` 管理器（手册 [askill.md](../../docs/scripts/agents/askill.md)）                                              |
-| `agents/zcode`         | `~/.zcode/`                                                                                                          | ZCode 配置与子智能体规则，详见 [zcode/.../AGENTS.md](agents/zcode/.zcode/AGENTS.md)                                                                                  |
-| `agenote`              | `~/.config/agenote/`                                                                                                 | 知识库同步锁与同步脚本（zcode 插件由 `agents/zcode` 包提供）                                                                                                         |
-| `tools/secrets`        | `~/.local/share/keys/` + `~/.local/bin/secrets`                                                                      | Age 密钥对与 `secrets` 命令（加密/解密/编辑/fzf 菜单/剪贴板），详见 [secrets/AGENTS.md](tools/secrets/AGENTS.md)；机制见 [secrets.md](../../docs/systems/secrets.md) |
-| `tools/appimage-run`   | `~/.local/bin/appimage-run`                                                                                          | AppImage 运行器（子模块）                                                                                                                                            |
-| `tools/toolbox`        | `~/.local/bin/toolbox` + `~/.local/share/toolbox/`                                                                   | 自研工具统一入口（fzf 清单），详见 [toolbox/AGENTS.md](tools/toolbox/AGENTS.md)；手册 [toolbox.md](../../docs/scripts/repo/toolbox.md)                               |
-| `tools/adhoc-services` | `~/.local/bin/adhoc-services`                                                                                        | 外部服务目录管理：扫描 `~/.local/share/adhoc-services/<名称>.scm` 交给 shepherd，见 `source/config.org` 的「ad-hoc 外部服务」                                        |
+| 软件包                 | 部署目标                                           | 说明与手册                                                                                                                                                           |
+| ---------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `emacs`                | `~/.config/emacs/`                                 | UniEmacs 子模块（上游独立仓库），插件包由 `source/config.org` 的 `<<emacs-packages>>` 提供，详见子模块内的 [AGENTS.md](emacs/.config/emacs/AGENTS.md)                |
+| `wu`                   | `~/.config/wu/`                                    | Zed fork 编辑器配置（settings/tasks/themes；`.stow-folding` 整目录折叠，UI 原子写直接落仓库）                                                                        |
+| `nosdshell`            | `~/.config/nosdshell/`                             | 壳层用户偏好（settings.json、user-templates.toml；`.stow-folding` 整目录折叠，壳层原子写直接落仓库），详见 [nosdshell/AGENTS.md](nosdshell/AGENTS.md)                |
+| `agents/pi`            | `~/.config/pi/`                                    | Pi 编码 Agent 配置层（本体由系统提供），详见 [pi/AGENTS.md](agents/pi/AGENTS.md)                                                                                     |
+| `agents/skills`        | `~/.agents/skills/` + `~/.local/bin/askill`        | 第三方技能锁（`skills-lock.json`）、自建技能与 `askill` 管理器（手册 [askill.md](../../docs/scripts/agents/askill.md)）                                              |
+| `agenote`              | `~/.config/agenote/`                               | 知识库同步锁与同步脚本（插件由 ZCode 应用自管，不在仓库内）                                                                                                          |
+| `tools/secrets`        | `~/.local/share/keys/` + `~/.local/bin/secrets`    | Age 密钥对与 `secrets` 命令（加密/解密/编辑/fzf 菜单/剪贴板），详见 [secrets/AGENTS.md](tools/secrets/AGENTS.md)；机制见 [secrets.md](../../docs/systems/secrets.md) |
+| `tools/appimage-run`   | `~/.local/bin/appimage-run`                        | AppImage 运行器（子模块）                                                                                                                                            |
+| `tools/toolbox`        | `~/.local/bin/toolbox` + `~/.local/share/toolbox/` | 自研工具统一入口（fzf 清单），详见 [toolbox/AGENTS.md](tools/toolbox/AGENTS.md)；手册 [toolbox.md](../../docs/scripts/repo/toolbox.md)                               |
+| `tools/adhoc-services` | `~/.local/bin/adhoc-services`                      | 外部服务目录管理：扫描 `~/.local/share/adhoc-services/<名称>.scm` 交给 shepherd，见 `source/config.org` 的「ad-hoc 外部服务」                                        |
 
 > `agents/extensions/` 无 `.stow-package` 标记，不单独部署：它是 pi 自建扩展的源码存放点，`extensions/<name>/` 经软链被 `~/.config/pi/extensions/` 引用（见 [pi/AGENTS.md](agents/pi/AGENTS.md)）。
 
@@ -76,11 +79,11 @@ mutable/
 
 mutable 包的 `~/.local/bin` 入口遵循**一包一入口**（规则成文防回潮），由 `toolbox check` 阻断级执法。
 
-1. **一包一入口**：每个 stow 包默认只在 `.local/bin/` 放一个入口文件，其余实现放包内 `.local/libexec/`，由主入口 case 分发子命令（范本：[agents/dsh](agents/dsh/.local/bin/dsh) 的 wrapper）。
+1. **一包一入口**：每个 stow 包默认只在 `.local/bin/` 放一个入口文件，其余实现放包内 `.local/libexec/`，由主入口 case 分发子命令（范本：`tools/secrets` 的入口分发）。
 2. **先论证挂靠**：新增入口前必须先论证无法作为现有工具的子命令挂靠；直接新建独立入口视为违规。
 3. **禁止新增 `*-update` 入口文件**：更新逻辑一律实现为 `tool update` 子命令。
 4. **`*-acp` 协议入口豁免**：外部 ACP host（Zed 等）按命令名寻址 agent，无法子命令化，允许作为包内第二入口；头注释须说明约束来源，`toolbox check` 对其自动豁免。
-5. **拦截即遮蔽须写明**：主入口分发与上游 CLI 已有同名子命令撞名时（如 `dsh update`），分发处头注释必须写明「拦截即覆写」及原生行为的直调触达路径（范本：[dsh wrapper](agents/dsh/.local/bin/dsh) 头注释）。
+5. **拦截即遮蔽须写明**：主入口分发与上游 CLI 已有同名子命令撞名时（如 `dsh update`），分发处头注释必须写明「拦截即覆写」及原生行为的直调触达路径（范本：`tools/adhoc-services` 入口头注释）。
 6. **例外声明**：确无法子命令化的入口（如上游子命令语义撞车、不可遮蔽）在包根 `.bin-entries-allow` 声明，每行「入口名 # 理由」，理由不可省略。
 7. **登记对账**：原创工具新入口须同步登记 `tools.yaml`（`toolbox check` 对账）；子命令化工具条目挂主命令名下，usage 写子命令形态。
 8. **执法**：`toolbox check` 的一包一入口检测为阻断级——包内入口计入数 > 1 或豁免缺理由即非零退出（`*-acp` 自动豁免不计入；immutable 包不在检测范围）。

@@ -29,10 +29,9 @@
 
 | 脚本                                 | 源码                                         | 部署    | 手册                          |
 | ------------------------------------ | -------------------------------------------- | ------- | ----------------------------- |
-| dsh / dsh-web / dsh-update / dsh-tui | `dotfiles/mutable/agents/dsh/.local/`        | mutable | [dsh.md](agents/dsh.md)       |
 | askill                               | `dotfiles/mutable/agents/skills/.local/bin/` | mutable | [askill.md](agents/askill.md) |
 
-> `dsh tui` 自 2026-11 起由独立 CLI [lazydsh](agents/lazydsh.md)（stow 包 `agents/lazydsh`，安装树 `~/.local/share/agents/lazydsh`，挂靠 `dsh tui` 无独立入口）承载，不再走 dsh-tui 插件。
+> `dsh` 由 Guix 包 `deepseek-harness-desktop-bin` 提供，`~/.local/bin/dsh` 是该应用的生成 shim，不在仓库纳管范围内。
 
 ## 第三方二进制（`~/.local/bin`）
 
@@ -48,7 +47,6 @@
 | ----------------------------- | --------------------------------------------- | ------------------------------------------ | --------------------------------------------- |
 | gate-core.sh + anchors-lib.sh | `dotfiles/immutable/agents/.agents/`          | immutable → `~/.agents/`（须 `blue home`） | [gate-core.md](agents/gate-core.md)           |
 | context-select.sh             | 同上                                          | 同上                                       | [context-select.md](agents/context-select.md) |
-| zcode hooks（3 个）           | `dotfiles/mutable/agents/zcode/.zcode/hooks/` | mutable → `~/.zcode/hooks/`                | [zcode-hooks.md](agents/zcode-hooks.md)       |
 
 ## 终端：fish
 

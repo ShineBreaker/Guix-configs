@@ -8,7 +8,7 @@ pnpm 安装的 agent（CLI 本体）统一把**安装树**——pnpm 项目（`p
 
 ### 新增 pnpm 系 agent 的完整配方
 
-范本：`agents/dsh`（回源最全：wrapper 双目录自愈 + update 参数化 sync）。下文 `<pkg>` 为通配。
+范本：`tools/secrets`（单一入口分发 + 自定位源目录）。下文 `<pkg>` 为通配。
 
 **0. 先判断走不走这条路**
 
@@ -24,7 +24,7 @@ pnpm 安装的 agent（CLI 本体）统一把**安装树**——pnpm 项目（`p
 PKG=<pkg>
 mkdir -p dotfiles/mutable/agents/$PKG/.local/share/agents/$PKG
 touch dotfiles/mutable/agents/$PKG/.stow-package
-cp dotfiles/mutable/agents/dsh/.stow-local-ignore dotfiles/mutable/agents/$PKG/
+cp dotfiles/mutable/tools/secrets/.stow-local-ignore dotfiles/mutable/agents/$PKG/
 ```
 
 在 `.local/share/agents/$PKG/package.json` 写死首个目标版本（精确值不用 `^`）。同目录按需配 `pnpm-workspace.yaml`（stow 软链，两个高频坑必读）：`minimumReleaseAge: 0`——pnpm 12 默认 24h 供应链冷却，**发布不满一天的新版本会被静默排除出解析**；`allowBuilds: {<pkg>: true}`——依赖原生模块（better-sqlite3 等）时不批 build scripts 会装得上但跑不了，pnpm 安装输出的 `Ignored build scripts:` 名单照抄进即可（范本见 dsh）。**lockfile 不手写**，首装后由回源机制生成进仓库。
