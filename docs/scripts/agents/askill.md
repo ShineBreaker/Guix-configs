@@ -55,3 +55,14 @@ askill add heydamir/unslop -s unslop --as unslop-ui
 | 暂存区有内容但部署位没更新              | `sync_from_staging` 跳过（锁内无该名字）       | 用 `askill add`/`update` 重新落盘，或核对锁      |
 | 同名上游只剩一个                        | 未加 `--as`，锁 key 撞名                       | `askill add <repo> -s <skill> --as <部署名>`     |
 | `update` 报 `Failed to update <部署名>` | 锁里存的是部署名，上游无同名 skill             | 确认 `upstreamName` 字段存在                     |
+
+## 纳管边界（2026-12-01 盘点）
+
+`askill` 管的是**从 GitHub 安装、可独立重装的第三方 skill**。`~/.agents/skills/` 里另有两类不归它管，且不应被 `add`/`install` 覆盖：
+
+| 类别 | skill | 归属 | 原因 |
+| --- | --- | --- | --- |
+| 产品内建 | `orca-cli`、`orca-computer-use`、`orchestration` | Orca | 目录里是 discovery stub，真实指南由 `orca skills get` 从当前二进制按版本加载；换成仓库副本会与安装版本脱钩 |
+| 产品内建 | `agenote-base`、`agenote-review`、`agenote-curator` | agenote 包管理器 | `SKILL.md` 是指向 `~/.cache/agenote/packages/agenote-skills/<version>/` 的软链，随包升级整体切换；askill 接管会留下第二份事实源 |
+
+自建 skill 与其余第三方 skill 的边界：自建 skill 在 `dotfiles/mutable/agents/skills/.agents/skills/` 由 git 跟踪；第三方 skill 只在锁里留 `skills-lock.json` 条目，内容按需重装。

@@ -1,6 +1,6 @@
 ---
 name: doc-engineering
-description: "校对/改写/落地技术文档：检查文档是否还有效、sync doc with code、把 PLAN/任务书做成用户文档、refs/*.md 与 CLI/MCP/源码漂移（doc-check.py 三轴审查：存在性/一致性/冗余）。不用于一般写作润色。"
+description: "校对/改写/落地技术文档：检查文档是否还有效、sync doc with code、把 PLAN/任务书做成用户文档、refs/*.md 与 CLI/MCP/源码漂移（doc-check.py 三轴审查：存在性/一致性/冗余），以及中文技术文档的风格与标点裁决。触发：校对文档 / 文档是否过时 / 把 PLAN 写成文档 / 中文标点与中英混排存疑 / 文档风格不统一——任一出现即调用。不用于一般写作润色。"
 version: 0.2.0
 license: MIT
 metadata:
@@ -345,3 +345,21 @@ Markdown 源码不强制 80 列硬换行（GUI 无视觉收益，且增加 `patc
 ### 9.5 报告格式与校验
 
 报告分三节：**Fact fixes**（File | Line | Error | Fix | Evidence）、**Redundancy cleanup**（File | Removed | Replaced with）、**Consistency fixes**（Documents | Disagreement | Ground truth | Unified to）。改完后：重跑 existence/consistency 检查、确认 structor 标记未破坏、确认路由表完整。
+
+
+## 10. 中文技术文档风格与标点（style）
+
+写、改、校中文文档时，风格问题按问题定位查 `references/style-guide/`，不要通读。规则强度按关键词分级：必须/只能（MUST）、禁止（MUST NOT）、应/建议（SHOULD）、可以（MAY）；上游是社区综合规范，业界无定论处按建议执行。
+
+| 问题 | 文件 |
+| --- | --- |
+| 语气、人称、通俗度 | `references/style-guide/language-style.md` |
+| 标题层级、段落、句子、目录 | `references/style-guide/structure.md` |
+| 中英空格、列表/表格/图、数字单位 | `references/style-guide/content-elements.md` |
+| 链接文案、引用、缩略语 | `references/style-guide/links-and-refs.md` |
+| 全角半角、顿号逗号、书名号 | `references/style-guide/punctuation.md` |
+| 文件名、产品名、术语一致性 | `references/style-guide/naming.md` |
+| 拼写语法与工具链 | `references/style-guide/spelling-grammar.md` |
+| 成稿前逐条自检 | `references/style-guide/cheatsheet.md` |
+
+机械修标点后必须做一次语义复核：标点改动可能改变并列/从属关系，不能只看 diff 顺眼。上游核对：https://zh-style-guide.readthedocs.io/zh-cn/latest/ 。
