@@ -802,7 +802,7 @@ options v4l2loopback devices=1 video_nr=1 card_label="OBS Cam" exclusive_caps=1
    "trash-cli"
 
    ;; 字体
-   "font-sarasa-gothic"
+   "font-sarasa-gothic-nerd-sc"
 
    ;; 命令行
    "kitty"
@@ -3594,7 +3594,7 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
 :CUSTOM_ID: home-font
 :END:
 
-扩展 Fontconfig 字体搜索目录与全局回退顺序：无衬线用 =Sarasa Gothic SC= ，衬线用 =LXGW Neo ZhiSong= ，等宽用 =Maple Mono NF CN= （ =Sarasa Mono SC= 兜底），Emoji 用 =Noto Color Emoji= 。额外目录仅保留 =/run/current-system/profile/share/fonts= 供无 =XDG_DATA_DIRS= 的进程使用（ =~/.local/share/fonts= 由 fontconfig 默认 ~<dir prefix="xdg">fonts</dir>~ 覆盖，无需列举）。
+扩展 Fontconfig 字体搜索目录与全局回退顺序：无衬线用 =Sarasa Gothic SC Nerd Font= ，衬线用 =LXGW Neo ZhiSong= ，等宽用 =Maple Mono NF CN= （ =Sarasa Mono SC Nerd Font= 兜底），Emoji 用 =Noto Color Emoji= 。额外目录仅保留 =/run/current-system/profile/share/fonts= 供无 =XDG_DATA_DIRS= 的进程使用（ =~/.local/share/fonts= 由 fontconfig 默认 ~<dir prefix="xdg">fonts</dir>~ 覆盖，无需列举）。
 
 #+NAME: font-services
 #+begin_src scheme
@@ -3602,14 +3602,14 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
                       (list "/run/current-system/profile/share/fonts"
                             (let ([emoji "Noto Color Emoji"])
                               `((alias (family "sans-serif")
-                                       (prefer (family ,"Sarasa Gothic SC")
+                                       (prefer (family ,"Sarasa Gothic SC Nerd Font")
                                                (family ,emoji)))
                                 (alias (family "serif")
                                        (prefer (family ,"LXGW Neo ZhiSong")
                                                (family ,emoji)))
                                 (alias (family "monospace")
                                        (prefer (family ,"Maple Mono NF CN")
-                                               (family ,"Sarasa Mono SC")
+                                               (family ,"Sarasa Mono SC Nerd Font")
                                                (family ,emoji)))
                                 (alias (family "emoji")
                                        (prefer (family ,emoji))))))))
