@@ -346,10 +346,45 @@
   (map (cut string-append %repo-root "/" <>)
        '("source/channel.scm" "source/information.scm" "source/manifest.scm")))
 
+;;; --- noweb 引用闭合检查 ---
+;; org-babel 对无法解析的 <<ref>> 不报错，而是静默丢弃——配置会“少一块”
+;; 却照样构建成功（dsh-web-service 就是这样丢的，模块包退役后 main 里的
+;; 引用和文档没同步）。这里把每个块里的引用与已定义块名对表，悬空即失败。
+
+(define %noweb-ref-re (make-regexp "<<([^<>\n]+)>>"))
+
+(define (%noweb-refs body)
+  (let loop ([start 0] [acc '()])
+    (let ([m (regexp-exec %noweb-ref-re body start)])
+      (if m
+          (loop (match:end m 0) (cons (match:substring m 1) acc))
+          (reverse acc)))))
+
+(define (%check-noweb-refs blocks)
+  (let ([names (map car blocks)])
+    (let loop ([left blocks] [ok? #t])
+      (match left
+        [() ok?]
+        [((name lang noweb body) . rest)
+         (let* ([enabled? (not (string=? noweb "no"))]
+                [missing (if (and enabled? (string=? lang "scheme"))
+                             (delete-duplicates
+                              (filter (lambda (ref) (not (member ref names)))
+                                      (%noweb-refs body)))
+                             '())])
+           (for-each
+            (lambda (ref)
+              (format (current-error-port)
+                      "[ERROR] 块 ~a 引用了未定义的 noweb 引用 <<~a>>~%"
+                      name ref))
+            missing)
+           (loop rest (and ok? (null? missing))))]))))
+
 ;; 失败不立即中止——跑完全部块与周边文件，让用户一次看到所有错误。
 (define (%check-config-blocks)
   (let* ([blocks (%extract-all-blocks)]
          [results (append (map %check-block-parens blocks)
+                          (list (%check-noweb-refs blocks))
                           (map (lambda (file)
                                  (if (file-exists? file)
                                      (check-paren-balance file)
