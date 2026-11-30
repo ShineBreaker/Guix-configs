@@ -5,9 +5,11 @@
 
 `dotfiles/immutable/terminal/.config/tmux/scripts/` · immutable → `~/.config/tmux/scripts/`（改后须 `blue home`） · `tmux.conf` 键位绑定；`session-selector`、`terminal-entry`、`session-hub` 可手动调用
 
+**现状**：自动接入链已由 zellij 接管（fish 的 `conf.d/99-terminal-entry.fish` 改调 `zellij-entry`），本文描述的接入链不再自动触发；脚本保留作手动工具与排障手段，观察期结束后随侧栏子系统一并退役。在 tmux 内手动使用时行为与本文一致。
+
 七个脚本分两条链，互不依赖：
 
-- **接入链（自动，无需用户操作）**：宿主应用里起交互 fish → `terminal-entry` 判定终端身份并算出会话名 → `attach-entry` 收敛进该会话。任何默认起 `$SHELL` 的宿主（kitty / ghostty / wu / Qoder / VSCodium / zcode / Emacs ghostel）都被覆盖，关掉宿主窗口时 tmux server 与进程继续存活。
+- **接入链（现仅手动）**：宿主应用里起交互 fish → `terminal-entry` 判定终端身份并算出会话名 → `attach-entry` 收敛进该会话。任何默认起 `$SHELL` 的宿主（kitty / ghostty / wu / Qoder / VSCodium / zcode / Emacs ghostel）都被覆盖，关掉宿主窗口时 tmux server 与进程继续存活。
 - **中枢链（手动，`prefix+S` 或 `hub`）**：`session-selector` 列出 tmux 会话与 herdr workspace → `session-hub` 按选择分发（tmux 内 `switch-client`，tmux 外 `attach-entry`，herdr 项则起 herdr）。
 
 2026-11-13 起 kitty 启动不再自动弹选择器；`session-selector` 改由中枢调用，仍保留手动入口。侧栏不再是附着时的默认动作（见 §attach-entry）。

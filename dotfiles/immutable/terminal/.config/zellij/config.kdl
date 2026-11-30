@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+//
+// SPDX-License-Identifier: MIT
+
+// =============================================================================
+// zellij 主配置 — 进程容器形态
+// =============================================================================
+//
+// zellij 在本仓库的角色是「持久化容器」：一个 shell 一个 session，session 的
+// 唯一职责是让 shell 在宿主终端关闭后继续存活。不做分屏主力、不做工作区 UI。
+//
+// 设计要点：
+//   - default_mode "locked"：默认所有按键直通 shell，zellij 自身不抢键；
+//     Ctrl+g 解锁后才进入 zellij 的 modal 键位体系，再按 Ctrl+g 锁回。
+//   - pane_frames off + compact 布局：去掉边框与 tab/status 栏噪音，
+//     容器对外透明——你看到的终端就是 shell 本身。
+//   - show_setup_screen false：禁用安装向导（它会抢占首个会话的输入焦点）。
+//   - session_serialization 保持开启：session 元数据写入
+//     ~/.cache/zellij/contract_version_1/session_index.sqlite，
+//     zellij-entry 的占用检测依赖该索引。
+//   - copy_command wl-copy：复制直写 Wayland 剪贴板，
+//     不走 OSC52 多跳（实测 OSC52 也可透传，但直连更可靠）。
+//
+// 键位：locked 模式下唯一生效的 zellij 键是 Ctrl+g（解锁）。
+// 解锁后常用：Ctrl+p n（新 pane）/ Ctrl+t n（新 tab）/ Ctrl+o d（detach）。
+// 完整键位表见 zellij 官方文档，本仓库不维护副本。
+// =============================================================================
+
+default_mode "locked"
+pane_frames false
+show_startup_tips false
+show_release_notes false
+show_setup_screen false
+support_kitty_keyboard_protocol true
+copy_command "wl-copy"
+copy_on_select true
+session_serialization true
+
+// 容器形态不需要 zellij 的 tab/status 栏，用紧凑布局。
+// compact 布局只保留最小提示行，视觉上接近纯终端。
+default_layout "compact"
+
+// scrollback 与 tmux 对齐（5 万行级别对构建/测试输出足够）
+scroll_buffer_size 50000
+
+// 鼠标：交给内层程序优先（tmux 的 alternate_on 行为等价物）
+mouse_mode true

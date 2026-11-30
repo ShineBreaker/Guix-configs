@@ -60,7 +60,15 @@
 | completions/*.fish（19 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
 | livecd fish_greeting / fish_prompt                                          | `source/files/livecd/.config/fish/functions/`           | Live ISO 内经 `local-file` 引用 | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
 
+## 终端：zellij
+
+| 脚本         | 源码                                                          | 部署                        | 手册                                              |
+| ------------ | ------------------------------------------------------------- | --------------------------- | ------------------------------------------------- |
+| zellij-entry | `dotfiles/immutable/terminal/.config/zellij/scripts/`         | immutable（须 `blue home`） | [zellij-entry.md](terminal/zellij-entry.md)       |
+
 ## 终端：tmux
+
+tmux 自动接入链路已由 zellij 接管（fish 钩子改接 zellij），以下脚本不再被自动调用，仅作为手动工具与排障手段保留。tmux 会话里的 shell 不会被套 zellij（`$TMUX` 守卫），反向亦然。
 
 | 脚本                                                                                                          | 源码                                                | 部署                        | 手册                                            |
 | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------- | ----------------------------------------------- |
