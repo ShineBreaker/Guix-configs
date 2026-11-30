@@ -23,6 +23,7 @@
 | doc-format.sh                   | `tools/doc-format.sh`                    | 不部署（format 编排）     | [doc-format.md](repo/doc-format.md)           |
 | doc-punct.py                    | `tools/doc-punct.py`                     | 不部署（format 标点一级） | [doc-punct.md](repo/doc-punct.md)             |
 | block-{list,extract,replace}.el | `tools/`                                 | 不部署（blueprint 调用）  | [org-block-tools.md](repo/org-block-tools.md) |
+| xdg-migrate.sh                  | `tools/xdg-migrate.sh`                   | 不部署（手动执行）        | [xdg-migrate.md](repo/xdg-migrate.md)         |
 | toolbox                         | `dotfiles/mutable/tools/toolbox/.local/` | mutable                   | [toolbox.md](repo/toolbox.md)                 |
 
 ## agent 入口（`~/.local/bin`）
@@ -32,14 +33,6 @@
 | askill                               | `dotfiles/mutable/agents/skills/.local/bin/` | mutable | [askill.md](agents/askill.md) |
 
 > `dsh` 由 Guix 包 `deepseek-harness-desktop-bin` 提供，`~/.local/bin/dsh` 是该应用的生成 shim，不在仓库纳管范围内。
-
-## 第三方二进制（`~/.local/bin`）
-
-上游发行、无线仓库源码，手动落盘并按需在 `source/config.org` 声明常驻服务。
-
-| 二进制          | 部署目标                                                                            | 手册                               |
-| --------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
-| quicktui-server | `~/.local/bin/` + `~/.config/quicktui-server-v2/`，手动部署（常驻服务未在仓库声明） | [quicktui.md](desktop/quicktui.md) |
 
 ## agent 闸门与钩子
 
@@ -55,14 +48,14 @@
 | 自定义函数（run/retry/screen-off/git-resign/java_tools（jdk·jbuild·jrun）） | `dotfiles/immutable/terminal/.config/fish/functions/`   | immutable（须 `blue home`）     | [fish-functions.md](terminal/fish-functions.md)      |
 | denv                                                                        | 同上                                                    | 同上                            | [denv.md](terminal/denv.md)                          |
 | conf.d/*.fish（9 个启动碎片）                                               | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                            | [fish-conf-d.md](terminal/fish-conf-d.md)            |
-| completions/*.fish（19 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
+| completions/*.fish（18 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
 | livecd fish_greeting / fish_prompt                                          | `source/files/livecd/.config/fish/functions/`           | Live ISO 内经 `local-file` 引用 | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
 
 ## 终端：zellij
 
-| 脚本         | 源码                                                          | 部署                        | 手册                                              |
-| ------------ | ------------------------------------------------------------- | --------------------------- | ------------------------------------------------- |
-| zellij-entry | `dotfiles/immutable/terminal/.config/zellij/scripts/`         | immutable（须 `blue home`） | [zellij-entry.md](terminal/zellij-entry.md)       |
+| 脚本         | 源码                                                  | 部署                        | 手册                                        |
+| ------------ | ----------------------------------------------------- | --------------------------- | ------------------------------------------- |
+| zellij-entry | `dotfiles/immutable/terminal/.config/zellij/scripts/` | immutable（须 `blue home`） | [zellij-entry.md](terminal/zellij-entry.md) |
 
 ## 终端：tmux
 

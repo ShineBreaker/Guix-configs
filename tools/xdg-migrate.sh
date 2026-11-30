@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+
+# xdg-migrate — 把遗留在 $HOME 顶层的应用目录并入 XDG 路径
+# 文档：docs/scripts/repo/xdg-migrate.md
+
+set -euo pipefail
+
+PROG=${0##*/}
+MODE=dry
+COUNT=0
+STAMP=$(date +%Y%m%d-%H%M%S)
+
+xdg_config=${XDG_CONFIG_HOME:-$HOME/.config}
+xdg_data=${XDG_DATA_HOME:-$HOME/.local/share}
+xdg_cache=${XDG_CACHE_HOME:-$HOME/.cache}
+xdg_state=${XDG_STATE_HOME:-$HOME/.local/state}
+BACKUP_ROOT=$xdg_state/xdg-migrate/backup-$STAMP
+
+warn() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+die() {
+  warn "$*"
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+用法: xdg-migrate [--apply]
+
+默认只打印计划动作，不改动任何文件。
+
+  -a, --apply   执行迁移：旧目录并入 XDG 目标，被替换或丢弃的条目移入备份目录
+  -h, --help    显示本帮助
+
+依赖 source/config.org 的 xdg-basedir-env-vars 已生效（blue home 后重新登录）。
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    -a | --apply) MODE=apply ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "未知参数: $1（--help 查看用法）" ;;
+  esac
+  shift
+done
+
+if [ "$(id -u)" -eq 0 ]; then
+  die "不要以 root 运行，迁移对象是 $HOME"
+fi
+[ -d "$HOME" ] || die "$HOME 不存在"
+
+exists() { [ -e "$1" ] || [ -L "$1" ]; }
+
+is_empty_dir() { [ -d "$1" ] && [ ! -L "$1" ] && [ -z "$(ls -A "$1")" ]; }
+
+report() {
+  COUNT=$((COUNT + 1))
+  printf '%-6s %-28s %s\n' "$1" "${2#"$HOME"/}" "$3"
+}
+
+note() {
+  printf '%-6s %-28s %s\n' "$1" "${2#"$HOME"/}" "$3"
+}
+
+backup() {
+  local src=$1 rel dest
+  exists "$src" || return 0
+  rel=${src#"$HOME"/}
+  dest=$BACKUP_ROOT/$rel
+  mkdir -p "$(dirname "$dest")"
+  mv -- "$src" "$dest"
+}
+
+# 目标不存在时整体移动；目标已存在时按文件名合并，同名文件以修改时间较新的为准。
+migrate() {
+  local src=$1 dst=$2
+  exists "$src" || return 0
+  if is_empty_dir "$src"; then
+    report "丢弃" "$src" "空目录"
+    if [ "$MODE" = apply ]; then backup "$src"; fi
+    return 0
+  fi
+  if exists "$dst"; then
+    report "并入" "$src" "$dst"
+    if [ "$MODE" = apply ]; then
+      if [ -d "$src" ]; then
+        mkdir -p "$dst"
+        cp -a -u -- "$src/." "$dst/"
+      fi
+      backup "$src"
+    fi
+  else
+    report "移动" "$src" "$dst"
+    if [ "$MODE" = apply ]; then
+      mkdir -p "$(dirname "$dst")"
+      mv -- "$src" "$dst"
+    fi
+  fi
+}
+
+retire() {
+  local src=$1 reason=$2
+  exists "$src" || return 0
+  report "清理" "$src" "$reason"
+  if [ "$MODE" = apply ]; then backup "$src"; fi
+}
+
+# 被 XDG 侧同名文件接管后，$HOME 顶层这份就是死文件；接管者缺失时不动它。
+retire_if_shadowed() {
+  local src=$1 counterpart=$2
+  exists "$src" || return 0
+  if exists "$counterpart"; then
+    retire "$src" "已由 ${counterpart#"$HOME"/} 接管"
+  else
+    note "保留" "$src" "缺少 ${counterpart#"$HOME"/}，跳过"
+  fi
+}
+
+check_var() {
+  local var=$1 want=$2 got
+  got=$(printenv "$var" || true)
+  if [ -z "$got" ]; then
+    warn "$var 未设置，应用会继续写回 \$HOME（先 blue home 并重新登录）"
+  elif [ "$got" != "$want" ]; then
+    warn "$var=$got 与迁移目标 $want 不一致，按迁移目标执行"
+  fi
+}
+
+plan_moves() {
+  check_var CARGO_HOME "$xdg_data/cargo"
+  check_var CLAUDE_CONFIG_DIR "$xdg_config/claude"
+  check_var CODEX_HOME "$xdg_config/codex"
+  check_var CUA_DRIVER_RS_HOME "$xdg_config/cua-driver"
+  check_var GNUPGHOME "$xdg_data/gnupg"
+  check_var GRADLE_USER_HOME "$xdg_data/gradle"
+  check_var IPYTHONDIR "$xdg_config/ipython"
+  check_var JUPYTER_DATA_DIR "$xdg_data/jupyter"
+  check_var MYSQL_HISTFILE "$xdg_state/mysql_history"
+  check_var PUB_CACHE "$xdg_cache/pub"
+  check_var RUSTUP_HOME "$xdg_data/rustup"
+
+  migrate "$HOME/.claude" "$xdg_config/claude"
+  migrate "$HOME/.codex" "$xdg_config/codex"
+  migrate "$HOME/.cua-driver" "$xdg_config/cua-driver"
+  migrate "$HOME/.gnupg" "$xdg_data/gnupg"
+  migrate "$HOME/.gradle" "$xdg_data/gradle"
+  migrate "$HOME/.ipython" "$xdg_config/ipython"
+  migrate "$HOME/.jupyter" "$xdg_config/jupyter"
+  migrate "$HOME/.mysql_history" "$xdg_state/mysql_history"
+  migrate "$HOME/.pub-cache" "$xdg_cache/pub"
+
+  # .pi 旧布局把配置根嵌在 agent/ 下，直接并会并成 .config/pi/agent。
+  if exists "$HOME/.pi"; then
+    report "并入" "$HOME/.pi/agent" "$xdg_config/pi"
+    if [ "$MODE" = apply ]; then
+      mkdir -p "$xdg_config/pi"
+      cp -a -u -- "$HOME/.pi/agent/." "$xdg_config/pi/"
+      backup "$HOME/.pi"
+    fi
+  fi
+  migrate "$HOME/.rustup" "$xdg_data/rustup"
+  migrate "$HOME/.wget-hsts" "$xdg_cache/wget-hsts"
+
+  retire_if_shadowed "$HOME/.claude.json" "$xdg_config/claude/.claude.json"
+  retire_if_shadowed "$HOME/.gitconfig" "$xdg_config/git/config"
+  retire_if_shadowed "$HOME/.gitignore" "$xdg_config/git/ignore"
+  retire_if_shadowed "$HOME/.atuin" "$xdg_data/atuin"
+
+  plan_cargo
+}
+
+# 只有 registry 值得合并；bin/ 是 rustup 代理软链，会顶掉 $CARGO_HOME/bin 里的真实 cargo。
+plan_cargo() {
+  exists "$HOME/.cargo" || return 0
+  migrate "$HOME/.cargo/registry" "$xdg_data/cargo/registry"
+  if [ -f "$HOME/.cargo/bin/rustup" ]; then
+    migrate "$HOME/.cargo/bin/rustup" "$xdg_data/cargo/bin/rustup"
+  fi
+  retire "$HOME/.cargo/bin" "rustup 代理软链，目标目录已有真实 cargo"
+  retire "$HOME/.cargo/env" "rustup 生成的 PATH 脚本，指向旧路径"
+  retire "$HOME/.cargo/env.fish" "同上"
+  retire "$HOME/.cargo/.global-cache" "cargo 缓存锁文件，目标目录已有"
+  retire "$HOME/.cargo/.package-cache" "同上"
+  retire "$HOME/.cargo/.package-cache-mutate" "同上"
+  if exists "$HOME/.cargo"; then
+    report "清理" "$HOME/.cargo" "内容已分别并入 $xdg_data/cargo 与备份"
+    if [ "$MODE" = apply ]; then rmdir "$HOME/.cargo" 2>/dev/null || true; fi
+  fi
+}
+
+plan_cleanup() {
+  retire "$HOME/.claude.json.lock" "配置目录接管后的残留锁文件"
+  retire "$HOME/.zcompdump" "zsh 完成缓存，compinit 下次运行会重建"
+  retire "$HOME/.dbus" "dbus-launch 在无 XDG_RUNTIME_DIR 时的残留"
+  retire "$HOME/.eclipse" "Eclipse 未安装，只剩配置缓存"
+  retire "$HOME/.duckdb" "空目录，DuckDB 未安装"
+  retire "$HOME/.dbx" "空目录"
+  retire "$HOME/.cindy" "空目录，Cindy 状态在 .config/Cindy"
+  if [ -L "$HOME/.stow-package" ] && [ ! -e "$HOME/.stow-package" ]; then
+    retire "$HOME/.stow-package" "指向已迁走仓库的悬空软链"
+  fi
+  retire "$HOME/cache" "空目录，来源不明"
+  retire "$HOME/config" "空目录，来源不明"
+  retire "$HOME/data" "空目录，来源不明"
+}
+
+# rustup 目录挪走后，~/.local/bin 里指向旧路径的软链会悬空。
+repoint_rustup_links() {
+  local old=$HOME/.rustup new=$xdg_data/rustup link target
+  if [ "$old" = "$new" ] || [ ! -d "$HOME/.local/bin" ]; then
+    return 0
+  fi
+  if [ ! -d "$old" ] && [ ! -d "$new" ]; then
+    return 0
+  fi
+  for link in "$HOME/.local/bin"/*; do
+    [ -L "$link" ] || continue
+    target=$(readlink "$link")
+    case $target in
+      "$old"/*)
+        report "改链" "$link" "${new}${target#"$old"}"
+        if [ "$MODE" = apply ]; then
+          ln -sfn -- "${new}${target#"$old"}" "$link"
+        fi
+        ;;
+    esac
+  done
+}
+
+plan_keep() {
+  cat <<'EOF'
+
+以下条目上游写死 $HOME 或不提供开关，脚本不动它们：
+  .android         Android SDK 的 adb 密钥（adb 1.0.36 不读 ANDROID_USER_HOME）
+  .var             Flatpak 的每应用数据，flatpak 无重定位开关
+  .pki             NSS 证书库，Chromium 系固定 $HOME/.pki
+  .mozilla         Firefox 原生消息宿主清单
+  .java            JDK 字体缓存，路径由 user.home 决定
+  .dartServer      Dart 分析服务器缓存
+  .dart-tool       Flutter/Dart 遥测与配置
+  .minecraft       Astral Sorcery 等模组直接写 $HOME
+  .i18nupdatemod   I18nUpdateMod 语言包缓存
+  .qoder-cn        Qoder 数据目录
+  .codebuddy       CodeBuddy 日志与诊断
+  .cromma-bees     crommacode 账户与缓存
+  .eta             Eta 客户端数据
+  .orca            Orca 的 agent 钩子
+  .officecli       officecli 配置
+  .mylogin.cnf     MariaDB 客户端写死 $HOME，无环境变量开关
+  .authinfo.gpg    Emacs auth-sources 默认路径
+  .sys1og.conf     来源不明的二进制小文件，人工确认后再删
+  .Xdefaults       Guix 的 %default-xdefaults 部署位
+  .guile           Guile 交互式 init 文件，固定 $HOME
+  .face / .ssh     AccountsService 头像与 OpenSSH 目录
+  .bashrc / .zshrc / .profile   shell 启动文件
+  wps-migration-20261201/       迁移留档，人工确认后归档到 Documents
+EOF
+}
+
+printf 'XDG 迁移（%s）\n\n' "$([ "$MODE" = apply ] && echo 执行 || echo 试运行)"
+plan_moves
+repoint_rustup_links
+plan_cleanup
+plan_keep
+
+if [ "$COUNT" -eq 0 ]; then
+  printf '\n没有待处理条目。\n'
+  exit 0
+fi
+if [ "$MODE" = apply ]; then
+  printf '\n完成 %d 项，备份在 %s\n' "$COUNT" "$BACKUP_ROOT"
+else
+  printf '\n计划 %d 项。确认后加 --apply 执行。\n' "$COUNT"
+fi
