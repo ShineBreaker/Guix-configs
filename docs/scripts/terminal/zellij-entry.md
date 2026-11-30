@@ -70,15 +70,34 @@ zellij-entry --plan DIR   # 只输出决策 resume:<name>|create:<name>（排障
 
 ## zellij 配置要点（`~/.config/zellij/config.kdl`）
 
-| 键                                | 值          | 原因                                                                                     |
-| --------------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| `default_mode`                    | `"locked"`  | 按键直通 shell，zellij 不抢键。Ctrl+g 解锁进入 modal 键位，再按锁回。**值必须带引号**，裸 `locked` 是 KDL 解析错误 |
-| `pane_frames`                     | `false`     | 容器无边框                                                                               |
-| `default_layout`                  | `"compact"` | 最小提示行，接近纯终端                                                                   |
-| `show_setup_screen`               | `false`     | 安装向导会抢占首个会话输入焦点（`show_startup_tips` 管不住它）                           |
-| `support_kitty_keyboard_protocol` | `true`      | 内层程序可启用 kitty 协议第 1 级（消歧义）                                               |
-| `copy_command`                    | `"wl-copy"` | 复制直写 wayland 剪贴板                                                                  |
-| `session_serialization`           | `true`      | 占用检测依赖 session_index.sqlite                                                        |
+| 键                                | 值                | 原因                                                                                     |
+| --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `default_mode`                    | `"locked"`        | 按键直通 shell，zellij 不抢键。**值必须带引号**，裸 `locked` 是 KDL 解析错误 |
+| `keybinds preset`                 | `"unlock-first"`  | Ctrl+g 解锁后按一次模式键做事，做完自动锁回，不需要手动再锁；F12 overlay 绑定底栏显隐 |
+| `hidden_bars_notification`        | `false`           | hide-bars 不再每次弹「Bars hidden」通知（接入层会频繁触发） |
+| `pane_frames`                     | `false`           | 容器无边框                                                                               |
+| `default_layout`                  | `"compact"`       | 最小提示行，接近纯终端                                                                   |
+| `show_setup_screen`               | `false`           | 安装向导会抢占首个会话输入焦点（`show_startup_tips` 管不住它）                           |
+| `support_kitty_keyboard_protocol` | `true`            | 内层程序可启用 kitty 协议第 1 级（消歧义）                                               |
+| `copy_command`                    | `"wl-copy"`       | 复制直写 wayland 剪贴板                                                                  |
+| `session_serialization`           | `true`            | 占用检测依赖 session_index.sqlite                                                        |
+
+## 底栏显隐体系
+
+三层互补，覆盖「平时不占视线、按前缀才出现、需要详情能唤出」：
+
+1. **默认隐藏**：`zellij-entry` 在 create 路径对新 session 执行 `zellij action hide-bars`（同步一次 + fork 双重脱离 watcher 轮询 4 秒兜底 server 就绪竞态）。隐藏状态属于 session 生命周期，F12 打开后再 detach/attach 不会丢失——所以 resume 路径不重复隐藏，尊重用户现场。
+2. **按前缀浮现**：zellij 原生 mode-hints——bars 隐藏状态下切到任何非 locked 模式时，底部浮出小号提示层显示当前模式的按键（如 `NORMAL` 层列出 `p Pane / t Tab / r Resize…`）。这正是「按下前缀键才显示」的官方实现，无需任何编排。锁回 locked 即消失。
+3. **F12 显式开关**：locked 模式内直接 `ToggleBars`（不经过 modal 切换），唤出完整底栏查看详细键位与 session 状态，再按收回。F12 在 fish 与常见 CLI 中无人占用。
+
+**底栏的 `LOCKED` / `NORMAL` / `PANE` 字样**是当前输入模式指示：`LOCKED` 表示按键直通 shell（zellij 不响应任何键）；按 Ctrl+g 解锁后进入 `NORMAL`，此时按一次模式键（`p`/`t`/`o`…）进入对应模式做事并自动锁回。这不是「锁定不能操作」，而是容器形态的默认安全态。
+
+## 排障要点
+
+- **`zellij action dump-screen` 只导出 pane 内容，不含 UI 层**（底栏/mode-hints/通知都在 UI 层）。验证 UI 行为必须用终端模拟器（pyte）渲染原始输出流，正则 strip ANSI 会丢 popup 层内容。
+- **mode-hints 只在 bars 隐藏时浮现**（`mode_hints_wanted` 要求 `hidden_bars` 非空）。bars 可见时 Ctrl+g 的模式变化体现在底栏文字上。
+- **watcher 的双重 fork**：第一重子进程立即退出，孙进程脱离 fish 的被等待关系，避免 fish 进程表残留僵尸；输出全进 /dev/null。
+- **`ToggleBars` 语义**：任何 bar 隐藏时先全显，全显时按名隐藏。F12 在其上叠加一层「开/关」直觉即可，不要试图把显隐编排进 Ctrl+g——unlock-first 的自动锁回路径太多，会产生状态歪斜。
 
 ## 已知边界
 

@@ -174,9 +174,50 @@
               (cons 'create
                     (if (= n 1) base (format #f "~a-~a" base n))))))))
 
+;;; ---------- 底栏初始化 ----------
+;; 新建的 session 底栏默认隐藏（F12 可随时唤出，mode-hints 在 modal 键按下时自动浮现）。
+;; 隐藏状态属于 session 生命周期：用户 F12 打开后再 detach/attach，状态保留——
+;; 因此只在 create 路径初始化，resume 不动用户现场。
+;;
+;; 竞态：attach -c 时 server 需要几百毫秒就绪，同步一次 hide-bars 多半失败；
+;; 为此 fork 一个双重脱离的 watcher 轮询补刀（至多 4 秒），成功或超时即退出。
+;; watcher 输出一律进 /dev/null，绝不污染终端。
+
+(define (hide-bars-once name)
+  (zero? (status:exit-val
+          (system* zellij-bin "-s" name "action" "hide-bars"))))
+
+(define (spawn-hide-bars-watcher name)
+  (let ((pid (primitive-fork)))
+    (when (zero? pid)
+      ;; 第一重 fork 的子进程立刻退出，让孙进程脱离本进程的被等待关系
+      (let ((pid2 (primitive-fork)))
+        (if (zero? pid2)
+            (catch #t
+              (lambda ()
+                (let ((nullfd (open-fdes "/dev/null" O_WRONLY)))
+                  (dup2 nullfd 1)
+                  (dup2 nullfd 2)
+                  (close-fdes nullfd))
+                (let loop ((n 0))
+                  (when (< n 40)
+                    (if (hide-bars-once name)
+                        (primitive-exit 0)
+                        (begin (usleep 100000) (loop (1+ n))))))
+                (primitive-exit 1))
+              (lambda _ (primitive-exit 1)))
+            (primitive-exit 0))))))
+
+(define (init-hidden-bars name)
+  ;; 同步先试一次（session 已存在并存活时直接生效，零闪现），watcher 兜底竞态。
+  (hide-bars-once name)
+  (spawn-hide-bars-watcher name))
+
 ;;; ---------- 入口 ----------
 
 (define (attach name create?)
+  (when create?
+    (init-hidden-bars name))
   (let ((st (if create?
                 (system* zellij-bin "attach" "-c" name)
                 (system* zellij-bin "attach" name))))

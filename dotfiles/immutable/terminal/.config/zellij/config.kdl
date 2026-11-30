@@ -21,9 +21,9 @@
 //   - copy_command wl-copy：复制直写 Wayland 剪贴板，
 //     不走 OSC52 多跳（实测 OSC52 也可透传，但直连更可靠）。
 //
-// 键位：locked 模式下唯一生效的 zellij 键是 Ctrl+g（解锁）。
-// 解锁后常用：Ctrl+p n（新 pane）/ Ctrl+t n（新 tab）/ Ctrl+o d（detach）。
-// 完整键位表见 zellij 官方文档，本仓库不维护副本。
+// 键位：locked 模式下 zellij 只响应两键——Ctrl+g（解锁）与 F12（底栏显隐）。
+// 解锁后按一次模式键做事并自动锁回：p（pane 系列）/ t（tab）/ n（resize）/
+// o（session，d 为 detach）/ q（quit）。完整键位见 settings 屏（Ctrl+g 后按 ?）。
 // =============================================================================
 
 default_mode "locked"
@@ -35,6 +35,21 @@ support_kitty_keyboard_protocol true
 copy_command "wl-copy"
 copy_on_select true
 session_serialization true
+
+// 底栏显隐体系（配合 zellij-entry 的 hide-bars 初始化，见 scripts/zellij-entry）：
+//   - 平时：底栏隐藏，终端是纯 shell 视图。
+//   - 按下 Ctrl+g 或进入任何 modal 模式：mode-hints 弹出层自动浮现，
+//     显示当前模式可用的模式键——这就是「按下前缀键才显示」的原生实现。
+//   - F12：显式切换完整底栏（查看详细键位提示用）。locked 模式内直发生效，
+//     不经过 modal 切换。F12 在 fish/常见 CLI 中无人占用。
+// unlock-first preset 的语义：Ctrl+g 解锁后按一次模式键（p/t/n…）做事，
+// 做完自动锁回，不需要手动再按 Ctrl+g。
+keybinds preset="unlock-first" {
+    locked {
+        bind "F12" { ToggleBars; }
+    }
+}
+hidden_bars_notification false
 
 // 容器形态不需要 zellij 的 tab/status 栏，用紧凑布局。
 // compact 布局只保留最小提示行，视觉上接近纯终端。
