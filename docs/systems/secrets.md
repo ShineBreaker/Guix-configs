@@ -80,27 +80,48 @@ source "$XDG_RUNTIME_DIR/secrets-decrypted/dotenv"
 
 ### 6. 跨机部署
 
-新机拉取仓库后只需要：
+新机先部署命令本体，再导入密钥包：
 
 ```bash
 cd <仓库根目录>  # Guix-configs 位置任意，脚本经软链自定位
 blue stow tools/secrets             # 建 ~/.local/share/keys/age 软链 + secrets 命令
+secrets import-keyring <密钥包.tar.age>   # 见下节；或手工放好 keys/age
 secrets list                        # 验证公钥已就位
 secrets decrypt example             # 应能解密回明文
 ```
 
-私钥需要**手动迁移**：
+#### 密钥包：一次口令，全部密钥
+
+散落各处的密钥材料（age 私钥、SSH、GPG、adb、atuin、Windows 序列号、明文 token）可打成一个 `age -p` 口令加密包：
 
 ```bash
-# 旧机
-scp dotfiles/mutable/tools/secrets/.local/share/keys/age user@newhost:~/.local/share/keys/age
+# 旧机（提示设置口令；口令与文件分开保存）
+secrets export-keyring ~/keyring-$(hostname -s).tar.age
 
 # 新机
-chmod 600 ~/.local/share/keys/age
-secrets list                        # 应看到私钥已就位
+secrets import-keyring ~/keyring-<host>.tar.age
 ```
 
-也可以用物理介质或 `gpg --symmetric` 中转，具体看威胁模型。
+- 包内是 tar 流经管道直接加密，明文不落盘。
+- 导入默认拒绝覆盖已存在路径；确认后加 `--force`，冲突项先备份到 `~/.keyring-backup-<时间戳>/`。
+- 导入后自动归一位宽：`~/.ssh`/`~/.gnupg` 700，私钥 600。
+- 成员路径带 `/` 或以 `..` 开头时拒绝解包，防恶意 tar 越界。
+
+口令包应放在与口令分离的位置（如 KeePass 库），两者合起来才是全部密钥。
+
+#### WiFi 连接
+
+`/etc/NetworkManager/system-connections/` 持久在 `@etc/NetworkManager` 子卷，新盘是空的。把本机连接收成密文，装机时渲染回去：
+
+```bash
+# 旧机（需 root 读连接文件）
+sudo secrets wifi-capture                     # → wifi-connections.age
+
+# 装机时（Live 环境，age 私钥随密钥包导入后）
+secrets wifi-render /mnt/etc/NetworkManager/system-connections
+```
+
+渲染出的 `.nmconnection` 为 600，新机首次开机自动连网，省掉 `nmtui` 一轮手输。
 
 ## 关键约束
 
