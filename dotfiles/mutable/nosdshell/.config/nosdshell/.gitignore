@@ -1,0 +1,9 @@
+# nosdshell 运行时写出的文件，源代码中不存在
+colors.json
+plugins.json
+*.bak-*
+*.corrupt-*
+
+# 插件与配色方案均为程序下载物，不随仓库分发
+plugins/
+colorschemes/

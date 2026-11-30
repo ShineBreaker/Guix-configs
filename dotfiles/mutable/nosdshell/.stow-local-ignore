@@ -1,0 +1,4 @@
+# 仓库文档不部署到 ~/.config/nosdshell
+AGENTS.md
+\.git$
+\.gitignore$
