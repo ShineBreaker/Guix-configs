@@ -29,7 +29,6 @@
 | `jdk.fish`                        | `jdk`                           | `set` / `current` 子命令；`set` 补版本候选 `8 11 17 21 25`                   |
 | `jrun.fish`                       | `jrun`                          | 动态补 `bin/*.class` 的 basename                                             |
 | `keepassxc-credential-setup.fish` | `keepassxc-credential-setup`    | `status` / `init` / `update` / `callers` 四个子命令                          |
-| `quicktui-server.fish`            | `quicktui-server`（外部二进制） | 两层子命令；`serve` 补旗标。上游无补全，清单摘自 `--help`                    |
 | `retry.fish`                      | `retry`                         | 参数即被重试命令（`__fish_complete_subcommand`）                             |
 | `run.fish`                        | `run`                           | `__run_complete` 按目录构建文件转发 `complete -C`（maak / blue / just）      |
 | `screen-off.fish`                 | `screen-off`                    | 可选秒数候选 `3 5 10 30`                                                     |

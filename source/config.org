@@ -1234,7 +1234,7 @@ Btrfs 子卷与 =bind-mount= 挂载会被 GLib 判定为「系统内部挂载」
 
 无线网卡连接状态变化时，NetworkManager 会以 root 身份调用 =/etc/NetworkManager/dispatcher.d/10-trusted-ssid= ，并通过参数传入 =<接口名> <action>= 、通过环境变量传入 =CONNECTION_ID= （NM Profile 名称）：
 
-- *动态集合切换* :: 仅处理无线接口（存在 =/sys/class/net/$IFACE/wireless= ，有线与虚拟接口直接退出）。在 ~up~ 事件下，脚本在内存管道中解密 =wifi-trust.age= 并精确匹配 =CONNECTION_ID= ，命中则将无线接口加入 nftables 的 =trusted_ifaces= 集合；未命中或触发 ~down~ 事件时立即从集合中移除。该集合只用于向主机代理、SSH 和 QuickTUI 等明确端口提供入站访问，不放行整接口的全部端口。
+- *动态集合切换* :: 仅处理无线接口（存在 =/sys/class/net/$IFACE/wireless= ，有线与虚拟接口直接退出）。在 ~up~ 事件下，脚本在内存管道中解密 =wifi-trust.age= 并精确匹配 =CONNECTION_ID= ，命中则将无线接口加入 nftables 的 =trusted_ifaces= 集合；未命中或触发 ~down~ 事件时立即从集合中移除。该集合只用于向主机代理、SSH 等明确端口提供入站访问，不放行整接口的全部端口。
 - *安全降级与日志* :: 私钥或密文不可读时一律按「不可信网络」处理（移出集合），不阻断正常联网；运行日志输出至 stderr，可按 =trusted-ssid:= 前缀在 =/var/log/messages= 中检索。
 
 #+NAME: nm-dispatcher-trusted-connection
@@ -1458,7 +1458,7 @@ parameter-problem
 ip6 nexthdr ipv6-icmp accept
 
 iifname "tailscale0" tcp dport { 22, 3080 } accept
-iifname @trusted_ifaces tcp dport { 22, 3080, 8022 } accept
+iifname @trusted_ifaces tcp dport { 22, 3080 } accept
 # 虚拟接口只放行其 DHCP/DNS 入口，不把主机全部监听端口暴露给 guest。
 iifname "virbr0" udp dport { 53, 67 } accept
 iifname "virbr0" udp sport 68 udp dport 67 accept
