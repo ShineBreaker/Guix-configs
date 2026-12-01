@@ -7,7 +7,7 @@
 
 configuration {
     show-icons: false;
-    font: "Sarasa Mono SC 11";
+    font: "Sarasa Mono SC Nerd Font 11";
 }
 
 * {
@@ -18,7 +18,7 @@ configuration {
 
     margin:     2;
     text-color: @fg;
-    font:       "Sarasa Mono SC 11";
+    font:       "Sarasa Mono SC Nerd Font 11";
 
     bg:         #131315CC;
 }
