@@ -3712,7 +3712,7 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
 :CUSTOM_ID: home-font
 :END:
 
-扩展 Fontconfig 字体搜索目录与全局回退顺序：无衬线用 =Sarasa Gothic SC Nerd Font= ，衬线用 =LXGW Neo ZhiSong= ，等宽用 =Maple Mono NF CN= （ =Sarasa Mono SC Nerd Font= 兜底），Emoji 用 =Noto Color Emoji= 。另为点名旧家族名（不带 Nerd 后缀）的应用保留兼容别名，把它们导向对应的 Nerd 家族。额外目录仅保留 =/run/current-system/profile/share/fonts= 供无 =XDG_DATA_DIRS= 的进程使用（ =~/.local/share/fonts= 由 fontconfig 默认 ~<dir prefix="xdg">fonts</dir>~ 覆盖，无需列举）。
+扩展 Fontconfig 字体搜索目录与全局回退顺序：无衬线用 =Sarasa Gothic SC Nerd Font= ，衬线用 =LXGW Neo ZhiSong= ，等宽用 =Maple Mono NF CN= （ =Sarasa Mono SC Nerd Font= 兜底），Emoji 用 =Noto Color Emoji= 。点名字体的应用（GTK / Qt 设置）直接写带 =Nerd Font= 后缀的家族名，不再依赖旧名兼容别名。额外目录仅保留 =/run/current-system/profile/share/fonts= 供无 =XDG_DATA_DIRS= 的进程使用（ =~/.local/share/fonts= 由 fontconfig 默认 ~<dir prefix="xdg">fonts</dir>~ 覆盖，无需列举）。
 
 #+NAME: font-services
 #+begin_src scheme
@@ -3728,20 +3728,7 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
                                 (alias (family "monospace")
                                        (prefer (family ,"Maple Mono NF CN")
                                                (family ,"Sarasa Mono SC Nerd Font")
-                                               (family ,emoji)))
-                                ;; 兼容点名旧家族名的应用（如 Orca 原生菜单写死
-                                ;; "等距更纱黑体 SC"）：Nerd 包不带旧名，没有别名
-                                ;; 时这些应用找不到字体、整行文字消失。
-                                (alias (family "Sarasa Mono SC")
-                                       (prefer (family ,"Sarasa Mono SC Nerd Font")))
-                                (alias (family "等距更纱黑体 SC")
-                                       (prefer (family ,"Sarasa Mono SC Nerd Font")))
-                                (alias (family "Sarasa Gothic SC")
-                                       (prefer (family ,"Sarasa Gothic SC Nerd Font")))
-                                (alias (family "更纱黑体 SC")
-                                       (prefer (family ,"Sarasa Gothic SC Nerd Font")))
-                                (alias (family "emoji")
-                                       (prefer (family ,emoji))))))))
+                                               (family ,emoji))))))))
 #+end_src
 
 * Live ISO
