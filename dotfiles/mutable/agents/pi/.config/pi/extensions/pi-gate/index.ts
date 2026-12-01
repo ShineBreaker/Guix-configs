@@ -5,28 +5,24 @@
 /**
  * pi-gate — Pi Authority Boundary Extension（协议适配器）
  *
- * 判定语义全部在 ~/.config/agents/gate-core.sh（决策核，规则源为两级
- * anchors.json 的 ratchet 合并：全局 ~/.config/agents/anchors.json +
+ * 判定语义全部在 ~/.agents/gate-core.sh（决策核，规则源为两级
+ * anchors.json 的 ratchet 合并：全局 ~/.agents/anchors.json +
  * 项目 <root>/.agents/anchors.json）。本扩展只做 Pi tool_call 协议转换：
  *   - BLOCK / SENSITIVE → { block: true, reason } + notify error
  *   - REWRITTEN         → mutate event.input.command（Pi 支持改写）
  *   - RM_HINT / NOTES / REDIRECT / HINT → notify info（非阻塞）
  *
- * 决策核缺失或执行异常时：sudo 子串保底拦截 + logLoadError 留痕，其余放行
- * （与 zcode / hermes / DSH 适配器的降级策略一致）。
- *
- * 姊妹适配器：
- *   - dotfiles/mutable/agents/zcode/.zcode/hooks/{bash,edit}-gate.sh
- *   - dotfiles/mutable/agents/hermes/.local/share/hermes/plugins/gate/__init__.py
- *   - dotfiles/mutable/agents/dsh/.local/share/dsh/profiles/agent-extensions/gate.js
+ * 决策核缺失或执行异常时：sudo 子串保底拦截 + logLoadError 留痕，其余放行。
+ * 注意：降级是静默的——gate-core 路径写错时整个护栏形同虚设，
+ * 改路径或迁移部署位后必须用一条 frozen 命令实测拦截生效。
  */
 
-import { appendFileSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const GATE_CORE = join(homedir(), ".config", "agents", "gate-core.sh");
+const GATE_CORE = join(homedir(), ".agents", "gate-core.sh");
 // 人工总开关（固定路径，见 docs/scripts/gate-core.md §设计决策与不变量；
 // 创建/删除须 sudo，agent 恒冻 sudo 故自己打不开；重启自动清空）。须在
 // 核缺失保底之前检查；暂停时静默放行——不发任何提示，与护栏不存在时表现一致。
@@ -43,7 +39,7 @@ function gatePaused(): boolean {
 const LOG_FILE = join(
   homedir(),
   ".config",
-  "omp",
+  "pi",
   "extensions",
   ".load-errors.log",
 );
@@ -51,10 +47,15 @@ const LOG_FILE = join(
 export function logLoadError(ext: string, where: string, err: unknown): void {
   const msg =
     err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
-  appendFileSync(
-    LOG_FILE,
-    `[${new Date().toISOString()}] [${ext}] ${where}: ${msg}\n`,
-  );
+  try {
+    mkdirSync(dirname(LOG_FILE), { recursive: true });
+    appendFileSync(
+      LOG_FILE,
+      `[${new Date().toISOString()}] [${ext}] ${where}: ${msg}\n`,
+    );
+  } catch {
+    // 留痕本身失败不再扩散：日志写不进也不能炸掉扩展加载
+  }
 }
 
 interface Verdict {

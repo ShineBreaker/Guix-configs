@@ -2,43 +2,48 @@
 //
 // SPDX-License-Identifier: MIT
 
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-// ─── 加载错误日志（omp 默认静默吞掉扩展错误，这里显式留痕）────────────────────
+// ─── 加载错误日志（pi 默认静默吞掉扩展错误，这里显式留痕）────────────────────
 const LOG_FILE = join(
   homedir(),
   ".config",
-  "omp",
+  "pi",
   "extensions",
   ".load-errors.log",
 );
 function logLoadError(ext: string, where: string, err: unknown): void {
   const msg =
     err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
-  appendFileSync(
-    LOG_FILE,
-    `[${new Date().toISOString()}] [${ext}] ${where}: ${msg}\n`,
-  );
+  try {
+    mkdirSync(dirname(LOG_FILE), { recursive: true });
+    appendFileSync(
+      LOG_FILE,
+      `[${new Date().toISOString()}] [${ext}] ${where}: ${msg}\n`,
+    );
+  } catch {
+    // 留痕本身失败不再扩散：日志写不进也不能炸掉扩展加载
+  }
 }
 
 /**
- * 定位 omp 配置根（~/.config/omp）。
+ * 定位 pi 配置根（~/.config/pi）。
  *
- * omp 18 没有把配置路径 API 暴露给扩展运行时，这里按 omp 内部解析顺序定位：
- * PI_CONFIG_DIR 是「home 下相对目录名」（fish conf.d 设为 .config/omp），
- * 必须 resolve(homedir(), ...) 绝对化——直接 join 会相对 cwd 解析。
- * global-context.json / mcp.json / agent.db 等均直接位于配置根，
- * 不存在 agent/ 子目录层（旧注释假设 `<config root>/agent` 是错的，
- * 那曾导致 loadConfig 永远找不到配置、注入整体休眠）。
+ * pi 没有把配置路径 API 暴露给扩展运行时，这里按 pi 的解析顺序定位：
+ * PI_CONFIG_DIR 可覆盖默认位置；未设时用户配置在 ~/.config/pi
+ * （stow 部署位，global-context.json / mcp.json / settings.json 均直接位于
+ * 配置根，不存在 agent/ 子目录层）。
+ * 注意 PI_CODING_AGENT_DIR 不是用户配置根——Cindy 等宿主会把它指向运行时
+ * 临时目录，不能用作 fallback。
  */
-function getOmpConfigDir(): string {
+function getPiConfigDir(): string {
   return resolve(
     homedir(),
-    process.env.PI_CONFIG_DIR || join(".config", "omp"),
+    process.env.PI_CONFIG_DIR || join(".config", "pi"),
   );
 }
 
@@ -46,13 +51,12 @@ function getOmpConfigDir(): string {
  * global-context extension
  *
  * 使用 before_agent_start hook 将上下文文件注入系统提示词。
- * 注入文件列表由决策核 ~/.config/agents/context-select.sh 统一裁决
- * （--platform omp + 当前会话 cwd 门控），本扩展只做协议适配与预算控制，
- * 与 zcode / pi / hermes / DSH 端共享同一注入映射表。selector 缺失或执行
- * 失败时降级为扫描默认 context 目录全量注入（部署是渐进的，扩展可能
- * 先于 selector 的 blue home 上线）。
+ * 注入文件列表由决策核 ~/.agents/context-select.sh 统一裁决
+ * （--platform pi + 当前会话 cwd 门控），本扩展只做协议适配与预算控制。
+ * selector 缺失或执行失败时降级为扫描 contextDir 全量注入（部署是渐进的，
+ * 扩展可能先于 selector 的 blue home 上线）。
  *
- * 配置（<omp 配置根>/global-context.json，扩展自管——omp 的 ExtensionAPI
+ * 配置（<pi 配置根>/global-context.json，扩展自管——pi 的 ExtensionAPI
  * 不提供配置读取接口）：
  *   - enabled: boolean       — 显式启用/禁用（默认：有配置时启用）
  *   - separator: string      — 文件之间的分隔符（默认 \n\n）
@@ -62,15 +66,22 @@ function getOmpConfigDir(): string {
  */
 
 // ─── 决策核 selector ──────────────────────────────────────────────────────────
-// 纯字面量路径（blue home 部署位，源在仓库 immutable 轨）：不经 homedir()/
-// 环境变量推导，程序选择是编译期固定的
-const SELECTOR_BIN = "/home/brokenshine/.config/agents/context-select.sh";
-// 降级扫描目录：selector 内置的默认 context 目录（$XDG_CONFIG_HOME/agents/context）
-const DEFAULT_CONTEXT_DIR = resolve(
-  process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
-  "agents",
-  "context",
-);
+// 部署位（blue home 部署，源在仓库 immutable 轨）：agents 基础设施的
+// 决策核与 context 目录都在 ~/.agents/ 下
+const SELECTOR_BIN = join(homedir(), ".agents", "context-select.sh");
+// 降级扫描目录默认值：contextDir 配置可覆盖（支持 ~ 与 $XDG_CONFIG_HOME 记号）
+const DEFAULT_CONTEXT_DIR = join(homedir(), ".agents", "context");
+
+/** 展开 contextDir 配置中的 ~ 与 $XDG_CONFIG_HOME 记号。 */
+function expandContextDir(dir: string): string {
+  let out = dir;
+  if (out.startsWith("~/")) out = join(homedir(), out.slice(2));
+  out = out.replace(
+    /\$XDG_CONFIG_HOME/g,
+    process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
+  );
+  return resolve(out);
+}
 
 /**
  * 将 content blocks 数组转为可读文本
@@ -148,6 +159,8 @@ function formatBytes(bytes: number): string {
 
 interface GlobalContextConfig {
   enabled?: boolean;
+  /** 降级扫描目录（selector 不可用时），默认 ~/.agents/context。 */
+  contextDir?: string;
   separator?: string;
   maxFiles?: number;
   maxBytesPerFile?: number;
@@ -157,15 +170,15 @@ interface GlobalContextConfig {
 /**
  * 读取 global-context 自身配置
  *
- * omp 的 ExtensionAPI 不提供配置读取接口（无 pi.config / pi.getConfig），
- * 扩展需自管配置文件。本扩展读 <omp 配置根>/global-context.json
- * （getOmpConfigDir() 即配置根，无 agent/ 子目录层）。
- * 兼容旧 pi：若 config.yml 不存在，回退读 settings.json 的 globalContext 字段。
+ * pi 的 ExtensionAPI 不提供配置读取接口（无 pi.config / pi.getConfig），
+ * 扩展需自管配置文件。本扩展读 <pi 配置根>/global-context.json
+ * （getPiConfigDir() 即配置根，无 agent/ 子目录层）。
+ * 若独立配置文件不存在，回退读 settings.json 的 globalContext 字段。
  */
 function loadConfig(): GlobalContextConfig | undefined {
-  const configRoot = getOmpConfigDir();
+  const configRoot = getPiConfigDir();
   const candidates = [
-    join(configRoot, "global-context.json"), // omp：独立配置文件（推荐）
+    join(configRoot, "global-context.json"), // 独立配置文件（推荐）
     join(configRoot, "settings.json"), // 旧 pi：settings.json 内嵌字段（向后兼容）
   ];
 
@@ -200,8 +213,8 @@ function runContextSelector(cwd: string): string[] | undefined {
   try {
     // 字面量路径内联于此：Mimosa 候选片段自含可判定的固定程序选择
     res = spawnSync(
-      "/home/brokenshine/.config/agents/context-select.sh",
-      ["--platform", "omp", "--cwd", cwd],
+      SELECTOR_BIN,
+      ["--platform", "pi", "--cwd", cwd],
       { encoding: "utf8", timeout: 10_000 },
     );
   } catch (err) {
@@ -228,17 +241,23 @@ function runContextSelector(cwd: string): string[] | undefined {
 /**
  * 降级路径：按名排序扫描默认 context 目录（selector 未部署时的现状行为）。
  */
-async function scanDefaultContextDir(maxFiles: number): Promise<string[]> {
+async function scanDefaultContextDir(
+  maxFiles: number,
+  contextDir?: string,
+): Promise<string[]> {
+  const dir = contextDir
+    ? expandContextDir(contextDir)
+    : DEFAULT_CONTEXT_DIR;
   let entries: string[];
   try {
-    entries = await readdir(DEFAULT_CONTEXT_DIR);
+    entries = await readdir(dir);
   } catch {
     return [];
   }
   return entries
     .filter((f) => f.endsWith(".md"))
     .sort()
-    .map((f) => resolve(DEFAULT_CONTEXT_DIR, f))
+    .map((f) => resolve(dir, f))
     .slice(0, Math.max(0, maxFiles));
 }
 
@@ -258,7 +277,10 @@ async function resolveInjectionFiles(
       via: "selector",
     };
   }
-  return { paths: await scanDefaultContextDir(maxFiles), via: "fallback" };
+  return {
+    paths: await scanDefaultContextDir(maxFiles, config.contextDir),
+    via: "fallback",
+  };
 }
 
 /**
@@ -293,7 +315,7 @@ export default function (pi: any) {
     return factoryBody(pi);
   } catch (err) {
     logLoadError("global-context", "factory", err);
-    throw err; // 重新抛出让 omp 记录到它自己的 load errors
+    throw err; // 重新抛出让 pi 记录到它自己的 load errors
   }
 }
 
@@ -373,7 +395,7 @@ function factoryBody(pi: ExtensionAPI) {
       const leafId = sm.getLeafId();
       const header = sm.getHeader();
 
-      // 旧版用模块级 buildSessionContext(entries, leafId)，但 omp 没有把该函数
+      // 旧版用模块级 buildSessionContext(entries, leafId)，但 pi 没有把该函数
       // 暴露给扩展运行时。改用 ctx.sessionManager.buildContextEntries() 拿到
       // compaction-aware 的活跃 entries，再手动投影出 messages / model / thinkingLevel。
       // buildContextEntries 同样遵循 leaf 路径 + 处理 compaction，语义等价于

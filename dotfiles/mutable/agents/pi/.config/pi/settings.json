@@ -28,7 +28,7 @@
     "git:github.com/ShineBreaker/pi-ui"
   ],
   "skills": [
-    "~/.config/agents/skills/*"
+    "~/.agents/skills/*"
   ],
   "powerline": {
     "preset": "default",
@@ -38,7 +38,7 @@
   },
   "globalContext": {
     "enabled": true,
-    "contextDir": "$XDG_CONFIG_HOME/agents/context",
+    "contextDir": "~/.agents/context",
     "maxFiles": 8,
     "maxBytesPerFile": 65536,
     "maxTotalBytes": 196608
