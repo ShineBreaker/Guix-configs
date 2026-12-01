@@ -20,7 +20,7 @@
 
 ## terminal-entry
 
-判定「当前这个终端是哪个宿主开的、该进哪个会话」，只做计算不做附着。输出单行会话名 `<kind>@<slug>`，由 `conf.d/99-terminal-entry.fish` 消费。
+判定「当前这个终端是哪个宿主开的、该进哪个会话」，只做计算不做附着。输出单行会话名 `<kind>@<slug>`，由手动调用或排障场景消费（自动接入链由 zellij 的 `zellij-entry` 承担，`conf.d/99-terminal-entry.fish` 调的是它）。
 
 ```bash
 terminal-entry            # 会话名，如 wu@Guix-configs

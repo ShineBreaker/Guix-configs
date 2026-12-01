@@ -1,6 +1,6 @@
 # RDP via dockur/windows podman 容器 — 完整案例留痕
 
-> 2026-06-28 一次 xfreerdp 失败的诊断全程。本文件是 `multi-hop-tcp-debugging` SKILL.md 的具体案例，演示方法论在真实场景里怎么落地。
+> 2026-06-28 一次 xfreerdp 失败的诊断全程。本文件是 `tcp-hops.md` 方法论的具体案例，演示它在真实场景里怎么落地。
 
 ## 环境
 

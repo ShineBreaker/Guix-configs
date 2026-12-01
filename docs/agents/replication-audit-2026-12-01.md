@@ -54,7 +54,7 @@
 
 ### P2 首启服务链（就绪度 55）
 
-连锁依赖图：`age 私钥` → `mihomo 订阅解密` → `7890 代理` → `guix-daemon 下载` → `rebuild 成功`；同时 `age 私钥` → `oo7 钥匙环自动解锁`、`wifi-trust 匹配` → `手机连电脑/QuickTUI 不被 nftables drop`。私钥不在，一切降级，且降级方式大多是**静默**的（mihomo fail-closed 退出、kanata 不匹配、ADP1 读不到按电池档）。好消息：密码哈希注入机制（`/var/lib/accounts/`）已声明化，README 装机流程第 4 步已写明。
+连锁依赖图：`age 私钥` → `mihomo 订阅解密` → `7890 代理` → `guix-daemon 下载` → `rebuild 成功`；同时 `age 私钥` → `oo7 钥匙环自动解锁`、`wifi-trust 匹配` → `手机连电脑不被 nftables drop`。私钥不在，一切降级，且降级方式大多是**静默**的（mihomo fail-closed 退出、kanata 不匹配、ADP1 读不到按电池档）。好消息：密码哈希注入机制（`/var/lib/accounts/`）已声明化，README 装机流程第 4 步已写明。
 
 ### P3 用户态与 dotfiles（就绪度 70）
 

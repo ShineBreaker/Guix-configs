@@ -73,7 +73,7 @@ mutable/
 | `tools/toolbox`        | `~/.local/bin/toolbox` + `~/.local/share/toolbox/` | 自研工具统一入口（fzf 清单），详见 [toolbox/AGENTS.md](tools/toolbox/AGENTS.md)；手册 [toolbox.md](../../docs/scripts/repo/toolbox.md)                               |
 | `tools/adhoc-services` | `~/.local/bin/adhoc-services`                      | 外部服务目录管理：扫描 `~/.local/share/adhoc-services/<名称>.scm` 交给 shepherd，见 `source/config.org` 的「ad-hoc 外部服务」                                        |
 
-> `agents/extensions/` 无 `.stow-package` 标记，不单独部署：它是 pi 自建扩展的源码存放点，`extensions/<name>/` 经软链被 `~/.config/pi/extensions/` 引用（见 [pi/AGENTS.md](agents/pi/AGENTS.md)）。
+> `agents/pi` 包内 `.config/pi/extensions/` 同时存放第三方扩展声明（`settings.json` 的 `packages`）对应的安装产物与自建扩展源码（`<name>/index.ts` 实体文件），经 Stow 逐文件部署。
 
 ## `.local/bin` 入口准入规则
 

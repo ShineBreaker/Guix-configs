@@ -75,7 +75,7 @@ emacsclient --eval '
 
 ## 本地脚本(本 skill 自带,位置 `scripts/`)
 
-完整路径:`~/.agents/skills/emacs-config/scripts/`
+完整路径:`~/.agents/skills/emacs/scripts/`
 
 | 脚本               | 用途                            | 包装的 elisp             |
 | ------------------ | ------------------------------- | ------------------------ |

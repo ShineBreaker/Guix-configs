@@ -59,7 +59,7 @@
 - 用完即 `sudo bash /tmp/hotspot-2g4.sh stop`。
 - 常驻/自动化（可信 WiFi 触发自动热点）是另一个量级的工程，历史做过全套又被删（复杂度失控）；默认只做一次性脚本，用户明确要再做。
 
-## 客户端 DNS 与排障顺序（并入自旧 wifi-hotspot-sharing）
+## 客户端 DNS 与排障顺序
 
 - DHCP 必须同时下发网关作为 DNS（option 6）。客户端若绕过网关直查外部 53，本机 `ip rule ... dport 53 lookup main suppress_prefixlength 0` 会让查询走直连，绕过 fake-ip，可能被污染。
 - 客户端不通时按顺序查：先看 forward 链（AP 接口是否在放行集合）→ 再看 `ip rule` / table 2022 → 最后看 DNS 是否拿到 fake-ip。不要先改代理配置。

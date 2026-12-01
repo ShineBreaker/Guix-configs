@@ -53,3 +53,4 @@ description: "Linux 主机网络的两类工作：给其他设备开 WiFi 热点
 - `references/hotspot.md` — 热点全流程：并发/频段侦察、udev 隔离、hostapd/dnsmasq 配置、nft 放行、客户端互通与 DNS 顺序。
 - `references/hotspot/hotspot-2g4.sh` — 可直接改参数使用的 start/stop 脚本。
 - `references/tcp-hops.md` — 五跳方法论、错误码字典、跨命名空间工具、多 VM 定位、完整反模式清单。
+- `references/rdp-via-dockur-windows.md` — tcp-hops 方法论的完整实战案例：xfreerdp 连 dockur/windows podman 容器，逐跳定位 rootlessport → DNAT → QEMU tap 链路。
