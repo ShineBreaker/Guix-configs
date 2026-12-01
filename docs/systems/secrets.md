@@ -123,6 +123,8 @@ secrets wifi-render /mnt/etc/NetworkManager/system-connections
 
 渲染出的 `.nmconnection` 为 600，新机首次开机自动连网，省掉 `nmtui` 一轮手输。
 
+能力边界：只覆盖 WPA2-PSK 非隐藏网络。hidden、802.1x 企业网、WPA3/SAE、静态 IP、metered 等属性不随包迁移——有这些网络时装机后仍需手工补配。另外密钥包导入需在 `xdg-migrate` 之前完成（导入会把 gnupg 落到 XDG 布局），否则按导入输出的提示手工归位。
+
 ## 关键约束
 
 **密钥轮换**：密钥丢失或泄漏后必须立即轮换。核心原则是**旧私钥必须保留到 re-encrypt 完成之后**才能销毁——否则无法解密旧密文，密文永久丢失。
