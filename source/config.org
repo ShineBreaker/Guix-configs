@@ -618,20 +618,20 @@ blue build
 (kernel linux-cachyos)
 
 (kernel-arguments
- (cons* (string-append "resume=" %swap-uuid)
-        (machine-required 'kernel-hardware-arguments)
-        "kvm.ignore_msrs=1"
-        "kvm.report_ignored_msrs=0"
-        "loglevel=0"
-        "modprobe.blacklist=wacom,hid_uclogic"
-        "nowatchdog"
-        "preempt=lazy"
-        "quiet"
-        "threadirqs"
-        "zswap.compressor=zstd"
-        "zswap.enabled=1"
-        "zswap.max_pool_percent=35"
-        %default-kernel-arguments))
+ (append (list (string-append "resume=" %swap-uuid))
+         (machine-required 'kernel-hardware-arguments)
+         (list "kvm.ignore_msrs=1"
+               "kvm.report_ignored_msrs=0"
+               "loglevel=0"
+               "modprobe.blacklist=wacom,hid_uclogic"
+               "nowatchdog"
+               "preempt=lazy"
+               "quiet"
+               "threadirqs"
+               "zswap.compressor=zstd"
+               "zswap.enabled=1"
+               "zswap.max_pool_percent=35")
+         %default-kernel-arguments))
 
 (kernel-loadable-modules (append (if (machine-ref 'sriov-gpu?)
                                      (list i915-sriov-linux-module)
@@ -2136,10 +2136,13 @@ ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard
 
          (service sunshine-service-type)
 
+         ;; thermald 是 Intel 专用服务：换 AMD 机器时档案必须显式声明这两个
+         ;; 字段（或整机禁用此服务），用 machine-required 强制档案写清，
+         ;; 而不是静默继承 Intel 默认值。
          (service thermald-service-type
                   (thermald-configuration
-                   (adaptive? (machine-ref 'thermald-adaptive? #t))
-                   (ignore-cpuid-check? (machine-ref 'thermald-ignore-cpuid? #t))))
+                   (adaptive? (machine-required 'thermald-adaptive?))
+                   (ignore-cpuid-check? (machine-required 'thermald-ignore-cpuid?))))
 
          (simple-service 'udisks-ntfs3 etc-service-type
                          (list `("udisks2/mount_options.conf"
@@ -3067,6 +3070,10 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
                            (run-lines
                             (string-append flatpak " list --app --columns=application")))))
             (define missing (lset-difference string= wanted installed))
+            ;; 新机首跑时 flathub remote 尚未注册，install 必败；remote-add
+            ;; --if-not-exists 幂等，每次运行前确保 remote 存在。
+            (system* flatpak "remote-add" "--user" "--if-not-exists"
+                     "flathub" "https://dl.flathub.org/repo/flathub.flatpakrepo")
             (if (null? missing)
                 (begin
                   (format #t "flatpak: 清单内 ~a 个应用已齐~%" (length wanted))
@@ -3375,8 +3382,13 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
                           (lambda () (chdir repo))
                           (lambda ()
                             (and (zero? (run port "add" "-A"))
-                                 (or (zero? (run port "diff" "--cached"
+                                 ;; diff --cached --quiet 的退出码语义是
+                                 ;; 「是否有差异」：无改动退 0、有改动退 1。
+                                 ;; 无改动无需 commit 直接成功；有改动才提交。
+                                 ;; 不能用 or 短路——方向会倒挂。
+                                 (if (zero? (run port "diff" "--cached"
                                                  "--quiet"))
+                                     #t
                                      (zero? (run port "commit" "-m"
                                                  (string-append
                                                   "chore(backup): auto "
@@ -3436,22 +3448,13 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
 
 **** 文件管理服务
 
-通过 ~home-files-service-type~ 将基础点文件（ =.guile= 、 =.Xdefaults= ）以及 =qt5ct= / =qt6ct= 共用的 QSS SVG 图标（位于 =source/files/qt/= ）部署至 =$HOME= 。动态拼接的相对路径通过 ~assume-source-relative-file-name~ 标记，防止 ~local-file~ 退化为按当前工作目录解析。
+通过 ~home-files-service-type~ 将基础点文件（ =.guile= 、 =.Xdefaults= ）部署至 =$HOME= 。
 
 #+NAME: home-files-services
 #+begin_src scheme
 (list (service home-files-service-type
                `((".guile" ,%default-dotguile)
-                 (".Xdefaults" ,%default-xdefaults)
-                 ,@(append-map
-                    (lambda (toolkit)
-                      (map (lambda (icon)
-                             (list (string-append ".config/" toolkit "/qss/" icon)
-                                   (local-file
-                                    (assume-source-relative-file-name
-                                     (string-append "../source/files/qt/" icon)))))
-                           '("check-white.svg" "chevron-up.svg" "chevron-down.svg")))
-                    '("qt5ct" "qt6ct")))))
+                 (".Xdefaults" ,%default-xdefaults))))
 
 #+end_src
 
