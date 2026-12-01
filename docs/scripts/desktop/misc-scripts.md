@@ -51,7 +51,7 @@ socket 发现用 `awk` 扫 `/proc/net/unix` 找 `quick-access-` 后缀的 kitty 
 
 面板未运行就没有 socket，直接跳过不阻塞。**为什么要 load-config**：主题切换链（mode.d hook → nosd-helpers apply）发起的 RC 写会因后代身份被 kitty 忽略，且面板处于 hidden 态时重载还会延迟，主题刷新只能靠呼出瞬间以会话身份手动刷一次。
 
-面板本身是 `~/.config/kitty/quick-access-terminal.conf` 覆盖出来的一层 kitty：初始会话 `quake.session` 只有一个标签页，里面的 fish 走 `99-terminal-entry` 钩子接入 zellij，与普通终端同一条会话策略。标签栏不继承主窗口的左侧侧栏，改用底部单行 powerline 栏，且只有一个标签时不占行——面板默认是一整块纯终端。
+面板本身是 `~/.config/kitty/quick-access-terminal.conf` 覆盖出来的一层 kitty：初始会话 `quake.session` 只有一个标签页，shell 直接在面板里起普通交互会话。标签栏不继承主窗口的左侧侧栏，改用底部单行 powerline 栏，且只有一个标签时不占行——面板默认是一整块纯终端。
 
 ## 凭据
 

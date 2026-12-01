@@ -34,14 +34,14 @@
 | 引导器     | =Limine= （ =rosenthal= 频道）              |
 | 窗口合成器 | =Niri= （Wayland）                          |
 | 登录管理器 | =Greetd= + =tuigreet=                       |
-| 终端环境   | =Kitty= + =Tmux= + =Fish=                   |
+| 终端环境   | =Kitty= + =Fish=                            |
 | 编辑器     | =Emacs= （ =emacs-next-pgtk= / =neomacs= ） |
 | 输入法     | =Fcitx5= + =msime=                          |
 | 主力字体   | =Sarasa Gothic= / =Maple Mono=              |
 
 - 桌面日常（ =Niri= ）：：
   [[file:screenshots/daily.png]]
-- 终端工作区（ =Tmux= ）：：
+- 终端工作区（ =Kitty= ）：：
   [[file:screenshots/terminal.png]]
 - 网页浏览（ =Zen Browser= ）：：
   [[file:screenshots/browse.png]]

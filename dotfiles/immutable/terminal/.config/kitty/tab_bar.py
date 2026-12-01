@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""kitty 自定义标签栏：左/右边缘按 tmux 侧栏风格绘制。"""
+"""kitty 自定义标签栏：在左/右边缘绘制。"""
 
 import os
 

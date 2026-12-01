@@ -82,7 +82,6 @@ blue build
              (gnu packages guile)
              (gnu packages image)
              (gnu packages package-management)
-             (gnu packages tmux)
              (gnu packages version-control)
              ((gnu packages power) #:hide (tuned))
              (gnu packages rust-apps)
@@ -2305,7 +2304,7 @@ polkit.addRule(function(action, subject) {
 
 *** 终端相关软件包
 
-现代化命令行效率工具链，包含 =Tmux= / =herdr= 终端复用、 =Atuin= 历史记录、 =Starship= 提示符以及 =ripgrep= / =fd= / =eza= / =fzf= / =zoxide= 等高频检索导航工具。注意不装独立 =binutils= ：它的 =bin/ld= 会盖掉 =gcc-toolchain= 的 =ld-wrapper= ，链接产物缺 RUNPATH（ =objdump= / =readelf= 等工具已由 =gcc-toolchain= 传递的 =binutils= 提供）。Guile 运行时由已有的 Guile 工具链提供，系统服务通过 =program-file= 固定解释器路径。
+现代化命令行效率工具链，包含 =Atuin= 历史记录、 =Starship= 提示符以及 =ripgrep= / =fd= / =eza= / =fzf= / =zoxide= 等高频检索导航工具。注意不装独立 =binutils= ：它的 =bin/ld= 会盖掉 =gcc-toolchain= 的 =ld-wrapper= ，链接产物缺 RUNPATH（ =objdump= / =readelf= 等工具已由 =gcc-toolchain= 传递的 =binutils= 提供）。Guile 运行时由已有的 Guile 工具链提供，系统服务通过 =program-file= 固定解释器路径。
 
 #+NAME: terminal-packages-list
 #+begin_src scheme
@@ -2318,11 +2317,6 @@ polkit.addRule(function(action, subject) {
 
    ;; 运行器
    "just"
-
-   ;; 终端复用器：zellij 是持久化容器（一 shell 一 session），
-   ;; tmux 保留为手动工具（测试 harness、排障时旁观 zellij 行为）
-   "zellij-bin"
-   "tmux"
 
    ;; 命令行工具
    "bat"
@@ -3011,21 +3005,6 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
 (main)
 #+end_src
 
-**** zellij 持久化终端
-
-终端接入层（ =~/.config/zellij/scripts/zellij-entry= 与 fish 的 =conf.d/99-terminal-entry.fish= ）把宿主应用里的交互终端接入各自的 zellij session：一个 shell 一个 session，关掉宿主窗口进程不死，重开终端在同目录自动恢复现场。
-
-与旧 tmux 链路的本质差异：
-
-- 一 shell 一 session :: session 永不共享。同目录第二个终端落到 =<slug>-2= （最小空闲序号），不镜像、不抢视图。镜像冲突与分流竞态在模型层面不存在。
-- 环境 POSIX 原生继承 :: zellij 每 session 一个独立 server 进程，环境就是创建时刻 client 的环境。tmux 的「server 全局环境冻结 + update-environment 反向遮蔽」问题不存在，因此本配置不再有对应的 shepherd 预热服务。
-- 占用检测走 sqlite 索引 :: =~/.cache/zellij/contract_version_1/session_index.sqlite= 记录 session 名到 socket id 的映射，配合 =ss -xaH= 数 ESTAB 连接数即 client 数，无需 /proc 祖先链探测宿主。
-- 容器形态 :: zellij 配置（ =~/.config/zellij/config.kdl= ）默认 =locked= 模式，按键直通 shell；Ctrl+g 解锁后才进入 zellij 自身的 modal 键位。分屏由外层终端（niri / kitty / IDE 面板）承担。
-
-内存代价：每个 session 一个 server 进程，RSS 约 40-60MB（含 wasm 插件运行时）。日常 10 个终端量级约 500MB，已确认可接受。
-
-手动共享：偶尔需要跨终端看同一现场时，显式 =zellij attach <name>= 接入既有 session（此时镜像是有意行为）。hub/会话选择器暂不重建，先用 zellij 自带 session-manager（解锁后 Ctrl+o w）。
-
 **** flatpak 应用清单
 
 =source/files/flatpak/apps.list= 登记用户级安装的 flatpak 应用。下面的单次服务在每次登录时做差集，只安装尚未存在的条目——幂等，离线失败时不阻塞会话，可 ~herd start flatpak-profile-install~ 重试。应用更新仍由 =flatpak-user-update= 定时器负责，两者职责不重叠。
@@ -3545,7 +3524,7 @@ X11 与 Wayland 的 =CLIPBOARD= 在 =Niri= + =xwayland-satellite= 下彼此隔�
 - *Shell 展开语义* :: 字符串值中的 =$HOME= 与 =$XDG_*= 均为 *Shell 字面量* （而非 Guile 变量），Guix 在生成 =setup-environment= 时原样保留，待用户登录 Shell 加载时再行展开。
 - *折行拼接* :: 反引号列表中的 ~,(string-append……)~ 在 Guile 求值期执行，用于将超长的搜索路径或命令行旗标折行排版；若某项需要引用 =/gnu/store= 路径，则改用 gexp 与 ~file-append~ 。
 - *=CHROMIUM_FLAGS= 现状* :: 本机 Chromium 的 Ozone 参数由包自带 wrapper 传入，此处声明的 =CHROMIUM_FLAGS= 当前没有消费者。
-- *遥测默认关闭* :: ~home-telemetry-service-type~ 把 =jeans= 频道维护的通用遥测开关（ =DO_NOT_TRACK= 、 =DISABLE_TELEMETRY= 、 =OTEL_SDK_DISABLED= 等）注入会话环境。包自带 wrapper 已内建同一张表，这一层补的是无法 wrap 的裸 ELF（ =codex-bin= 、 =omo-bin= 、 =zellij= ）与源码构建包；变量表随频道更新，此处不重复列出。
+- *遥测默认关闭* :: ~home-telemetry-service-type~ 把 =jeans= 频道维护的通用遥测开关（ =DO_NOT_TRACK= 、 =DISABLE_TELEMETRY= 、 =OTEL_SDK_DISABLED= 等）注入会话环境。包自带 wrapper 已内建同一张表，这一层补的是无法 wrap 的裸 ELF（ =codex-bin= 、 =omo-bin= ）与源码构建包；变量表随频道更新，此处不重复列出。
 
 #+NAME: environment-variable-services
 #+begin_src scheme :noweb yes
@@ -3830,7 +3809,6 @@ XDG MIME 默认应用表，渲染成 INI 行后经 home-files-service-type 部�
              "dmidecode"
              "lsof"
              "strace"
-             "tmux"
 
              ;; CLI 工具
              "curl"

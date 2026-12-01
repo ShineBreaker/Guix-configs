@@ -29,7 +29,6 @@ common_subcommands = [
   "npm",
   "pnpm",
   "podman",
-  "tmux",
   "yarn",
   "blue",
   "maak",

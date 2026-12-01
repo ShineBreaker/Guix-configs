@@ -36,9 +36,6 @@ mutable/
 │   ├── .local/
 │   ├── .stow-local-ignore
 │   └── .stow-package
-├── herdr/
-│   ├── .config/
-│   └── .stow-package
 ├── nosdshell/
 │   ├── .config/
 │   ├── .stow-folding

@@ -18,7 +18,6 @@
 | `10-settings.fish`          | alias / abbr 集中登记（纯表，无逻辑）                                |
 | `20-greeting.fish`          | 首个 prompt 前跑 fastfetch + lolcat 格言                             |
 | `99-command-not-found.fish` | `fish_command_not_found` → `guix locate` → `guix shell`              |
-| `99-terminal-entry.fish`    | 交互终端自动接入 zellij session（首个 prompt 前，一次）               |
 
 ## 00-load-functions.fish
 
@@ -49,15 +48,3 @@
 **`$history[1]` 是关键 hack，也是已知限制**：fish 的 not-found handler 拿不到用户输入的原始参数，只能从 `$history[1]` 取回整条命令行再按空格重拆——**复杂引号参数会被二次拆分**。参数需要原样保留时用脚本里的另一个函数 `try <cmd> [args...]`，它是显式入口，`$argv` 完整透传，无此限制；找不到包时返回 `127`。
 
 **`command <name>` 前缀是 not-found 路径的铁律**：handler 与 `try` 的 `guix locate` 管道只认 `command grep` 这类外部命令直调，**严禁裸写会 alias 化的命令名**。`10-settings.fish` 的 `alias grep rg` / `alias cat bat` / `alias ls eza` 在 fish 4.7 是**运行时展开**（函数先定义、alias 后登记，调用时照样替换）——handler 自己就活在 command-not-found 事件里：裸 `grep` 被换成 `rg`，rg 缺失又触发 handler 找 `rg`，形成无限递归，栈耗尽前刷出数十层 backtrace（实测 64 轮 / 740+ 行）。`05-java.fish` 的 `__set_jdk` 管道与回放同理：登录态加载时 alias 尚未登记（`05-` 先于 `10-settings`）不会触发，但交互态 `jdk set <ver>` 时 alias 已生效，裸 `grep` / `cat` 一样递归，故同加 `command` 前缀。同类暴露但不在登录路径、暂未处理：`functions/denv.fish` 的 `cat`/`find`/`ls` 与 `functions/java_tools.fish:21` 的 `cat`，按需调用不刷登录屏，触及时同法加 `command` 前缀。
-
-## 99-terminal-entry.fish
-
-把任何宿主应用里起的交互 fish 接入各自的 zellij session：调 `zellij-entry` 按纯目录 slug 决策（孤儿恢复 / 最小空闲序号创建），一 shell 一 session，永不共享。宿主窗口关掉时 zellij server 与进程继续存活；同目录重开终端自动恢复孤儿现场。状态机与占用检测原理详见 [zellij-entry.md](zellij-entry.md)。
-
-**必须挂在 `fish_prompt` 事件上，不能在 conf.d 顶层直接执行**。实测 fish 4.7.1 的加载顺序是 conf.d → config.fish（vendor 的 `share/config.fish` 在末尾 source conf.d，用户 `~/.config/fish/config.fish` 更晚），顶层 exec 会把 config.fish 里的 `fish_add_path` 一起吞掉。`fish_prompt` 在配置全部就绪、首个提示符渲染前触发，既保顺序又只在交互会话发生。函数体第一行 `functions -e` 自我删除，保证一次会话只跑一次。
-
-守卫链（任一成立即跳过）：`$ZELLIJ` 已设（防嵌套）、`$TMUX` 已设（tmux 里的 shell 不再套 zellij）、`TERMINAL_ENTRY_DISABLE`（逃生门）、`$HERDR_ENV`（herdr 自带 workspace/pane 会话管理）、`$SSH_CONNECTION` / `$SSH_TTY`（远程会话默认不接管）、`$CONTAINER_ID`（distrobox / toolbox 内）。设 `TERMINAL_ENTRY_FORCE` 可越过后三条。
-
-**不用 `exec` 调 zellij-entry**：detach 后回到本 shell 而不是掉回桌面。
-
-`zellij-entry` 失败（退出码非零）时按「不接入」处理，宁可留普通 shell 也不吞掉终端。

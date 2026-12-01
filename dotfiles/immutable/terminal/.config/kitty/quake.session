@@ -1,10 +1,8 @@
-# quick-access-terminal 初始会话：单标签页，shell 接入 zellij
+# quick-access-terminal 初始会话：单标签页，shell 直接起普通交互会话
 # 由 quick-access-terminal.conf 的 kitty_override startup_session 引用
 # （quake.session 相对 ~/.config/kitty/）
 #
-# 面板是隐藏而非销毁，shell 与 zellij client 随面板存活，关掉再唤回仍在原处。
-# 接入走 fish 的 99-terminal-entry 钩子，与其它终端共用同一条 zellij 会话策略：
-# 同目录有孤儿会话就 resume，没有就原子新建，不预设固定 session 名。
+# 面板是隐藏而非销毁，shell 随面板存活，关掉再唤回仍在原处。
 
 new_tab Quake
 launch

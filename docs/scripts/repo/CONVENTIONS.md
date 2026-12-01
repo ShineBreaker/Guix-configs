@@ -38,7 +38,7 @@
 命名与归并：
 
 - 文件名取脚本名去掉扩展名；重名时加来源前缀（如 `wireplumber-force-unmute.md`）。
-- **同族同构脚本合并为一篇**，族文档用 `## <脚本名>` 分节，脚本头注释的指针相应写成 `docs/scripts/<分组>/<族文档>.md §<脚本名>`。判定标准是「共享同一套前置信息、拆开后每篇只剩模板」：同一程序的多个模块（如 tmux sidebar 的 `sidebar/*.scm`）、一族一次性助手（如 `bootstrap.sh` / `build-image.scm` / `gen-partial.scm`）、一族小函数（如 fish 自定义函数）。体量大到自成子系统、或属另一体系（如注入决策核与拦截决策核）的不合并。
+- **同族同构脚本合并为一篇**，族文档用 `## <脚本名>` 分节，脚本头注释的指针相应写成 `docs/scripts/<分组>/<族文档>.md §<脚本名>`。判定标准是「共享同一套前置信息、拆开后每篇只剩模板」：同一程序的多个模块、一族一次性助手（如 `bootstrap.sh` / `build-image.scm` / `gen-partial.scm`）、一族小函数（如 fish 自定义函数）。体量大到自成子系统、或属另一体系（如注入决策核与拦截决策核）的不合并。
 - **反向合并**：读者被迫在两篇之间来回跳、且两篇内容已互相复述时，并进主线那篇（`anchors-lib.md` 并入 `gate-core.md`）。
 - 文档描述的源码被删除时，文档一并删除——不保留无源码可校的存档。
 
@@ -74,7 +74,7 @@
 
 ### 章节标题是跨文件契约
 
-源码注释常按名字引用文档章节（如 `gate-core.md §设计决策与不变量`、`sidebar-toggle.md §宽度策略`）。Markdown 锚点只是文字，没有校验，标题一改指针就静默悬空。因此：
+源码注释常按名字引用文档章节（如 `gate-core.md §设计决策与不变量`）。Markdown 锚点只是文字，没有校验，标题一改指针就静默悬空。因此：
 
 - **§ 锚点一律带空格分隔**，不用 `.` 或 `-` 连接（只有仓库内多词 id 如 `agent-ops`、`dsh-sandbox` 例外）。
 - 重排标题或拆并文档前，先 `rg -n 'docs/scripts/\S+\.md §|\.md §' --hidden` 把所有引用捞出来逐一核对；顺带修正**已经悬空**的旧引用。
@@ -136,7 +136,7 @@
 
 允许为可靠性做破坏性改动，但同一次改动内必须同步：
 
-- 所有调用方（`rg --hidden` 全仓搜索脚本名，含 niri / tmux / fish 配置、`config.org`、其他脚本）；
+- 所有调用方（`rg --hidden` 全仓搜索脚本名，含 niri / fish 配置、`config.org`、其他脚本）；
 - fish 补全 `dotfiles/immutable/terminal/.config/fish/completions/<name>.fish`；
 - toolbox 清单 `dotfiles/mutable/tools/toolbox/.local/share/toolbox/tools.yaml`（`usage` / `args` / `help_cmd`）；
 - 相关 `AGENTS.md` 与文档里的用法、旗标、行为描述直接改成新状态（不另写变更条目）。
@@ -150,7 +150,6 @@
 3. **沙箱**：
    - 外部命令用 PATH 桩：把 argv 追加写进日志后返回预设结果。
    - `HOME` 指向临时目录，其中复制真实规则文件（如 `anchors.json`）以保证用例贴近实际。
-   - tmux 用 `tmux -L <name> -f /dev/null`，结束后 kill 掉。
    - 需要 Emacs server 时使用独立的 socket 名。
 4. **比较**：同一组用例分别跑新旧两版，归一化临时路径、时间戳、PID 后 `diff -r`。stdout、stderr、退出码、桩日志、生成的文件都要比。
 5. **完成判据**：差异为空，或每一处差异都能归因到本次改动，并在提交消息里说明。

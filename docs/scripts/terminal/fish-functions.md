@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com> -->
 <!-- SPDX-License-Identifier: MIT -->
 
-# fish 自定义函数速查 — 构建派发、桌面动作、Git 签名、Java 学习工具与会话中枢
+# fish 自定义函数速查 — 构建派发、桌面动作、Git 签名与 Java 学习工具
 
 `dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `blue home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jdk`/`jbuild`/`jrun` 三个）
 
@@ -92,15 +92,3 @@ jrun <Class>        # java -cp bin <Class>（要求 bin/<Class>.class 存在）
 三个文件不传 `.java` / `.class` 扩展名：`jbuild Hello` 对应 `src/Hello.java`，`jrun Hello` 对应 `bin/Hello.class`。
 
 **`jbuild`/`jrun` 的错误信息写 stdout 而非 stderr**（`jbuild`/`jrun` 的 usage 与 `Error:` 行都没有 `>&2`），补全据此展示，改写时别顺手改成 stderr。
-
-## 会话中枢
-
-### hub
-
-```text
-hub    # 弹出会话中枢：tmux 会话 + herdr workspace，选中即切换/接入
-```
-
-无参数、无补全候选（`complete -c hub -f`）。实体是 `~/.config/tmux/scripts/session-hub`，行为与分支见 [tmux-scripts.md](tmux-scripts.md) §session-hub。
-
-与 tmux 内前缀 `S` 是同一个脚本的两个入口：`hub` 从 shell 调用时按 `$TMUX` 判定当前位置，在 tmux 外则直接 `attach-entry` 接入，在 tmux 内则 `switch-client` 跳转。
