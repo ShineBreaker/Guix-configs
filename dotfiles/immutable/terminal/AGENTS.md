@@ -17,6 +17,7 @@ terminal/
     ├── fish/
     ├── kitty/
     ├── tmux/
+    ├── zellij/
     └── starship.toml
 ```
 
