@@ -56,10 +56,16 @@ say "== 子卷 =="
 missing=0
 while IFS= read -r sub; do
     [ -n "$sub" ] || continue
-    if [ -d "$TARGET/$sub" ] || [ -e "$TARGET/$sub" ]; then
-        :
-    else
+    if [ ! -e "$TARGET/$sub" ]; then
         bad "缺少子卷: $sub"
+        missing=$((missing+1))
+        continue
+    fi
+    # 目录存在只是前置；btrfs subvolume show 能解析才算真是子卷
+    if btrfs subvolume show "$TARGET/$sub" >/dev/null 2>&1; then
+        ok "子卷成立: $sub"
+    else
+        bad "存在但不是 btrfs 子卷（只是普通目录）: $sub"
         missing=$((missing+1))
     fi
 done < <(scm_subvolumes)
@@ -81,6 +87,31 @@ check_uuid() {
 check_uuid LUKS "$(scm_value luks-uuid)" allow-missing
 check_uuid ESP  "$(scm_value esp-uuid)"  allow-missing
 check_uuid swap "$(scm_value swap-uuid)" allow-missing
+
+# btrfs 在 LUKS 映射内，外层分区只露出 LUKS 头（blkid 只会看到 LUKS 的 UUID，
+# 不可能探到 btrfs 超级块），所以只能读已解锁的映射设备；未解锁时跳过比对。
+btrfs_want="$(scm_value btrfs-uuid)"
+mapper="$(scm_value luks-mapper)"
+if [ -z "$btrfs_want" ]; then
+    bad "btrfs UUID 未设置"
+else
+    btrfs_dev=""
+    if [ -n "$mapper" ] && [ -e "/dev/mapper/$mapper" ]; then
+        btrfs_dev="/dev/mapper/$mapper"
+    fi
+    if [ -n "$btrfs_dev" ]; then
+        btrfs_got="$(blkid -s UUID -o value "$btrfs_dev" 2>/dev/null || true)"
+        if [ "$btrfs_got" = "$btrfs_want" ]; then
+            ok "btrfs UUID 与 %btrfs-uuid 一致: $btrfs_want ($btrfs_dev)"
+        elif [ -z "$btrfs_got" ]; then
+            note "btrfs UUID 探不到（LUKS 未解锁或新盘未建）: $btrfs_dev，无法与 %btrfs-uuid 比对"
+        else
+            bad "btrfs UUID 不符: 实际 $btrfs_got，期望 $btrfs_want ($btrfs_dev)"
+        fi
+    else
+        note "找不到 btrfs 所在设备（LUKS 未解锁且外层不在），跳过 %btrfs-uuid 比对"
+    fi
+fi
 
 say ""
 say "== 首启必要目录 =="

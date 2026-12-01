@@ -351,7 +351,10 @@
 ;; 却照样构建成功（dsh-web-service 就是这样丢的，模块包退役后 main 里的
 ;; 引用和文档没同步）。这里把每个块里的引用与已定义块名对表，悬空即失败。
 
-(define %noweb-ref-re (make-regexp "<<([^<>\n]+)>>"))
+;; 引用名只含块名允许的字面字符：字母数字、连字符、下划线与点。
+;; 排除空格既防 shell heredoc（<<EOF >> file 里 EOF >> 被误切出）误报，
+;; 也与 org 实际的引用命名惯例一致。
+(define %noweb-ref-re (make-regexp "<<([-a-zA-Z0-9_.]+)>>"))
 
 (define (%noweb-refs body)
   (let loop ([start 0] [acc '()])
@@ -366,8 +369,10 @@
       (match left
         [() ok?]
         [((name lang noweb body) . rest)
+         ;; noweb 展开对所有语言生效：shell/fish/conf 块写错 <<ref>> 同样
+         ;; 被 org 静默丢弃，不能只查 scheme 块。
          (let* ([enabled? (not (string=? noweb "no"))]
-                [missing (if (and enabled? (string=? lang "scheme"))
+                [missing (if enabled?
                              (delete-duplicates
                               (filter (lambda (ref) (not (member ref names)))
                                       (%noweb-refs body)))

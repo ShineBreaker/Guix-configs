@@ -209,7 +209,9 @@
             (primitive-exit 0))))))
 
 (define (init-hidden-bars name)
-  ;; 同步先试一次（session 已存在并存活时直接生效，零闪现），watcher 兜底竞态。
+  ;; 此处在 attach -c 之前运行，session 还不存在，同步一次注定失败——
+  ;; 真正有作用的是 watcher：它在后台轮询到 server 就绪后立即隐藏。
+  ;; 底栏可能有百毫秒级闪现，这是 create 路径的固有竞态窗口。
   (hide-bars-once name)
   (spawn-hide-bars-watcher name))
 

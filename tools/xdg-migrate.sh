@@ -156,7 +156,10 @@ plan_moves() {
   migrate "$HOME/.pub-cache" "$xdg_cache/pub"
 
   # .pi 旧布局把配置根嵌在 agent/ 下，直接并会并成 .config/pi/agent。
-  if exists "$HOME/.pi"; then
+  # agent/ 子目录缺失时 .pi 里可能只有无关内容，跳过而不是 cp 一个不存在目录报错终止。
+  if exists "$HOME/.pi" && [ ! -d "$HOME/.pi/agent" ]; then
+    note "跳过" "$HOME/.pi" "缺少 agent/ 子目录，不符合旧 pi 布局，请人工确认"
+  elif exists "$HOME/.pi"; then
     report "并入" "$HOME/.pi/agent" "$xdg_config/pi"
     if [ "$MODE" = apply ]; then
       mkdir -p "$xdg_config/pi"
