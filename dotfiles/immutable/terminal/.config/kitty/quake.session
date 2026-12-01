@@ -1,12 +1,10 @@
-# quick-access-terminal 初始会话：两个标签页
+# quick-access-terminal 初始会话：单标签页，shell 接入 zellij
 # 由 quick-access-terminal.conf 的 kitty_override startup_session 引用
+# （quake.session 相对 ~/.config/kitty/）
 #
-# 面板是隐藏而非销毁，shell 进程随面板存活，关掉再唤回仍在原处。
-# kitty 自身的左侧标签栏已接管标签导航，不再往面板里套 tmux；
-# 原先的 tmux Quake 会话仍在服务端，需要时用 attach-entry Quake 手动进入。
+# 面板是隐藏而非销毁，shell 与 zellij client 随面板存活，关掉再唤回仍在原处。
+# 接入走 fish 的 99-terminal-entry 钩子，与其它终端共用同一条 zellij 会话策略：
+# 同目录有孤儿会话就 resume，没有就原子新建，不预设固定 session 名。
 
 new_tab Quake
 launch
-
-new_tab Quake·herdr
-launch herdr --session Quake
