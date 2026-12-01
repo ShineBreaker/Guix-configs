@@ -32,7 +32,7 @@
 </rule>
 
 <rule name="commit 规范" priority="high">
-Header 骨架 `<type>(<scope>)?!?: <subject>`（类型表见 `~/.config/git/gitmessage`，subject 不以句号结尾）由全局 commit-msg hook 机器校验，写错会被拒。另需遵守：
+Header 骨架 `<type>(<scope>)?!?: <subject>`（类型表见 `~/.config/git/gitmessage`，subject 不以句号结尾）由全局 commit-msg hook 在 agent 会话内机器校验，写错会被拒；人工提交不走这套校验，别照人工提交的格式放宽自己。另需遵守：
 - scope 取值：单文件为文件名（`feat(core.ts)`），多文件为模块名（`feat(auth)`）。
 - 祈使句、首字母小写；Body 空一行后写「为什么改」（Why）；Footer 按需 `BREAKING CHANGE:` / `Closes #<issue>`。
 - 整条消息不超过 100 字符（header + 正文一起算），超了 commit-msg hook 直接拒；把 Why 压成一两句，不堆模板话。

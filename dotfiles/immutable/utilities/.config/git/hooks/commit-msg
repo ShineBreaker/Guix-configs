@@ -4,23 +4,109 @@
 #
 # SPDX-License-Identifier: MIT
 
-# commit Header 骨架校验：机器化执行 ~/.config/git/gitmessage 与
-# .agents/context/domains/coding.md「commit 规范」中可静态判定的部分。
-#
-# 校验项（Header 首行）：
-#   <type>(<scope>)?!?: <subject>
-#   - type 在 gitmessage 类型表内（feat/fix/refactor/perf/style/chore/
-#     build/ci/docs/test/revert）
-#   - ! 仅作为不兼容标记紧跟 scope 或 type
-#   - subject 非空且不以句号结尾
-#   - 整条消息（注释行、行尾空白不计）不超过 100 字符
-# 放行：Merge/Revert/fixup/squash 开头（git 自身生成）、空消息以外的
-# 全角句号与中文正文不校验（语义类规则留给人与模型）。
-# 校验通过后转发仓库自身 commit-msg hook（forward-to-repo-hook 语义）。
+# commit-msg — 规范校验只在 agent 会话内阻断，人工提交放行并照常转发仓库 hook。
+# 文档：docs/scripts/repo/git-hooks.md
 
 set -u
 
 msg="$1"
+hooks_dir="${XDG_CONFIG_HOME:-$HOME/.config}/git/hooks"
+
+# --- 会话判定 ---
+
+ppid_of() { awk '/^PPid:/{print $2; exit}' "/proc/$1/status" 2>/dev/null; }
+
+is_agent_name() {
+  case "${1:-}" in
+    pi | claude | claude-code | codex | codex-bin | gemini | gemini-cli | \
+      opencode | crush | aider | cursor-agent | goose | droid | amp | copilot | qwen)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+# 证据优先级：显式开关 > harness 注入的运行时标记 > 进程祖先。
+# 祖先链跳过第一层（git 自身）：git 的命令行里可能带着提交信息原文。
+in_agent_session() {
+  case "${GIT_HOOK_AGENT:-}" in
+    1 | true | yes | on) return 0 ;;
+    0 | false | no | off) return 1 ;;
+  esac
+
+  # 以下标记只由 harness 注入给子进程，登录会话的环境变量表里没有
+  [ -n "${AI_AGENT:-}" ] && return 0
+  [ "${PI_CODING_AGENT:-}" = "true" ] && return 0
+  [ -n "${CLAUDECODE:-}" ] && return 0
+  [ -n "${CLAUDE_CODE_ENTRYPOINT:-}" ] && return 0
+  [ -n "${GEMINI_CLI:-}" ] && return 0
+  [ -n "${OPENCODE:-}" ] && return 0
+  [ -n "${CURSOR_AGENT:-}" ] && return 0
+
+  local pid=$$ depth=0 comm arg argv
+  while [ "$depth" -lt 32 ]; do
+    pid="$(ppid_of "$pid")"
+    case "$pid" in '' | *[!0-9]*) return 1 ;; esac
+    [ "$pid" -gt 1 ] || return 1
+    depth=$((depth + 1))
+    [ "$depth" -eq 1 ] && continue
+    comm="$(cat "/proc/${pid}/comm" 2>/dev/null)"
+    is_agent_name "$comm" && return 0
+    # node / bun 类 harness 的可执行文件是解释器，名字落在脚本路径的父目录上
+    argv="$(tr '\0' '\n' <"/proc/${pid}/cmdline" 2>/dev/null | head -n2)"
+    while IFS= read -r arg; do
+      case "$arg" in '' | -*) continue ;; esac
+      is_agent_name "${arg##*/}" && return 0
+      is_agent_name "$(basename -- "$(dirname -- "$arg")")" && return 0
+    done <<<"$argv"
+  done
+  return 1
+}
+
+# --- 身份与远端平台一致性（agenote F058：GitHub / Codeberg 两套身份不可混用）---
+
+# 每条冲突输出一行，无冲突时无输出。
+identity_conflicts() {
+  local name email url
+  name="$(git config user.name 2>/dev/null || true)"
+  email="$(git config user.email 2>/dev/null || true)"
+  while IFS= read -r url; do
+    case "$url" in
+      *github.com*)
+        [ "$name" = "ShineBreaker" ] && [ "$email" = "102544159+ShineBreaker@users.noreply.github.com" ] && continue
+        printf 'remote 指向 GitHub 但身份为 %s <%s>，应为 ShineBreaker <102544159+ShineBreaker@users.noreply.github.com>\n' "${name:-?}" "${email:-?}"
+        ;;
+      *codeberg.org*)
+        [ "$name" = "BrokenShine" ] && [ "$email" = "brokenshine@noreply.codeberg.org" ] && continue
+        printf 'remote 指向 Codeberg 但身份为 %s <%s>，应为 BrokenShine <brokenshine@noreply.codeberg.org>\n' "${name:-?}" "${email:-?}"
+        ;;
+    esac
+  done < <(git remote -v 2>/dev/null | awk '{print $2}' | sort -u)
+}
+
+# --- 规范校验（仅 agent）---
+
+forward_to_repo_hook() {
+  [ -x "$hooks_dir/forward-to-repo-hook" ] || return 0
+  "$hooks_dir/forward-to-repo-hook" commit-msg "$msg" || true # 仓库 hook 失败不阻断（同转发器语义）
+}
+
+die() {
+  printf 'commit-msg: %s\n' "$1" >&2
+  exit 1
+}
+
+conflicts="$(identity_conflicts)"
+
+if ! in_agent_session; then
+  if [ -n "$conflicts" ]; then
+    while IFS= read -r line; do
+      printf 'commit-msg: 提示（未阻断）：%s\n' "$line" >&2
+    done <<<"$conflicts"
+  fi
+  forward_to_repo_hook
+  exit 0
+fi
 
 # header 取第一条非注释、非空行（commit.template 会在缓冲区顶部写 # 注释，
 # git cleanup 语义同样剥掉它们）
@@ -28,15 +114,11 @@ header="$(grep -vE '^#|^[[:space:]]*$' "$msg" | head -n1)"
 
 # git 自身生成的消息骨架直接放行
 case "$header" in
-  "Merge "*|"Revert "*|"fixup! "*|"squash! "*)
+  "Merge "* | "Revert "* | "fixup! "* | "squash! "*)
+    forward_to_repo_hook
     exit 0
     ;;
 esac
-
-die() {
-  printf 'commit-msg: %s\n' "$1" >&2
-  exit 1
-}
 
 [ -n "$header" ] || die "剥掉注释后消息为空（模板注释不算内容）"
 
@@ -52,9 +134,8 @@ if printf '%s' "$header" | grep -Eq '[.。]$'; then
   die "subject 末尾不加句号：${header:0:60}"
 fi
 
-# ── 整条消息长度上限 ─────────────────────────────────────────────────
-# 预算 100 字符覆盖 header 与正文：写不下长正文，就把 Why 压成一句话。
-# 注释行（commit.template）与行尾空白不计，空行计 1 字符。
+# 整条消息长度上限：预算 100 字符覆盖 header 与正文，写不下长正文就把 Why
+# 压成一句话。注释行（commit.template）与行尾空白不计，空行计 1 字符。
 max_len=100
 body="$(grep -vE '^#' "$msg" | sed -E 's/[[:space:]]+$//' | sed -e '/./,$!d' | tac | sed -e '/./,$!d' | tac)"
 len="$(printf '%s' "$body" | LC_ALL=C.UTF-8 wc -m)"
@@ -62,26 +143,12 @@ if [ "$len" -gt "$max_len" ]; then
   die "整条消息 ${len} 字符，超过 ${max_len} 字符上限（规范见 ~/.config/git/gitmessage）：把正文压到一两句话"
 fi
 
-# ── 身份与远端平台一致性（agenote F058：GitHub/Codeberg 两套身份不可混用）──
-user_name="$(git config user.name 2>/dev/null || true)"
-user_email="$(git config user.email 2>/dev/null || true)"
-while IFS= read -r remote_url; do
-  [ -n "$remote_url" ] || continue
-  case "$remote_url" in
-    *github.com* | *github.com:*)
-      [ "$user_name" = "ShineBreaker" ] && [ "$user_email" = "102544159+ShineBreaker@users.noreply.github.com" ] || \
-        die "remote 指向 GitHub 但身份非 ShineBreaker（现为 ${user_name:-?} <${user_email:-?}>）。用 git config user.name/user.email 修正，或查 agenote F058。"
-      ;;
-    *codeberg.org* | *codeberg.org:*)
-      [ "$user_name" = "BrokenShine" ] && [ "$user_email" = "brokenshine@noreply.codeberg.org" ] || \
-        die "remote 指向 Codeberg 但身份非 BrokenShine（现为 ${user_name:-?} <${user_email:-?}>）。新克隆仓库记得 local config 里设 BrokenShine 身份（agenote F058）。"
-      ;;
-  esac
-done < <(git remote -v 2>/dev/null | awk '{print $2}' | sort -u)
-
-# 通过后转发仓库自身 commit-msg hook（与 forward-to-repo-hook 语义一致）
-fwd="${XDG_CONFIG_HOME:-$HOME/.config}/git/hooks/forward-to-repo-hook"
-if [ -x "$fwd" ]; then
-  "$fwd" commit-msg "$@" || exit 0   # 仓库 hook 失败不阻断（同转发器语义）
+if [ -n "$conflicts" ]; then
+  while IFS= read -r line; do
+    printf 'commit-msg: %s\n' "$line" >&2
+  done <<<"$conflicts"
+  die "身份与远端平台不一致（agenote F058）。用 git config user.name/user.email 修正。"
 fi
+
+forward_to_repo_hook
 exit 0

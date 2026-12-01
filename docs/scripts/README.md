@@ -28,18 +28,25 @@
 
 ## agent 入口（`~/.local/bin`）
 
-| 脚本                                 | 源码                                         | 部署    | 手册                          |
-| ------------------------------------ | -------------------------------------------- | ------- | ----------------------------- |
-| askill                               | `dotfiles/mutable/agents/skills/.local/bin/` | mutable | [askill.md](agents/askill.md) |
+| 脚本   | 源码                                         | 部署    | 手册                          |
+| ------ | -------------------------------------------- | ------- | ----------------------------- |
+| askill | `dotfiles/mutable/agents/skills/.local/bin/` | mutable | [askill.md](agents/askill.md) |
 
 > `dsh` 由 Guix 包 `deepseek-harness-desktop-bin` 提供，`~/.local/bin/dsh` 是该应用的生成 shim，不在仓库纳管范围内。
 
 ## agent 闸门与钩子
 
-| 脚本                          | 源码                                          | 部署                                       | 手册                                          |
-| ----------------------------- | --------------------------------------------- | ------------------------------------------ | --------------------------------------------- |
-| gate-core.sh + anchors-lib.sh | `dotfiles/immutable/agents/.agents/`          | immutable → `~/.agents/`（须 `blue home`） | [gate-core.md](agents/gate-core.md)           |
-| context-select.sh             | 同上                                          | 同上                                       | [context-select.md](agents/context-select.md) |
+| 脚本                          | 源码                                 | 部署                                       | 手册                                          |
+| ----------------------------- | ------------------------------------ | ------------------------------------------ | --------------------------------------------- |
+| gate-core.sh + anchors-lib.sh | `dotfiles/immutable/agents/.agents/` | immutable → `~/.agents/`（须 `blue home`） | [gate-core.md](agents/gate-core.md)           |
+| context-select.sh             | 同上                                 | 同上                                       | [context-select.md](agents/context-select.md) |
+
+## Git 钩子
+
+| 脚本                             | 源码                                              | 部署                                              | 手册                              |
+| -------------------------------- | ------------------------------------------------- | ------------------------------------------------- | --------------------------------- |
+| commit-msg                       | `dotfiles/immutable/utilities/.config/git/hooks/` | immutable → `~/.config/git/hooks/`（`blue home`） | [git-hooks.md](repo/git-hooks.md) |
+| forward-to-repo-hook + 具名 stub | 同上                                              | 同上                                              | 同上                              |
 
 ## 终端：fish
 
