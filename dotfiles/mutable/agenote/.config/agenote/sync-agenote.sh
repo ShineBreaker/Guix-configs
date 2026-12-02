@@ -12,7 +12,6 @@
 #
 # 组件装哪：
 #   agenote-skills → ~/.agents/skills/                   （agenote-{base,curator,review}）
-#   agenote-zcode  → ~/.zcode/plugins/agenote-zcode/
 #   agenote（CLI）、agenote-el、dsh-agenote 不由本脚本部署——分别走
 #   uv tool install / package.el / npm install，见 monorepo 的 README。
 #
@@ -37,7 +36,6 @@ readonly REPO="${AGENOTE_REPO:-ShineBreaker/agenote}"
 # 包 → 宿主目标目录（相对 $HOME）。顺序即铺设顺序，无依赖关系。
 declare -A TARGETS=(
   [agenote-skills]='.agents/skills'
-  [agenote-zcode]='.zcode/plugins/agenote-zcode'
 )
 
 DRY_RUN=0

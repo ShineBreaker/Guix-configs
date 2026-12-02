@@ -9,5 +9,4 @@
 # 新增/升级组件：monorepo 打 <包>-v<版本> tag 并推上去（tag 漏推 = 没有资产），
 # 拿到 SHA256SUMS 里的值，替换本文件对应行，然后跑 sync-agenote.sh --dry-run。
 
-agenote-skills:0.2.0:7d876a8f0d50957fb361d65d319da472fbc07dca3fcdbccdc154d2780fd33731
-agenote-zcode:0.1.0:4605d72d7dfbe09c0847621737bb038b5df386af5f38e6b4d9b3b2b7869153b3
+agenote-skills:0.2.2:cdf8a56edd20d960e9d2948a7abba2c73a2477cb4411ab0a6c61ce65c6635592
