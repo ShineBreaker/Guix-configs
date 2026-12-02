@@ -32,7 +32,7 @@
        (name 'nonguix)
        (url "https://gitlab.com/nonguix/nonguix")
        (branch "master")
-       (commit "6b8897cd6f3223b158c070cdc9cc638279f8c337")
+       (commit "c34986e6b23c50844cf7153596322a1e89714640")
        (introduction
         (make-channel-introduction
          "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
