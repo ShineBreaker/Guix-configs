@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 binds {
-  Alt+Print   { screenshot-window; }
-  Ctrl+Print  { screenshot-screen; }
-  Print       { spawn-sh "~/.local/bin/niri-screenshot"; }
+  Print       { spawn "niricapture" "--mode" "region" "--in-place-edit-toolbar" "1"; }
+  Shift+Print { spawn "niricapture" "--quick" "--mode" "fullscreen"; }
+  Ctrl+Print  { spawn "niricapture" "--mode" "window" "--in-place-edit-toolbar" "1"; }
+  Alt+Print   { spawn "niricapture" "--record-toggle"; }
+  Mod+Print   { spawn "niricapture" "--scroll"; }
 
   Mod+0       { focus-workspace 0; }
   Mod+1       { focus-workspace 1; }
@@ -94,7 +96,7 @@ binds {
   Mod+Shift+L { focus-monitor-right; }
 
   Mod+Shift+F hotkey-overlay-title="窗口全屏" { fullscreen-window; }
-  Mod+Shift+S hotkey-overlay-title="截图"     { spawn-sh "~/.local/bin/niri-screenshot"; }
+  Mod+Shift+S hotkey-overlay-title="截图"     { spawn "niricapture" "--mode" "region" "--in-place-edit-toolbar" "1"; }
 
   Mod+Shift+Down  { focus-monitor-down; }
   Mod+Shift+Left  { focus-monitor-left; }

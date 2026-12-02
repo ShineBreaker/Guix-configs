@@ -2266,7 +2266,7 @@ polkit.addRule(function(action, subject) {
    "cliphist"
    "clipnotify"
    "dex"
-   "looking-glass-client"
+   "niricapture"
    "rofi"
    "solaar"
    "wl-clipboard"
@@ -2469,6 +2469,7 @@ polkit.addRule(function(action, subject) {
    "freerdp@3"
    "libguestfs"
    "libvirt"
+   "looking-glass-client"
    "podman"
    "podman-compose"
    "qemu"
@@ -2497,8 +2498,6 @@ polkit.addRule(function(action, subject) {
    "grim"
    "mesa-utils"
    "pinentry-qt"
-   "slurp"
-   "swappy"
 
    ;; TLS 证书
    "nss-certs"))
