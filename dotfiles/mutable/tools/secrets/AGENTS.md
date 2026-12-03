@@ -26,7 +26,8 @@ secrets/
 │           ├── twitter-x.age
 │           ├── typesafe.age
 │           ├── wifi-hotspot.age
-│           └── wifi-trust.age
+│           ├── wifi-trust.age
+│           └── winapps.age
 ├── .stow-local-ignore
 └── .stow-package
 ```

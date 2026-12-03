@@ -116,7 +116,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 - *系统耦合脚本* :: 由 system / Shepherd / activation / udev / NetworkManager 直接调用的自研脚本一律用 Guile，经 ~program-file~ 注入路径；其运行环境没有 =GUILE_LOAD_PATH=，禁止 ~(guix build utils)~，改用 =@BIN@= 占位符 + ~system*~。详见 [[./AGENTS.md][AGENTS.md]] 与 [[./docs/scripts/repo/CONVENTIONS.md][CONVENTIONS.md]]。
 - *世代回滚与救援* :: 新世代异常时重启并在 Limine 选择旧世代即可无损回滚；救援 chroot 与紧急重建流程见 [[./docs/operations/rescue-chroot.md][rescue-chroot.md]] 与 [[./docs/operations/emergency-blue.md][emergency-blue.md]]。
 - *Live ISO* :: =blue build-iso= 构建带完整固件与图形环境的安装/救援盘，流程见 [[./docs/operations/iso-build.md][iso-build.md]]。
-- *Windows 虚拟机* :: SRIOV 直通 + WinApps；启动前必须导出 =RDP_PASS= 与 =WINAPPS_PASSWORD=，缺失即中止。详见 [[./docs/systems/sriov-windows-vm.md][sriov-windows-vm.md]]。
+- *Windows 虚拟机* :: SRIOV 直通 + WinApps；Windows 账户密码以 age 密文 =winapps= 入仓，=winapps.conf= 启动时经 ~secrets env winapps~ 载入 =RDP_PASS= 与 =WINAPPS_PASSWORD=，不需要在 shell 里导出。详见 [[./docs/systems/sriov-windows-vm.md][sriov-windows-vm.md]]。
 
 桌面侧自研工具（dsh、clipsync、WinApps 看门狗等）的用法与排障见 [[./docs/scripts/desktop/][docs/scripts/desktop/]] 下的专题文档；全部脚本的索引与跨语言协议约定见 [[./docs/scripts/README.md][docs/scripts/README.md]]。
 
