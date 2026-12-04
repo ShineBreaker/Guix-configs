@@ -1,0 +1,54 @@
+;;; trash-utab — 给 /data 与 $HOME 下的子卷/bind 挂载写入 x-gvfs-trash。
+;;; 用户名由 shepherd 服务的 argv 传入；解析 /proc/self/mountinfo 后写 /run/mount/utab。
+(use-modules (ice-9 rdelim)
+             (srfi srfi-13))
+
+(define username (if (> (length (command-line)) 1) (cadr (command-line)) ""))
+
+(define (mkdir-p dir)
+  (unless (or (string=? dir "/") (file-exists? dir))
+    (mkdir-p (dirname dir))
+    (false-if-exception (mkdir dir))))
+
+(let ([home-prefix (string-append "/home/" username)]
+      [entries '()])
+  (define (source-of fields)
+    (let loop ([fs (cdr fields)] [idx 1])
+      (cond [(null? fs) #f]
+            [(string=? (car fs) "-")
+             (and (>= (length fields) (+ idx 3))
+                  (list-ref fields (+ idx 2)))]
+            [else (loop (cdr fs) (1+ idx))])))
+  (call-with-input-file "/proc/self/mountinfo"
+    (lambda (port)
+      (let loop ()
+        (let ([line (read-line port)])
+          (unless (eof-object? line)
+            (let ([fields (string-tokenize line)])
+              (when (>= (length fields) 10)
+                (let ([id (list-ref fields 0)]
+                      [root (list-ref fields 3)]
+                      [target (list-ref fields 4)]
+                      [source (source-of fields)])
+                  (when (and source
+                             (not (string=? root "/"))
+                             (or (string=? target "/data")
+                                 (string-prefix? home-prefix target)))
+                    (set! entries
+                          (cons (string-append
+                                 "ID=" id " SRC=" source
+                                 " TARGET=" target
+                                 " ROOT=" root
+                                 " OPTS=x-gvfs-trash")
+                                entries))))))
+            (loop))))))
+  (mkdir-p "/run/mount")
+  (call-with-output-file "/run/mount/utab"
+    (lambda (port)
+      (for-each (lambda (entry)
+                  (display entry port)
+                  (newline port))
+                (reverse entries))))
+  (chmod "/run/mount/utab" #o644))
+
+(exit 0)

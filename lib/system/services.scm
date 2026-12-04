@@ -25,7 +25,8 @@
              (gnu packages tls)
              (gnu packages webkit)
              (gnu services databases)
-             (gnu services base))
+             (gnu services base)
+             (gnu packages guile))
 
 ;; 虚拟终端分区：TTY1 留给内核启动日志，TTY2 至 TTY6 跑 kmscon（Pango 字体引擎、
 ;; 24 号字，中日韩字符可读），TTY7 交给 greetd 起图形会话。
@@ -42,50 +43,7 @@
 ;; 包装补齐 /dev/disk/by-uuid 软链，UUID 与启动包装共用 information.scm 的
 ;; %btrfs-uuid；smartd 每日 02:00 短自检、每周六 03:00 长自检，磁盘休眠时跳过。
 (define %system-base-daemons
-  (let ([bees-uuid %btrfs-uuid]
-           [user-password-script
-            (program-file
-             "user-password-apply"
-             #~(begin
-                 (use-modules (ice-9 popen)
-                              (ice-9 rdelim)
-                              (srfi srfi-13))
-                 (define user #$username)
-                 (define hash-file
-                   (string-append "/var/lib/accounts/" #$username ".password-hash"))
-                 (define chpasswd-bin #$(file-append shadow "/sbin/chpasswd"))
-                 (define (log message)
-                   (format (current-error-port) "user-password: ~a~%" message))
-                 (define (read-hash)
-                   (catch #t
-                     (lambda ()
-                       (let ([line (with-input-from-file hash-file read-line)])
-                         (and (string? line) line)))
-                     (lambda args #f)))
-                 (define (valid-hash? hash)
-                   (and (>= (string-length hash) 2)
-                        (char=? (string-ref hash 0) #\$)
-                        (not (string-index hash #\:))
-                        (not (string-index hash #\space))
-                        (not (string-index hash (integer->char 9)))))
-                 (let ([hash (read-hash)])
-                   (cond
-                    [(not (file-exists? hash-file))
-                     (log (format #f "哈希文件缺失, 账户保持锁定: ~a" hash-file))
-                     (exit 1)]
-                    [(not (and hash (valid-hash? hash)))
-                     (log (format #f "哈希内容非法, 账户保持锁定: ~a" hash-file))
-                     (exit 1)]
-                    [else
-                     (let ([port (open-pipe* OPEN_WRITE chpasswd-bin "-e")])
-                       (format port "~a:~a~%" user hash)
-                       (force-output port)
-                       (let ([status (close-pipe port)])
-                         (if (zero? status)
-                             (log (format #f "已注入用户 ~a 的密码哈希" user))
-                             (begin
-                               (log "chpasswd 失败, 账户保持锁定")
-                               (exit 1)))))]))))])
+  (let ([bees-uuid %btrfs-uuid])
        (list (simple-service 'lock-root-password shepherd-root-service-type
                              (list (shepherd-service
                                     (provision (list 'lock-root-password))
@@ -94,15 +52,12 @@
                                     (one-shot? #t)
                                     (auto-start? #t)
                                     (respawn? #t)
-                                    (modules %default-modules)
-                                    (start #~(lambda _
-                                               ;; /etc 在 tmpfs 根上，shadow 每次开机由 activation 重建，
-                                               ;; password #f 直接落为锁定标记；这里再冗余上锁一次。
-                                               (unless (zero? (system* #$(file-append shadow "/bin/passwd")
-                                                                       "--lock" "root"))
-                                                 (format (current-error-port)
-                                                         "lock-root-password: passwd --lock root failed~%"))
-                                               #t))
+                                    (start #~(make-forkexec-constructor
+                                      (list #$(file-append guile-3.0 "/bin/guile") "--no-auto-compile"
+                                            #$(local-file "../../files/scripts/lock-root-password")
+                                            #$(file-append shadow "/bin/passwd"))
+                                      #:environment-variables (environ)
+                                      #:log-file "/home/brokenshine/.local/state/shepherd/lock-root-password.log"))
                                     (stop #~(const #f)))))
      
              (simple-service 'user-password shepherd-root-service-type
@@ -113,9 +68,13 @@
                                     (one-shot? #t)
                                     (auto-start? #t)
                                     (respawn? #t)
-                                    (modules %default-modules)
-                                    (start #~(lambda _
-                                               (zero? (system* #$user-password-script))))
+                                    (start #~(make-forkexec-constructor
+                                      (list #$(file-append guile-3.0 "/bin/guile") "--no-auto-compile"
+                                            #$(local-file "../../files/scripts/user-password-apply")
+                                            #$username
+                                            #$(file-append shadow "/sbin/chpasswd"))
+                                      #:environment-variables (environ)
+                                      #:log-file "/home/brokenshine/.local/state/shepherd/user-password.log"))
                                     (stop #~(const #f)))))
      
              (simple-service 'beesd shepherd-root-service-type

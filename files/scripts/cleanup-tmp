@@ -1,0 +1,13 @@
+;;; cleanup-tmp — 每次开机清空 /tmp 并写完成标记。
+;;; find 可执行文件路径由 shepherd 服务的 argv 传入；逻辑与原内嵌 lambda 相同。
+(define find-bin (if (> (length (command-line)) 1) (cadr (command-line)) "find"))
+
+(unless (file-exists? "/run/cleanup-tmp-done")
+  (false-if-exception
+   (system* find-bin "/tmp" "-mindepth" "1" "-delete"))
+  (chmod "/tmp" #o1777)
+  (call-with-output-file "/run/cleanup-tmp-done"
+    (lambda (port)
+      (display "done" port))))
+
+(exit 0)

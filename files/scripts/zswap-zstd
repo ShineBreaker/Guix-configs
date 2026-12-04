@@ -1,0 +1,17 @@
+;;; zswap-zstd — zstd 模块加载后把 zswap 压缩器切到 zstd。
+;;; 逻辑与原内嵌 lambda 相同；只依赖 Guile 标准库。
+(use-modules (ice-9 textual-ports)
+             (srfi srfi-13))
+
+(let ([crypto (false-if-exception
+               (call-with-input-file "/proc/crypto"
+                 get-string-all))])
+  (when (and crypto
+             (string-contains crypto "zstd"))
+    (false-if-exception
+     (call-with-output-file
+         "/sys/module/zswap/parameters/compressor"
+       (lambda (port)
+         (display "zstd\n" port))))))
+
+(exit 0)

@@ -19,7 +19,8 @@
              (gnu services authentication)
              (gnu services dbus)
              (gnu services pm)
-             (gnu services base))
+             (gnu services base)
+             (gnu packages guile))
 
 ;; 外设节点权限：手柄、背光、cpu_dma_latency、Intel VPU、罗技接收器与客制化键盘。
 ;; 外设 VID:PID 取自机器档案（controller-* / sayodevice-vid / ichip-*），换外设只
@@ -107,42 +108,12 @@
              (program-file
               "ppd-profile-switch"
               #~(begin
-                  (use-modules (ice-9 ftw))
-                  (define (read-value path)
-                    (false-if-exception (call-with-input-file path read)))
-                  ;; 档案指定了名称就优先按名读；未指定或名字不匹配（换机后常见）
-                  ;; 则扫描 type=Mains 节点，避免写死 ADP1 导致永远按电池档启动。
-                  (define (ac-supply-online?)
-                    (let ([named #$(or (machine-ref 'ac-supply-name) "")])
-                      (if (and (not (string=? named ""))
-                               (equal? (read-value
-                                        (string-append "/sys/class/power_supply/"
-                                                       named "/online"))
-                                       1))
-                          #t
-                          (let loop ([left (or (false-if-exception
-                                                (scandir "/sys/class/power_supply"))
-                                               '())])
-                            (cond
-                             [(null? left) #f]
-                             [else
-                              (let ([base (string-append
-                                           "/sys/class/power_supply/"
-                                           (car left))])
-                                (if (and (eq? (read-value (string-append base "/type"))
-                                              'Mains)
-                                         (equal? (read-value (string-append base "/online"))
-                                                 1))
-                                    #t
-                                    (loop (cdr left))))])))))
-                  (let* ([args (command-line)]
-                         [mode (if (> (length args) 1) (cadr args) "init")]
-                         [target (cond [(string=? mode "on") "balanced"]
-                                       [(string=? mode "off") "power-saver"]
-                                       [else (if (ac-supply-online?)
-                                                 "balanced"
-                                                 "power-saver")])])
-                    (exit (if (zero? (system* #$ppdctl "set" target)) 0 1)))))]
+                  (setenv "PPDCTL" #$ppdctl)
+                  (setenv "PPD_AC_SUPPLY_NAME" #$(or (machine-ref 'ac-supply-name) ""))
+                  (apply execl #$(file-append guile-3.0 "/bin/guile")
+                         "guile" "--no-auto-compile"
+                         #$(local-file "../../files/scripts/ppd-profile-switch")
+                         (cdr (command-line)))))]
             [rules
              (file->udev-rule
               "90-ppd-profile-switch.rules"
@@ -163,9 +134,10 @@
                                (one-shot? #t)
                                (auto-start? #t)
                                (respawn? #t)
-                               (modules %default-modules)
-                               (start #~(lambda _
-                                          (zero? (system* #$switch-script "init"))))
+                               (start #~(make-forkexec-constructor
+                                 (list #$switch-script "init")
+                                 #:environment-variables (environ)
+                                 #:log-file "/home/brokenshine/.local/state/shepherd/ppd-profile-init.log"))
                                (stop #~(const #f)))))
         (udev-rules-service 'ppd-profile-switch rules))))
 
@@ -214,24 +186,11 @@
                                   (one-shot? #t)
                                   (auto-start? #t)
                                   (respawn? #t)
-                                  (modules (cons '(ice-9 textual-ports)
-                                                 (cons '(srfi srfi-13)
-                                                       %default-modules)))
-                                  (start #~(lambda _
-                                             (use-modules (ice-9 textual-ports)
-                                                          (srfi srfi-13))
-                                             (let ([crypto (false-if-exception
-                                                            (call-with-input-file
-                                                                "/proc/crypto"
-                                                              get-string-all))])
-                                               (when (and crypto
-                                                          (string-contains crypto "zstd"))
-                                                 (false-if-exception
-                                                  (call-with-output-file
-                                                      "/sys/module/zswap/parameters/compressor"
-                                                    (lambda (port)
-                                                      (display "zstd\n" port))))))
-                                             #t))
+                                  (start #~(make-forkexec-constructor
+                                    (list #$(file-append guile-3.0 "/bin/guile") "--no-auto-compile"
+                                          #$(local-file "../../files/scripts/zswap-zstd"))
+                                    #:environment-variables (environ)
+                                    #:log-file "/home/brokenshine/.local/state/shepherd/zswap-zstd.log"))
                                   (stop #~(const #f)))))))
 
 (define %system-kanata-service
