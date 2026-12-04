@@ -4,9 +4,9 @@
 ;; SPDX-License-Identifier: MIT
 ;; packages/home-custom.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
-(use-modules (jeans packages hardware))
+(use-modules (gnu packages))
 
 (define %home-custom-packages
-  (list blue-fix
-                    fprintd-next
-                    steam-fixed))
+  (append (list blue-fix)
+          (specifications->packages '("fprintd-next"))
+          (list steam-fixed)))

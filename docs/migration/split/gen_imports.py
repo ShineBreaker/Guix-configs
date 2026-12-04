@@ -385,6 +385,7 @@ def build_report(repo, files, work, ast):
             self.keywords = set()
             self.cur_file = cur_file
             self.includes = []
+            self.heads = set()       # 出现在操作符位（调用头）的符号
 
         # 绑定形参表（lambda 形参、let 绑定变量、define 形参）
         def param_names(self, params, code_parts):
@@ -598,7 +599,9 @@ def build_report(repo, files, work, ast):
                         continue
                     self.walk(x, scope)
                 return
-            # 普通调用
+            # 普通调用：头是操作符位（用来区分"被调用的符号"与记录字段关键字）
+            if hs is not None:
+                self.heads.add(hs)
             for x in node:
                 self.walk(x, scope)
 
@@ -802,6 +805,7 @@ def build_report(repo, files, work, ast):
         needed = OrderedDict()
         forced = []
         unresolved = []
+        added_review = []
         glob_gid = {}
         ambiguous = []
         for sym in sorted(refs):
@@ -809,6 +813,14 @@ def build_report(repo, files, work, ast):
                 continue
             provs = [m for m in CURRENT_ORDER[:last+1] if provides(m, sym)]
             if not provs:
+                # 该文件新引入的符号：当前前缀里还没有提供者。只在它是被调用的
+                # 符号、且从不出现在记录字段位时才补导入，避免把字段关键字当引用。
+                cands = [m for m in SPECS if m != UMBRELLA and provides(m, sym)]
+                if cands and sym in w.heads and sym not in FIELD_ALL:
+                    pick = min(cands, key=lambda m: CANON_INDEX.get(m, 10**6))
+                    needed.setdefault(pick, set()).add(sym)
+                    added_review.append((f, sym, pick))
+                    continue
                 unresolved.append(sym)
                 continue
             win = provs[-1]
