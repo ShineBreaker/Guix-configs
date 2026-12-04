@@ -1,0 +1,11 @@
+polkit.addRule(function(action, subject) {
+    if (subject.isLocal && subject.isActive &&
+        (action.id == "org.freedesktop.login1.hibernate" ||
+         action.id == "org.freedesktop.login1.hibernate-multiple-sessions" ||
+         action.id == "org.freedesktop.login1.hybrid-sleep" ||
+         action.id == "org.freedesktop.login1.hybrid-sleep-multiple-sessions" ||
+         action.id == "org.freedesktop.login1.suspend" ||
+         action.id == "org.freedesktop.login1.suspend-multiple-sessions")) {
+        return polkit.Result.YES;
+    }
+});

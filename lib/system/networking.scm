@@ -67,7 +67,7 @@
             [dispatcher-script
              (render-script
               "nm-dispatcher-trusted-connection"
-              (local-file "../../tmp/nm-dispatcher-trusted-connection")
+              (local-file "../../files/scripts/nm-dispatcher-trusted-connection")
               `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
                 ("@AGE_BIN@" . ,age-bin)
                 ("@AGE_IDENTITY@" . ,age-key)
@@ -76,7 +76,7 @@
                 ("@TRUSTED_CONNECTIONS_CIPHER@" . ,(secret "wifi-trust"))))]
      
 ;; 规则集开机整体加载一次，运行期由本 reconciler 在接口 up/down 后恢复动态集合
-;; 成员（规则文件是 tmp/nftables.conf）：入站默认 drop，只放行已建立连接、回环、
+;; 成员（规则文件是 files/rules/nftables.conf）：入站默认 drop，只放行已建立连接、回环、
 ;; DHCP/ICMP 与 Tailscale 端口，virbr0 与 waydroid0 在 forward_ifaces 里转发并为
 ;; virbr0 做 masquerade。
             [nft-reconcile-script
@@ -140,7 +140,7 @@
      
              (service nftables-service-type
                       (nftables-configuration (ruleset (local-file
-                                                        "../../tmp/nftables.conf"))))
+                                                        "../../files/rules/nftables.conf"))))
      
              (simple-service 'nm-networkmanager-files activation-service-type
                              (with-imported-modules

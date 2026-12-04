@@ -141,7 +141,7 @@
      
              (simple-service 'smartd-conf etc-service-type
                              (list `("smartd.conf"
-                                     ,(local-file "../../tmp/smartd.conf")))))))
+                                     ,(local-file "../../files/rules/smartd.conf")))))))
 
 ;; nix-ld 暴露系统级动态链接器与共享库集合，让第三方预编译二进制（闭源 CLI、
 ;; AppImage、Python 轮子）在 Guix 的非 FHS 布局下直接运行。

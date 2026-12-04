@@ -56,8 +56,8 @@
                                (stop #~(const #f)))))))
 
 ;; 补 udisks2 的 ntfs3 挂载参数白名单，NTFS 分区按当前用户 uid/gid 可写挂载；
-;; 参数文件是 tmp/mount_options.conf。
+;; 参数文件是 files/rules/mount_options.conf。
 (define %system-udisks-service
   (list (simple-service 'udisks-ntfs3 etc-service-type
                               (list `("udisks2/mount_options.conf"
-                                      ,(local-file "../../tmp/mount_options.conf"))))))
+                                      ,(local-file "../../files/rules/mount_options.conf"))))))

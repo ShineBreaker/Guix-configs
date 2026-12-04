@@ -1,0 +1,102 @@
+#!/usr/bin/env -S @GUILE_BIN@ --no-auto-compile
+!#
+(use-modules (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 regex)
+             (ice-9 textual-ports))
+
+(define age-bin "@AGE_BIN@")
+(define age-identity "@AGE_IDENTITY@")
+(define nft-bin "@NFT_BIN@")
+(define mkdir-bin "@MKDIR_BIN@")
+(define trusted-cipher "@TRUSTED_CONNECTIONS_CIPHER@")
+(define state-dir "/run/nftables-dynamic/trusted")
+
+(define (log message)
+  (format (current-error-port) "trusted-ssid: ~a~%" message))
+
+(define (valid-interface? interface)
+  (and (string-match "^[A-Za-z0-9_.-]+$" interface)
+       (<= (string-length interface) 15)))
+
+(define (run-nft action interface)
+  (catch #t
+    (lambda ()
+      (let ([status (system* nft-bin action "element" "inet" "filter"
+                             "trusted_ifaces" "{" interface "}")])
+        (and (number? status) (zero? status))))
+    (lambda args #f)))
+
+(define (marker-path interface)
+  (string-append state-dir "/" interface))
+
+(define (remove-trusted interface)
+  (run-nft "delete" interface)
+  (false-if-exception (delete-file (marker-path interface))))
+
+(define (write-marker interface)
+  (unless (file-exists? state-dir)
+    (unless (zero? (system* mkdir-bin "-p" state-dir))
+      (log (format #f "无法创建状态目录: ~a" state-dir))
+      (exit 1)))
+  (let ([marker (marker-path interface)])
+    (call-with-output-file marker (lambda (port) (display "" port)))
+    (chmod marker #o600)))
+
+(define (add-trusted interface)
+  (remove-trusted interface)
+  (write-marker interface)
+  (if (run-nft "add" interface)
+      #t
+      (begin
+        (remove-trusted interface)
+        #f)))
+
+(define (trusted-connection? connection)
+  (if (not (file-exists? age-identity))
+      (begin
+        (log (format #f "私钥不可读: ~a, 按不可信处理" age-identity))
+        #f)
+      (catch #t
+        (lambda ()
+          (let ([port (open-pipe* OPEN_READ age-bin "-d" "-i"
+                                  age-identity trusted-cipher)])
+            (let loop ([found? #f])
+              (let ([line (read-line port)])
+                (if (eof-object? line)
+                    (let ([status (close-pipe port)])
+                      (and found? (zero? status)))
+                    (loop (or found? (string=? line connection))))))))
+        (lambda args #f))))
+
+(let ([args (cdr (command-line))])
+  (if (< (length args) 2)
+      (exit 2)
+      (let* ([interface (car args)]
+             [action (cadr args)]
+             [wireless (string-append "/sys/class/net/" interface "/wireless")]
+             [connection (or (getenv "CONNECTION_ID") "")])
+        (unless (valid-interface? interface)
+          (exit 2))
+        (unless (file-exists? wireless)
+          (exit 0))
+        (log (format #f "action=~a iface=~a conn='~a'"
+                     action interface connection))
+        (cond
+         [(string=? action "up")
+          (cond
+           [(string-null? connection)
+            (remove-trusted interface)
+            (log "CONNECTION_ID 为空, 无法比对可信名单, 按不可信处理")]
+           [(trusted-connection? connection)
+            (if (add-trusted interface)
+                (log (format #f "可信连接 '~a': ~a 已加入 trusted_ifaces"
+                             connection interface))
+                (log "nft 添加失败, trusted_ifaces 可能未更新"))]
+           [else
+            (remove-trusted interface)
+            (log (format #f "不在可信名单: ~a 已确保移出 trusted_ifaces"
+                         interface))])]
+         [(string=? action "down")
+          (remove-trusted interface)
+          (log (format #f "断开: ~a 已移出 trusted_ifaces" interface))]))))

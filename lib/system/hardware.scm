@@ -166,7 +166,7 @@
      
            (simple-service 'modprobe-configs etc-service-type
                            (list `("modprobe.d/v4l2loopback.conf"
-                                   ,(local-file "../../tmp/v4l2loopback.conf"))
+                                   ,(local-file "../../files/rules/v4l2loopback.conf"))
                                  `("modprobe.d/kvmfr.conf"
                                    ,(plain-file "kvmfr.conf"
                                                 "options kvmfr static_size_mb=128\n"))))
@@ -196,7 +196,7 @@
 (define %system-kanata-service
   (list (service kanata-service-type
                     (kanata-configuration
-                     (keymaps (list (local-file "../../tmp/kanata-laptop.kbd")))))))
+                     (keymaps (list (local-file "../../files/rules/kanata-laptop.kbd")))))))
 
 (define %system-bluetooth-service
   (list (service bluetooth-service-type

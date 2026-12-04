@@ -93,13 +93,13 @@
                                 (initial-session-command "dbus-run-session niri --session"))))))))
 
 ;; logind 的挂起与休眠请求要 polkit 鉴权，本规则让本地活跃会话用户免密执行
-;; suspend、hibernate 与 hybrid-sleep；规则文件是 tmp/50-hibernate.rules。
+;; suspend、hibernate 与 hybrid-sleep；规则文件是 files/rules/50-hibernate.rules。
 (define %system-hibernate-polkit
   (list (simple-service 'hibernate-polkit polkit-service-type
                               (list (file-union
                                      "polkit-hibernate-rules"
                                      `(("share/polkit-1/rules.d/50-hibernate.rules"
-                                        ,(local-file "../../tmp/50-hibernate.rules"))))))))
+                                        ,(local-file "../../files/rules/50-hibernate.rules"))))))))
 
 (define %system-sunshine-service
   (list (service sunshine-service-type)))

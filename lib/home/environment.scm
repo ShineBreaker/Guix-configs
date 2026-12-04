@@ -5,6 +5,7 @@
 ;; lib/home/environment.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
 (use-modules (gnu home services)
+             (gnu system shadow)
              (guix packages)
              (jeans packages java))
 
