@@ -62,17 +62,10 @@
                                       (provision (list 'oo7-daemon))
                                       (requirement '(graphical-session))
                                       (documentation "freedesktop Secret Service 服务端（org.freedesktop.secrets）")
-                                      (start #~(lambda args
-                                                 ((make-forkexec-constructor
-                                                   (list #$@(list (file-append oo7
-                                                                               "/libexec/oo7-daemon")))
-                                                   #:environment-variables #$#~(environ)
-                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
-                                                                                   (string-append (getenv "HOME")
-                                                                                                  "/.local/state"))
-                                                                               "/shepherd/" #$(symbol->string 'oo7-daemon)
-                                                                               ".log"))
-                                                  args)))
+                                      (start #~(make-forkexec-constructor
+                                        (list #$@(list (file-append oo7 "/libexec/oo7-daemon")))
+                                        #:environment-variables (environ)
+                                        #:log-file "/home/brokenshine/.local/state/shepherd/oo7-daemon.log"))
                                       (stop #~(make-kill-destructor))
                                       (auto-start? #t)
                                       (one-shot? #t)
@@ -82,17 +75,10 @@
                                       (provision (list 'kdeconnect))
                                       (requirement '(graphical-session))
                                       (documentation "[No documentation.]")
-                                      (start #~(lambda args
-                                                 ((make-forkexec-constructor
-                                                   (list #$@(list (file-append kdeconnect
-                                                                               "/bin/kdeconnect-indicator")))
-                                                   #:environment-variables #$#~(environ)
-                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
-                                                                                   (string-append (getenv "HOME")
-                                                                                                  "/.local/state"))
-                                                                               "/shepherd/" #$(symbol->string 'kdeconnect)
-                                                                               ".log"))
-                                                  args)))
+                                      (start #~(make-forkexec-constructor
+                                        (list #$@(list (file-append kdeconnect "/bin/kdeconnect-indicator")))
+                                        #:environment-variables (environ)
+                                        #:log-file "/home/brokenshine/.local/state/shepherd/kdeconnect.log"))
                                       (stop #~(make-kill-destructor))
                                       (auto-start? #f)
                                       (one-shot? #f)
@@ -102,17 +88,10 @@
                                       (provision (list 'mpris-proxy))
                                       (requirement '(graphical-session))
                                       (documentation "[No documentation.]")
-                                      (start #~(lambda args
-                                                 ((make-forkexec-constructor
-                                                   (list #$@(list (file-append bluez
-                                                                               "/bin/mpris-proxy")))
-                                                   #:environment-variables #$#~(environ)
-                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
-                                                                                   (string-append (getenv "HOME")
-                                                                                                  "/.local/state"))
-                                                                               "/shepherd/" #$(symbol->string 'mpris-proxy)
-                                                                               ".log"))
-                                                  args)))
+                                      (start #~(make-forkexec-constructor
+                                        (list #$@(list (file-append bluez "/bin/mpris-proxy")))
+                                        #:environment-variables (environ)
+                                        #:log-file "/home/brokenshine/.local/state/shepherd/mpris-proxy.log"))
                                       (stop #~(make-kill-destructor))
                                       (auto-start? #t)
                                       (one-shot? #f)
@@ -122,18 +101,10 @@
                                       (provision (list 'poweralertd))
                                       (requirement '(graphical-session))
                                       (documentation "[No documentation.]")
-                                      (start #~(lambda args
-                                                 ((make-forkexec-constructor
-                                                   (list #$@(list (file-append poweralertd
-                                                                               "/bin/poweralertd")
-                                                                  "-s"))
-                                                   #:environment-variables #$#~(environ)
-                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
-                                                                                   (string-append (getenv "HOME")
-                                                                                                  "/.local/state"))
-                                                                               "/shepherd/" #$(symbol->string 'poweralertd)
-                                                                               ".log"))
-                                                  args)))
+                                      (start #~(make-forkexec-constructor
+                                        (list #$@(list (file-append poweralertd "/bin/poweralertd") "-s"))
+                                        #:environment-variables (environ)
+                                        #:log-file "/home/brokenshine/.local/state/shepherd/poweralertd.log"))
                                       (stop #~(make-kill-destructor))
                                       (auto-start? #t)
                                       (one-shot? #f)
@@ -143,18 +114,10 @@
                                       (provision (list 'clipsync))
                                       (requirement '(graphical-session))
                                       (documentation "X11 与 Wayland CLIPBOARD 双向同步")
-                                      (start #~(lambda args
-                                                 ((make-forkexec-constructor
-                                                   (list #$@(list (file-append guile-3.0 "/bin/guile")
-                                                                  "--no-auto-compile"
-                                                                  (local-file "../../tmp/clipsync.scm")))
-                                                   #:environment-variables #$#~(environ)
-                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
-                                                                                   (string-append (getenv "HOME")
-                                                                                                  "/.local/state"))
-                                                                               "/shepherd/" #$(symbol->string 'clipsync)
-                                                                               ".log"))
-                                                  args)))
+                                      (start #~(make-forkexec-constructor
+                                        (list #$@(list (file-append guile-3.0 "/bin/guile") "--no-auto-compile" (local-file "../../files/scripts/clipsync.scm")))
+                                        #:environment-variables (environ)
+                                        #:log-file "/home/brokenshine/.local/state/shepherd/clipsync.log"))
                                       (stop #~(make-kill-destructor))
                                       (auto-start? #t)
                                       (one-shot? #f)
