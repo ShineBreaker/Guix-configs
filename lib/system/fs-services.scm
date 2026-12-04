@@ -9,6 +9,10 @@
              (guix modules)
              (gnu packages base))
 
+;; /tmp 挂在持久化 Btrfs 子卷上（避免超大临时文件撑爆内存 tmpfs），每次开机主动
+;; 清空历史残留。清理后在 /run/cleanup-tmp-done 写标记，运行期 reconfigure 不会
+;; 误删正在使用的临时文件；cleanup-/tmp-prereq 把它注入 user-processes 依赖链，
+;; 保证任何用户服务启动前 /tmp 已清空并设好 1777 粘滞位。
 (define %system-fs-services
   (list (simple-service 'cleanup-/tmp shepherd-root-service-type
                         (list (shepherd-service
@@ -37,6 +41,10 @@
            (simple-service 'cleanup-/tmp-prereq user-processes-service-type
                            (list 'cleanup-/tmp))))
 
+;; GLib 把 Btrfs 子卷与 bind 挂载判为系统内部挂载并禁用回收站，需要用户态选项
+;; x-gvfs-trash，而 Guix 挂载走 mount(2) 不写 /run/mount/utab。本服务在挂载完成
+;; 后解析 /proc/self/mountinfo，给 /data 与 $HOME 下的子卷或 bind 挂载点写入
+;; OPTS=x-gvfs-trash（0644），系统子卷保持禁用；read-line 由 #:modules 注入。
 (define %system-trash-utab-service
   (list (simple-service 'trash-utab shepherd-root-service-type
                         (list (shepherd-service
@@ -92,6 +100,8 @@
                                                                    #t))))
                                (stop #~(const #f)))))))
 
+;; 补 udisks2 的 ntfs3 挂载参数白名单，NTFS 分区按当前用户 uid/gid 可写挂载；
+;; 参数文件是 tmp/mount_options.conf。
 (define %system-udisks-service
   (list (simple-service 'udisks-ntfs3 etc-service-type
                               (list `("udisks2/mount_options.conf"

@@ -27,6 +27,8 @@
              (gnu services databases)
              (gnu services base))
 
+;; 虚拟终端分区：TTY1 留给内核启动日志，TTY2 至 TTY6 跑 kmscon（Pango 字体引擎、
+;; 24 号字，中日韩字符可读），TTY7 交给 greetd 起图形会话。
 (define %system-console-services
   (map (lambda (tty)
             (service kmscon-service-type
@@ -35,6 +37,10 @@
                                            (font-size 24))))
           '("tty2" "tty3" "tty4" "tty5" "tty6")))
 
+;; 需要 root 的系统级存储维护守护：user-password 从 /var/lib/accounts 的哈希注入
+;; 密码（tmpfs 根下 /etc/shadow 每次开机重建）；beesd 做 Btrfs 在线去重，启动
+;; 包装补齐 /dev/disk/by-uuid 软链，UUID 与启动包装共用 information.scm 的
+;; %btrfs-uuid；smartd 每日 02:00 短自检、每周六 03:00 长自检，磁盘休眠时跳过。
 (define %system-base-daemons
   (let ([bees-uuid %btrfs-uuid]
            [user-password-script
@@ -187,6 +193,8 @@
                              (list `("smartd.conf"
                                      ,(local-file "../../tmp/smartd.conf")))))))
 
+;; nix-ld 暴露系统级动态链接器与共享库集合，让第三方预编译二进制（闭源 CLI、
+;; AppImage、Python 轮子）在 Guix 的非 FHS 布局下直接运行。
 (define %system-nix-ld-service
   (list (service nix-ld-service-type
                     (nix-ld-configuration
@@ -224,6 +232,9 @@
                         webkitgtk-for-gtk3
                         webkitgtk-with-libsoup2)))))))
 
+;; 根在 tmpfs 上每次重启清空，/etc/machine-id 不能烘焙进不可变 store。激活阶段
+;; 在 /var/lib/dbus/machine-id 首次生成 32 位十六进制标识并把 /etc/machine-id
+;; 链过去，此后只复用已有标识，避免克隆配置让多台机器共享同一身份。
 (define %system-machine-id-service
   (list (simple-service 'persistent-machine-id activation-service-type
                            (with-imported-modules
@@ -261,6 +272,10 @@
                                   (false-if-exception (delete-file etc))
                                   (symlink persistent etc)))))))
 
+;; 激活阶段把 /data 设为 0755，并按 %data-dirs 在 /data/<dir> 与 $HOME/<dir> 两侧
+;; 建目录、修正属主。activation 早于 /data 与 bind 挂载，开机路径会被后续挂载
+;; 覆盖，真正补齐源目录的是 blue rebuild；'#$%data-dirs 的外层单引号不可省，
+;; 否则构建期展开的列表会被当成函数调用。
 (define %system-xdg-dirs-service
   (list (simple-service 'create-xdg-dirs activation-service-type
                            (with-imported-modules
