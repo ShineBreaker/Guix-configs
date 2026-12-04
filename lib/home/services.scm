@@ -17,7 +17,10 @@
              (gnu packages))
 
 (define %home-tool-services
-  (append (list (simple-service 'winapps-watchdog-service home-shepherd-service-type
+  (append
+   ;; WinApps 虚拟机冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，
+   ;; 无效则 system_reset。
+   (list (simple-service 'winapps-watchdog-service home-shepherd-service-type
                                     (list
                                      (shepherd-service
                                       (provision (list 'winapps-watchdog))
@@ -95,6 +98,10 @@
                                                         missing))
                                           0
                                           1))))))])
+                ;; source/files/flatpak/apps.list 登记用户级 flatpak 应用。本服务
+                ;; 每次登录做差集，只装尚未存在的条目，幂等；离线或 flathub
+                ;; remote 缺失时不阻塞会话，可 herd start flatpak-profile-install
+                ;; 重试。应用更新归 auto-update 里的定时器，职责不重叠。
                 (list (simple-service 'flatpak-profile-install
                                       home-shepherd-service-type
                                       (list (shepherd-service
@@ -115,6 +122,10 @@
                                              (auto-start? #t)
                                              (one-shot? #t)
                                              (respawn? #f))))))
+        ;; 只用于无法仅靠 Guix 安装与管理的服务：$ADHOC_SERVICES_DIR（默认
+        ;; ~/.local/share/adhoc-services）下 <名称>.scm 即 shepherd 原生服务定义，
+        ;; 有定义就交给 shepherd，没有就什么都不发生，不留永久故障态。会话启动后
+        ;; 跑一次 reload；安装用 adhoc-services enable <名称> < <定义>。
         (list (simple-service 'adhoc-services home-shepherd-service-type
                                     (list (shepherd-service
                                            (provision (list 'adhoc-services))
@@ -138,6 +149,10 @@
                                            (auto-start? #t)
                                            (one-shot? #t)
                                            (respawn? #t)))))
+        ;; 持有 /dev/cpu_dma_latency 并写入 0，强制 CPU 保持浅层 C-state 以消除
+        ;; 唤醒抖动。默认不自启，由 ac-cpu-dma-policy 每 5 秒轮询
+        ;; /sys/class/power_supply 按外接电源启停（root 侧 udev 与 tuned 操不到
+        ;; 用户 shepherd，只能轮询 sysfs）；也可 herd start/stop cpu-dma-latency。
         (list (simple-service 'cpu-dma-latency-service home-shepherd-service-type
                                     (list (shepherd-service
                                            (provision (list 'cpu-dma-latency))
@@ -229,6 +244,11 @@
                                            (auto-start? #t)
                                            (one-shot? #f)
                                            (respawn? #t)))))
+        ;; elogind 的电源键与合盖 lock 动作只发 login1 的 Session.Lock 信号，不
+        ;; 拉起锁屏程序，nosdshell 自己也不订阅，硬件按键因此无人响应。本脚本用
+        ;; gdbus monitor 订阅 Session.Lock() 与 Manager.PrepareForSleep(true)，
+        ;; 唤醒的 false 不匹配；命中后调 nosdshell ipc call lockScreen lock。
+        ;; 两个命令按名查找，退出后由 Shepherd respawn 重试。
         (list (simple-service 'logind-lock-bridge-service home-shepherd-service-type
                                     (list (shepherd-service
                                            (provision (list 'logind-lock-bridge))
@@ -276,6 +296,9 @@
                                                         "update" "--user" "-y"))
                                         0
                                         1)))))])
+                ;; 每周六 18:00 更新用户级 flatpak 应用，只在接通外接电源时执行
+                ;; （flatpak update --user -y），拔电时直接成功退出，不阻塞下次
+                ;; 触发。
                 (list (simple-service 'auto-update home-shepherd-service-type
                                       (list
                                        (shepherd-timer '(flatpak-user-update)
@@ -345,6 +368,9 @@
                               (unless success (warn)))
                             (close-port port))
                           (exit 0)))])
+                ;; 每日 22:00 为 ~/Documents/Org 生成 Git 提交，配了远程时再推送
+                ;; 一份异地副本。无改动时静默跳过，失败只写 ~/.cache/kb-backup.log
+                ;; 告警，退出码恒为 0。
                 (list (simple-service 'kb-backup home-shepherd-service-type
                                       (list (shepherd-timer '(kb-backup)
                                                             #~(calendar-event #:hours '(22)
