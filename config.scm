@@ -142,7 +142,6 @@
 (use-modules ((nongnu packages game-client) #:select (steam)))
 
 (load "modules/system/file-systems.scm")
-(load "modules/lib/helpers.scm")
 (load "modules/packages/custom.scm")
 (load "modules/system/base.scm")
 (load "modules/packages/system.scm")
