@@ -102,8 +102,23 @@ winapps、adhoc、logind 的脚本 store 路径前后相同（内容寻址）；
 
 - 所有 `lib/` 下的 `(shepherd-service …)`：`start` 只剩 `make-forkexec-constructor` 或 dbus 的 `const #t`；没有 `start #~(lambda …)`，没有 `#$#~` 双 gexp，没有 `#:log-file #$…` 动态日志，没有 `(modules …)` / `with-imported-modules`。
 - 剩余 `program-file`：networking 两个薄包装与 hardware 的 `switch-script`，都是裁决 6 允许的“引用拼装”，脚本实体已外置。
-- `winapps-watchdog` 与 `adhoc-services` 的脚本仍住在 dotfiles 包内（immutable/mutable 资产），未复制进 `files/scripts/`；这是当前唯一“脚本不在 files/scripts”的 shepherd 项，避免与 dotfiles 包重复部署。
-- 非 shepherd 遗留：`lib/system/networking.scm` 的 NM dispatcher 仍用 `render-script`（`tmp/nm-dispatcher-trusted-connection`），不在 G4 shepherd 范围；`lib/system/services.scm` 的 fstrim/guix-gc 是直接命令的 shepherd-timer，无内嵌脚本。
+- `winapps-watchdog` 与 `adhoc-services` 的脚本仍住在 dotfiles 包内，不迁入 `files/scripts/`；裁决与依据见 §4.1。
+- 非 shepherd 遗留：`lib/system/networking.scm` 的 NM dispatcher 仍用 `render-script`（`tmp/nm-dispatcher-trusted-connection`），不在 G4 shepherd 范围；评估见 §4.2。`lib/system/services.scm` 的 fstrim/guix-gc 是直接命令的 shepherd-timer，无内嵌脚本。
+
+### 4.1 dotfiles 脚本资产：不迁
+
+两个服务都用 `local-file` 指向 dotfiles 包内的源文件，而不是 `~/.local/bin` 的部署路径：
+
+- `winapps-watchdog`：`lib/home/services.scm` 引用 `../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog`。该文件属于 `dotfiles/immutable/utilities` 包，`lib/home/dotfiles.scm` 的 `home-dotfiles-service-type` 把 `directories '("../../dotfiles/immutable")` 的 `utilities` 包复制到 store 后经 stow 布局链到 `~/.local/bin/winapps-watchdog`。也就是说，仓库源既是 stow 包的输入，也是 shepherd 的 hermetic 输入；把它搬到 `files/scripts/` 会让 stow 包少一个已部署资产，或在两处重复维护同一脚本。`dotfiles/immutable/utilities/AGENTS.md` 也把该路径登记为“由 Home Shepherd 直接启动”的包资产。
+- `adhoc-services`：引用 `../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services`。该目录有 `.stow-package`，`blue stow` 把同一文件直链到 `~/.local/bin/adhoc-services`，`dotfiles/mutable/AGENTS.md` 把它登记为用户 CLI（`~/.local/bin/adhoc-services`）。服务与 CLI 共用这一个入口；搬到 `files/scripts/` 会把用户命令从 `~/.local/bin` 移除，或留下两份脚本。
+
+因此两者是 dotfiles 包资产而非配置实体；迁移必须同时改 dotfiles 包（排除/软链该资产，并调整 `source/config.org` 的部署声明），超出本卡允许的改动面。G4 的脚本清零在“配置仓库自有的脚本”范围内完成，这两个 `local-file` 引用保留：服务仍从仓库源拿到确定字节，不依赖 `$HOME` 的部署状态。若以后要把它们纳入 `files/scripts/`，应先由 dotfiles 侧决定资产归属（保留 stow 部署则不应复制；取消部署则把唯一资产移入 `files/scripts/` 并更新 stow 包），再改服务引用。
+
+### 4.2 NM dispatcher 的 render-script：评估
+
+`dispatcher-script`（`lib/system/networking.scm`）不是 shepherd 脚本：它由 `activation-service-type` 复制到 `/etc/NetworkManager/dispatcher.d/10-trusted-ssid`，由 NetworkManager 按 dispatcher 机制调用，接收 NM 提供的固定环境与事件参数，并以退出码表达成功/失败。当前 `render-script` 用 `computed-file` 把 `@GUILE_BIN@`、`@AGE_BIN@`、`@AGE_IDENTITY@`、`@MKDIR_BIN@`、`@NFT_BIN@` 与加密订阅路径在构建期替换进模板，产物带 shebang 和可执行位，正好满足 NM 对 dispatcher 文件的要求。
+
+`files/scripts/` 的普通文件不是可执行 store 文件：directories 里的 `local-file` 只有内容，没有可执行位和 shebang 生成；直接搬过去会让 activation 复制出一个不可执行的 dispatcher。可行做法只能是保留一个 `program-file`/`computed-file` 薄包装（setenv 后 execl 外置脚本），本质上和 networking 的 nftables/mihomo 包装相同，但收益只是把 sed 替换改成环境变量，且 NM 的调用环境、参数与退出语义都要额外验证。因此本次不动；若后续做通用的 activation/udev/NM 脚本资产迁移，再按“外置脚本 + 可执行包装”统一处理。
 - 任务提到的 `hibernate` 与 `udev-startup` 在 shepherd 集合中不存在，已在 §0 说明。
 
 ## 5. 踩到的坑
