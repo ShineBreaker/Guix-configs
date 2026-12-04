@@ -2,9 +2,13 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; modules/machines/redmibook-laptop.scm：本机档案（纯 Guile，任何 use-modules 之前 load）。
-;; tuned-dir 按 tmp/ 相对书写：旧 tangle（tmp/）直接用，hardware.scm 加 ../ 前缀。
+;; machines/redmibook-laptop.scm：本机档案（纯 Guile，在 (use-modules …) 之前 load）。
+;; tuned-dir 按仓库根相对书写，hardware.scm 消费时补 ../ 前缀。
 
+;; 本机硬件档案：平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）。
+;; 由 machines.scm 的 %machine-id 选择，换机只改档案与选择器，不动 config.scm；
+;; 平台相关内核参数（kvm_intel.*、snd-intel-dspcfg.dsp_driver、module_blacklist=xe）
+;; 也从这里读。下面的硬件事实是裁剪清单 files/kernel/redmibook-trim.kconfig 的依据。
 (define %machine
   '(
    (id . "redmibook-laptop")

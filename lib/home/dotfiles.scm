@@ -44,6 +44,9 @@
                                                                          fish-foreign-env
                                                                          "/share/fish/functions/fenv.fish"))))))
 
+;; 用 Guix Home 的 home-dotfiles-service-type（Stow 布局）部署 dotfiles/immutable/
+;; 下六个静态配置包，软链一律指向 /gnu/store 的只读副本，应用运行期改不动源文件。
+;; excluded 覆盖编辑器临时文件、VCS 与构建缓存、锁定文件与 fcitx5 运行期产物。
 (define %home-dotfiles-links
   (list (service home-dotfiles-service-type
                              (home-dotfiles-configuration
