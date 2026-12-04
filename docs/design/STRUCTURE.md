@@ -112,6 +112,7 @@
 - 配置体里机器相关的值只允许 `(machine-ref '<key>)` / `(machine-required '<key>)` 出现在 S1 的字段位。
 - **配置体里禁止条件分支**。现状 `%system-initrd` 的 microcode cond 消除：答案进机器表（键值存符号名），配置体只做查询。UI 里机器差异呈现为每台机器一行的表格编辑，而不是埋在某处的 if。
 - 查询函数集中在 machines.scm，是仓库里唯一允许机器逻辑的地方。
+- **已裁决的例外（initrd）**：`%system-initrd` 的选择分支留在 `lib/system/kernel.scm`，因为 `microcode-initrd` 是求值产物（包对象），而档案只能存纯数据，写不成 `(machine-required 'initrd)` 查表。档案的 `microcode` 键是这台机的微码种类，`none` 表示不用微码 initrd；换机要同时看档案键与那段 `if`，耦合写在两处注释里。
 
 ### S6 副本集合
 
@@ -209,6 +210,14 @@ source/              存量资产（channel.lock、patch、livecd 树），逐�
 1. **纯结构变换（G1 目录、G2 导入、G5 机器维度、G6 路径、G7 装配根）**：derivation 逐字一致是硬红线。这些变换不改变任何求值结果，只改变代码的存放与引用方式；一旦漂移就是变换器错误。
 2. **表示变化但语义不变（G4 shepherd 外置）**：验证降级为行为等价。home 服务经 guix-home-service-type 编进 system drv，home 改动必然传播——所以**不比较 system drv 哈希**，改比生成物：(a) 构建成功；(b) 外置脚本文件的内容与原内嵌逻辑逐字节一致（gexp 插值展开后）；(c) 服务文件的 provision/requirement/启动命令行按五点六裁决 1 的口径不变；(d) system shepherd.conf 的全部服务文件里，未触碰的逐字节相同，唯一变化经 guix-home 入口的服务项。
 3. **语义有意改变**：不该出现在迁移里。出现即停，那是新功能不是迁移。
+
+## 五点五补、G4 完成态与非 G4 遗留（2026-12-04）
+
+G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：全部 shepherd start 已无 lambda 包装、无 #$#~ 双 gexp、无动态 log-file、无 (modules …) 闭包，start 只剩构造函数；脚本资产 14 件在 files/scripts/。smartd 基线锚点全程逐字节不变。
+
+非 G4 遗留（G6/后续处理）：
+- winapps-watchdog 与 adhoc 的脚本仍在 dotfiles 包资产里，未复制到 files/scripts/。
+- NM dispatcher 的 render-script 不属于 shepherd，是 NetworkManager 调度脚本。
 
 ## 五点六、G4 七项裁决（2026-12-04，基于 SHEPHERD-SCAN.md）
 
