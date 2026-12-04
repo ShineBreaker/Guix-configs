@@ -112,6 +112,7 @@ blue build
              (jeans home services tools)
              (jeans packages android)
              (jeans packages desktop)
+             (jeans packages emacs-xyz)
              (jeans packages hardware)
              (jeans packages java)
              (jeans services android)
@@ -632,11 +633,8 @@ blue build
                "zswap.max_pool_percent=35")
          %default-kernel-arguments))
 
-(kernel-loadable-modules (append (if (machine-ref 'sriov-gpu?)
-                                     (list i915-sriov-linux-module)
-                                     '())
-                                 (list v4l2loopback-linux-module
-                                       kvmfr-linux-module)))
+(kernel-loadable-modules (list v4l2loopback-linux-module
+                               kvmfr-linux-module))
 #+end_src
 
 *** 内核相关服务设置
@@ -2625,6 +2623,7 @@ lalt grv  lctl _  _  _  _  _)
 (list (service home-neomacs-service-type
                (home-neomacs-configuration
                 (shepherd-requirement '(graphical-session))
+                (neomacs neomacs-next)
                 <<emacs-packages>>)))
 #+end_src
 
@@ -2672,6 +2671,7 @@ lalt grv  lctl _  _  _  _  _)
              "emacs-guix"
              "emacs-ghostel"
              "emacs-agenote"
+             "emacs-superchat"
 
              ;; Tree-sitter
              "tree-sitter"

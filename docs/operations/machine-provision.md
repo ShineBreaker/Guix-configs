@@ -87,7 +87,7 @@ sudo blkid <luks> <esp> <swap> /dev/mapper/root
 | `%swap-uuid` | `<swap>` 的 `UUID=`               |
 | `%btrfs-uuid`| `/dev/mapper/root` 的 `UUID=`（Btrfs 卷 UUID，非分区 UUID） |
 
-再按新机改 `source/machines.scm`：`%machine-id` 指向档案、`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`sriov-gpu?`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`。
+再按新机改 `source/machines.scm`：`%machine-id` 指向档案、`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`。
 
 **首次装机时 `guix-http-proxy` 必须置 `#f`**：此时 age 私钥未就位、mihomo 未起，代理不存在会让所有 substitute 下载失败。密钥导入并 `blue rebuild` 后再翻回 `"http://127.0.0.1:7890"`。
 

@@ -1,6 +1,18 @@
 {
   "version": 1,
   "skills": {
+    "character-card-author": {
+      "source": "foreverse-app/character-card-skills",
+      "sourceType": "github",
+      "skillPath": "skills/character-card-author/SKILL.md",
+      "computedHash": "ab9c373cf85e0e0568189caa7e718591d57a44fa3a2e22938852a374d764a3f5"
+    },
+    "chat-quality-doctor": {
+      "source": "foreverse-app/character-card-skills",
+      "sourceType": "github",
+      "skillPath": "skills/chat-quality-doctor/SKILL.md",
+      "computedHash": "1f76d82114b83f985242eed9b0e2eeeb9a449dc8ec86dc35f89e7937051de542"
+    },
     "diagnosing-bugs": {
       "source": "mattpocock/skills",
       "sourceType": "github",
@@ -24,6 +36,18 @@
       "sourceType": "github",
       "skillPath": ".agents/skills/skill-doctor/SKILL.md",
       "computedHash": "eae54bb2041744ff27c288e92a4805e9e1beef8ab8e9bd14c4950b8414246f80"
+    },
+    "soultavern": {
+      "source": "imphillip/SoulTavern",
+      "sourceType": "github",
+      "skillPath": "skills/soultavern/SKILL.md",
+      "computedHash": "40cf692926d3fab006eb04d9ca86302aa6a65dee02ded8ba62aad2db1dbd873d"
+    },
+    "style-anchor-fusion": {
+      "source": "foreverse-app/character-card-skills",
+      "sourceType": "github",
+      "skillPath": "skills/style-anchor-fusion/SKILL.md",
+      "computedHash": "9741991f0fac48cfdf48576599051a8bcaf3809c04ca42d2179786af365144fb"
     },
     "writing-for-agents": {
       "source": "mattpocock/skills",

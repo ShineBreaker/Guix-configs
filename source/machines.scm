@@ -21,7 +21,7 @@
 
 (define %machine-profiles
   (list
-   ;; 当前机器：Redmi Book（Intel Alder Lake，i915 SRIOV，厂商 tuned profile）
+   ;; 当前机器：Redmi Book（Intel Meteor Lake，内核自带 i915，厂商 tuned profile）
    (list
     (cons 'id "redmibook-laptop")
     (cons 'host-name "BrokenShine-Laptop")
@@ -37,7 +37,6 @@
             "kvm_intel.emulate_invalid_guest_state=0"
             "module_blacklist=xe"
             "snd-intel-dspcfg.dsp_driver=3"))
-    (cons 'sriov-gpu? #t)              ; #t 时加载 i915-sriov-linux-module
 
     ;; --- 散热 / 电源 ---
     (cons 'thermald-adaptive? #t)
