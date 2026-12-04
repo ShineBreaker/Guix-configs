@@ -46,7 +46,7 @@
 (define %data-filesystem
   (file-system
    (device (file-system-label (machine-required 'btrfs-label)))
-   (mount-point "/data")
+   (mount-point (machine-required 'data-root))
    (type "btrfs")
    (dependencies %mapped-devices-config)
    (options (string-append "subvol=" %btrfs-subvol-data "," %btrfs-mount-opts))
@@ -55,12 +55,12 @@
   (map (lambda (dirs)
          (file-system
           (mount-point (string-append "/home/" username "/" dirs))
-          (device (string-append "/data/" dirs))
+          (device (string-append (machine-required 'data-root) "/" dirs))
           (type "none")
           (flags '(bind-mount))
           (options "x-gvfs-hide")
           (dependencies (list %data-filesystem))
-          (create-mount-point? #t))) %data-dirs))
+          (create-mount-point? #t))) (machine-required 'data-dirs)))
 (define %efi-filesystem
   (file-system
    (device (uuid (machine-required 'esp-uuid) 'fat))

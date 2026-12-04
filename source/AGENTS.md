@@ -86,14 +86,14 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 - **职责**：`machines.scm` 是选择器与访问器（`%machine-id` + `machine-ref`/`machine-required`），每机一份档案在 `machines/<id>.scm`（`%machine` 键值表）；`information.scm` 是身份与磁盘拓扑（用户名、主机名、UUID、子卷表）。
 - **纯 Guile 约束**：`machines.scm` 在 `(use-modules ...)` 之前被 load，不得引用任何 `(gnu ...)`/`(guix ...)` 绑定；包对象与 `local-file` 在模块文件里按档案里的名字就地构造。
 - **换机**：复制一份 `machines/<id>.scm` 改字段、把 `machines.scm` 的 `%machine-id` 指向新 id，其余不动。新增字段时同步 `machine-required` 的调用点与 `docs/operations/machine-provision.md`。
-- **拓扑字面量**：`information.scm` 的 `%luks-uuid`/`%luks-mapper`/`%btrfs-subvolumes` 与 `%data-dirs` 被 `tools/rescue-chroot.sh`、`tools/provision-check.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")`，不能改为函数求值；分区 UUID 与卷标（`esp-uuid`/`swap-uuid`/`btrfs-label`/`btrfs-uuid`）是机器事实，住在 `machines/<id>.scm` 的档案点对里，同样按文本读取。
+- **拓扑字面量**：`information.scm` 的 `%luks-uuid`/`%luks-mapper`/`%btrfs-subvolumes` 被 `tools/rescue-chroot.sh`、`tools/provision-check.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")`，不能改为函数求值；分区 UUID 与卷标（`esp-uuid`/`swap-uuid`/`btrfs-label`/`btrfs-uuid`）是机器事实，住在 `machines/<id>.scm` 的档案点对里，同样按文本读取。
 
 ## 全局变量与文件系统（`information.scm`）
 
 `config.org` 在头部通过 `(load "../source/information.scm")` 引入全局变量。
 
 - **存储拓扑**：根目录 `/` 为 tmpfs（每次重启自动清空）；持久化数据放 Btrfs 子卷并挂载到 `/var/lib`、`/gnu`、`/boot`；用户主目录数据挂自 `/data` 分区。
-- **持久化登记**：`%data-dirs` 与 `%btrfs-subvolumes` 用途不同。新增随 @data 子卷持久化并绑进用户目录的目录，写 `%data-dirs`（喂 `%bind-mounts`）；新增独立挂载的系统目录，写 `%btrfs-subvolumes`。
+- **持久化登记**：机器档案的 `data-dirs` 与 `information.scm` 的 `%btrfs-subvolumes` 用途不同。新增随 @data 子卷持久化并绑进用户目录的目录，写档案的 `data-dirs`（喂 `%bind-mounts`）；新增独立挂载的系统目录，写 `%btrfs-subvolumes`。
 - **休眠机制**：Guile initrd 无法从加密 swap 恢复休眠镜像，故 swap 采用明文独立分区。内核参数传入裸 UUID（`resume=<uuid>`，不可带 `UUID=` 前缀），由 initrd 在挂载文件系统之前写入 `/sys/power/resume` 完成恢复。
 - `machine-id-service` 在激活阶段首次生成随机标识并持久化到 `/var/lib/dbus/machine-id`，再把 `/etc/machine-id` 链到该文件；救援脚本只复刻挂载，不生成或覆盖 machine-id。
 

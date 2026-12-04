@@ -187,7 +187,9 @@
       (set! swap-uuid (or (scm-value text "swap-uuid")
                           (and archive (scm-pair-value archive "swap-uuid")))))
     (set! btrfs-options (scm-value text "btrfs-mount-opts"))
-    (set! repo-in-data (scm-value text "repo-in-data"))
+    (let ([archive (machine-archive-text)])
+      (set! repo-in-data (or (scm-value text "repo-in-data")
+                             (and archive (scm-pair-value archive "repo-path")))))
     (let ([subvolume (scm-value text "btrfs-subvol-data")])
       (set! data-subvolume (and subvolume (cons subvolume "/data"))))
     (set! subvolume-mounts

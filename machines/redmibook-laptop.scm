@@ -54,4 +54,21 @@
    ;; btrfs-label：LUKS 内的 Btrfs 卷标，挂载点靠它定位设备。
    (btrfs-label . "Linux")
    ;; btrfs-uuid：LUKS 内 Btrfs 卷 UUID，bees 去重等按 UUID 寻址的消费者共用。
-   (btrfs-uuid . "2f6b6499-2a27-4583-847f-dd70b9fcb036")))
+   (btrfs-uuid . "2f6b6499-2a27-4583-847f-dd70b9fcb036")
+
+   ;; 挂载布局：data-root 是本机第二块盘的挂载点（LUKS 内的 DATA/Share 子卷），
+   ;; data-dirs 列的目录从它 bind 到 $HOME 下；repo-path 是配置仓库在 data-root
+   ;; 里的物理位置，救急脚本进 chroot 后靠它找仓库。换机只改这三个键。
+   (data-root . "/data")
+   (data-dirs . ("Desktop"
+                 "Documents"
+                 "Downloads"
+                 "Games"
+                 "Music"
+                 "Pictures"
+                 "Programs"
+                 "Projects"
+                 "Public"
+                 "Templates"
+                 "Videos"))
+   (repo-path . "/data/Projects/dotfiles/guix/Guix-configs")))

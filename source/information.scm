@@ -5,8 +5,9 @@
 ;; information.scm — 机器身份与磁盘拓扑（当前生效值）
 ;;;
 ;;; 职责划分见 machines.scm 头部：本文件保存用户名、解锁名、子卷表与挂载参数。
-;;; 分区 UUID 与卷标属于机器硬件事实，已迁入 machines/<id>.scm 的档案。
-;;; 这里的 %luks-uuid / %luks-mapper / %btrfs-subvolumes / %repo-in-data 被
+;;; 分区 UUID、卷标、挂载布局（data-root/data-dirs/repo-path）属于机器事实，
+;;; 在 machines/<id>.scm 的档案里，消费点走 (machine-required '<key>)。
+;;; 这里的 %luks-uuid / %luks-mapper / %btrfs-subvolumes 被
 ;;; tools/rescue-chroot.sh、tools/provision-check.sh 与 tools/linux-setup 以
 ;;; 文本正则解析，必须保持字面 define，不得改为函数求值。
 
@@ -21,19 +22,6 @@
 (define guix-channels
   (include "./channel.lock"))
 
-(define %data-dirs
-  '("Desktop"
-    "Documents"
-    "Downloads"
-    "Games"
-    "Music"
-    "Pictures"
-    "Programs"
-    "Projects"
-    "Public"
-    "Templates"
-    "Videos"))
-
 ;; --- 磁盘拓扑（解锁名 / 子卷表 / 挂载参数）---
 ;; 分区 UUID 与卷标是这台机器的硬件事实，在 machines/<id>.scm 的档案里
 ;; （esp-uuid / swap-uuid / btrfs-label / btrfs-uuid），消费点走
@@ -43,8 +31,6 @@
 (define %luks-mapper "root") ; 解锁名，解锁后 Btrfs 位于 /dev/mapper/<解锁名>
 
 (define %btrfs-mount-opts "compress=zstd:3") ; 与系统日常挂载一致的 Btrfs 选项
-(define %repo-in-data "/data/Projects/dotfiles/guix/Guix-configs") ; 配置仓库物理路径（Projects 在 %data-dirs）
-
 (define %btrfs-subvol-data "DATA/Share")
 
 (define %btrfs-subvolumes

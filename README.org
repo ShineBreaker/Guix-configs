@@ -52,7 +52,7 @@
 
 - 文学化单一声明源 :: 系统层遵循「能放用户态就不上浮系统层」的最小化原则，并通过 =guix-home-service-type= 将 Guix Home 内嵌进系统定义。[[./source/config.org][source/config.org]] 利用 Org Babel 的 Noweb 引用（ ~<<block-name>>~ ）把分散的功能块拼装为完整的 =tmp/config.scm= ，说明文档与配置代码始终贴合在同一处。软件源除官方 =guix= 外，还启用了 =nonguix= （专有固件）、 =rosenthal= （ =Limine= 引导等扩展）、 =bluebox= （ =blue= 本体）、 =nosd= （桌面壳层）与作者个人源 =jeans= ，所有频道的精确 commit 均由 [[./source/channel.lock][source/channel.lock]] 锁定。
 - 双轨 Dotfiles 部署 :: 应用配置按改动频率分为两轨： *不可变层* （[[./dotfiles/immutable/][dotfiles/immutable/]]）在构建时复制进 =/gnu/store= 并以只读软链挂回 =$HOME= ，防止程序私自篡改配置，修改后需执行 =blue home= 生效； *可变层* （[[./dotfiles/mutable/][dotfiles/mutable/]]）通过 GNU Stow 直接将 =$HOME= 下的目标路径软链至仓库源码，适合 Emacs 与 AI Agent 等高频演进的配置，存盘即刻生效。
-- 无状态根与显式持久化 :: 根目录 =/= 挂载在 =tmpfs= （内存盘）上，每次关机重启自动归零。系统与个人数据的持久化完全由 [[./source/information.scm][source/information.scm]] 显式接管：系统级目录通过 =%btrfs-subvolumes= 挂载到加密 Btrfs 子卷，用户目录则通过 =%data-dirs= 从 =/data= 分区以 =bind-mount= 方式挂回 =$HOME= 。
+- 无状态根与显式持久化 :: 根目录 =/= 挂载在 =tmpfs= （内存盘）上，每次关机重启自动归零。系统与个人数据的持久化完全由 [[./source/information.scm][source/information.scm]] 显式接管：系统级目录通过 =%btrfs-subvolumes= 挂载到加密 Btrfs 子卷，用户目录则按机器档案的 =data-dirs= 从 =/data= 分区以 =bind-mount= 方式挂回 =$HOME= 。
 
 #+begin_example
 source/config.org ──( blue rebuild : tangle + 括号校验 )──▶ tmp/config.scm
@@ -107,7 +107,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 在常规 Guix 配置之外，本仓库还维护了一组相互配合的定制机制。按「怎么用」索引如下：
 
-- *无状态根与持久化* :: =/= 与 =/etc= 在 tmpfs 上每次开机归零；=/var/lib= 、 =/var/log= 、 =/home= 等由 Btrfs 子卷接管。新增持久目录须先登记 =%data-dirs= 或 =%btrfs-subvolumes= 再 =blue rebuild=，否则重启即丢。详见 [[./source/information.scm][source/information.scm]]。
+- *无状态根与持久化* :: =/= 与 =/etc= 在 tmpfs 上每次开机归零；=/var/lib= 、 =/var/log= 、 =/home= 等由 Btrfs 子卷接管。新增持久目录须先登记机器档案的 =data-dirs= 或 [[./source/information.scm][source/information.scm]] 的 =%btrfs-subvolumes= 再 =blue rebuild=，否则重启即丢。
 - *账户密码（tmpfs 根约束）* :: =/etc/shadow= 每次开机由 activation 重建，~passwd~ 的改动不跨重启。密码哈希持久化在 =/var/lib/accounts/<user>.password-hash= （root 600），由 =user-password= 服务开机经 ~chpasswd -e~ 注入；改密码时用 ~openssl passwd -6~ 覆盖该文件，下次启动生效。详见 [[./docs/systems/source-mechanisms.md][source-mechanisms.md]]。
 - *机密管理（age）* :: SSH 私钥、WiFi 信任名单与代理订阅均以 =.age= 密文入仓；日常用 ~secrets init/list/add/edit/set/get/env~ 维护，部署随 =blue stow=。换机用 ~secrets export-keyring~ / ~import-keyring~ 一次口令迁移全部密钥，~wifi-capture~ / ~wifi-render~ 迁移 WiFi 连接。详见 [[./docs/systems/secrets.md][secrets.md]]。
 - *机器档案（多机共存）* :: 硬件平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）集中在 =machines/<host>.scm=，选择器与访问器在 =machines.scm=，磁盘拓扑与身份在 =source/information.scm=；换机只改档案与选择器，不改 =config.scm=。=source/machines.scm= 是兼容旧 tangle 的装载器。装机步骤见 [[./docs/operations/machine-provision.md][machine-provision.md]]，数据迁移见 [[./docs/operations/machine-migration.md][machine-migration.md]]。
@@ -141,7 +141,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 - 修改配置后的标准自检 :: 每次改动 [[./source/config.org][source/config.org]] 后，先执行 =blue check= 排查括号失衡，再执行 =blue --dry-run rebuild= 验证 tangle 与括号平衡；依赖解析与实际预构建可运行 =blue prebuild= 或 ~guix time-machine --channels=source/channel.lock -- system build tmp/config.scm --dry-run~ 。
 - 报 ~unbound variable~ :: 说明缺少对应的 Guix 模块导入；可在 https://search.guix.moe 检索该符号所属模块，补入 =config.org= 顶部的 ~use-modules~ 块。
 - 报 ~invalid field specifier~ :: 通常是配置记录或 =#~(……)= （gexp）内部括号错位，运行 =blue check= 即可直接定位到具体代码块。
-- 新世代异常或文件丢失 :: 若新配置导致桌面或服务无法启动，重启并在 Limine 引导界面选择上一代系统即可无损回滚；若重启后发现新建目录消失，请检查 =/data= 分区是否正常挂载，并确认该目录已登记进 [[./source/information.scm][source/information.scm]] 的 =%data-dirs= 。
+- 新世代异常或文件丢失 :: 若新配置导致桌面或服务无法启动，重启并在 Limine 引导界面选择上一代系统即可无损回滚；若重启后发现新建目录消失，请检查 =/data= 分区是否正常挂载，并确认该目录已登记进 [[./machines/redmibook-laptop.scm][machines/redmibook-laptop.scm]] 的 =data-dirs= 。
 - 登录后 ~sudo~ 报密码错误 :: =/etc/shadow= 在 tmpfs 根上每次开机重建，运行期 ~passwd~ 的改动不跨重启；确认 =/var/lib/accounts/<user>.password-hash= 存在且为合法哈希（~openssl passwd -6~ 生成），补齐后 =blue rebuild=。
 
 * 致谢

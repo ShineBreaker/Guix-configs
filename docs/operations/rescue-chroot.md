@@ -62,7 +62,7 @@ Btrfs 子卷 → 挂载点（label `Linux`；表内 18 条系统挂载 + 独立�
 | `SYSTEM/Guix/@tmp`                | `/tmp`                | 可选（系统配置里它才是唯一非开机挂载）                             |
 | `SYSTEM/Guix/@nix`                | `/nix`                | 可选；`information.scm` 中仍启用，脚本随全表挂载                   |
 
-其他运行时挂载（救援时**不需要**复刻）：`/` 与 `/var/lock` 是 tmpfs；`/gnu/store` 以只读 bind 叠在 `/gnu` 上；`/home/<user>/<目录>` 是从 `/data/<目录>` 来的一堆 bind（`%data-dirs`）。
+其他运行时挂载（救援时**不需要**复刻）：`/` 与 `/var/lock` 是 tmpfs；`/gnu/store` 以只读 bind 叠在 `/gnu` 上；`/home/<user>/<目录>` 是从 `/data/<目录>` 来的一堆 bind（机器档案的 `data-dirs`）。
 
 `machine-id` 在目标系统激活时首次生成并持久化于 `/var/lib/dbus/machine-id`；`/etc/machine-id` 链接到该文件。救援环境不应自行生成或覆盖它。
 
@@ -261,6 +261,6 @@ sudo cryptsetup luksHeaderBackup /dev/nvme0n1p2 \
 
 - `tools/rescue-chroot.sh`——一键脚本本体
 - `source/information.scm`——解锁名、子卷表与挂载参数的来源
-- `machines/<id>.scm`——分区 UUID 与卷标的来源（`machines.scm` 的 `%machine-id` 选中）
+- `machines/<id>.scm`——分区 UUID、卷标、挂载布局（`data-root`/`data-dirs`/`repo-path`）的来源（`machines.scm` 的 `%machine-id` 选中）
 - [emergency-blue.md](emergency-blue.md)——chroot 里 blue 不可用时的手动部署序列
 - [iso-build.md](iso-build.md)——自建救援 ISO

@@ -222,9 +222,10 @@
                                   (false-if-exception (delete-file etc))
                                   (symlink persistent etc)))))))
 
-;; 激活阶段把 /data 设为 0755，并按 %data-dirs 在 /data/<dir> 与 $HOME/<dir> 两侧
-;; 建目录、修正属主。activation 早于 /data 与 bind 挂载，开机路径会被后续挂载
-;; 覆盖，真正补齐源目录的是 blue rebuild；'#$%data-dirs 的外层单引号不可省，
+;; 激活阶段把档案的 data-root 设为 0755，并按 data-dirs 在 <data-root>/<dir> 与
+;; $HOME/<dir> 两侧建目录、修正属主。activation 早于 data-root 与 bind 挂载，
+;; 开机路径会被后续挂载覆盖，真正补齐源目录的是 blue rebuild；gexp 里机器查询
+;; 必须写成 #$(machine-required '…)（配置期取值），'#$… 的外层单引号不可省，
 ;; 否则构建期展开的列表会被当成函数调用。
 (define %system-xdg-dirs-service
   (list (simple-service 'create-xdg-dirs activation-service-type
@@ -232,22 +233,22 @@
                             (source-module-closure '((guix build utils)))
                             #~(begin
                                 (use-modules (guix build utils))
-                                (mkdir-p "/data")
-                                (chmod "/data" #o755)
+                                (mkdir-p #$(machine-required 'data-root))
+                                (chmod #$(machine-required 'data-root) #o755)
                                 (let* ([pw (getpwnam #$username)]
                                        [uid (passwd:uid pw)]
                                        [gid (passwd:gid pw)]
                                        [home (string-append "/home/" #$username)])
                                   (for-each
                                    (lambda (dir)
-                                     (let ([data-path (string-append "/data/" dir)]
+                                     (let ([data-path (string-append #$(string-append (machine-required 'data-root) "/") dir)]
                                            [home-path (string-append home "/" dir)])
                                        (mkdir-p data-path)
                                        (chown data-path uid gid)
                                        (mkdir-p home-path)
                                        (chown home-path uid gid)
                                        (chmod home-path #o755)))
-                                   '#$%data-dirs)))))))
+                                   '#$(machine-required 'data-dirs))))))))
 
 (define %system-mysql-service
   (list (service mysql-service-type)))
