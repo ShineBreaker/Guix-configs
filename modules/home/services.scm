@@ -137,14 +137,28 @@
 (define %home-tool-services
   (append (list (simple-service 'winapps-watchdog-service home-shepherd-service-type
                                     (list
-                                     (home-daemon-service 'winapps-watchdog
-                                                          (list (file-append guile-3.0
-                                                                             "/bin/guile")
-                                                                "--no-auto-compile"
-                                                                (local-file
-                                                                 "../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog"))
-                                                          #:documentation
-                                                          "WinApps VM 冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset"))))
+                                     (shepherd-service
+                                      (provision (list 'winapps-watchdog))
+                                      (requirement '())
+                                      (documentation "WinApps VM 冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset")
+                                      (start #~(lambda args
+                                                 ((make-forkexec-constructor
+                                                   (list #$@(list (file-append guile-3.0
+                                                                               "/bin/guile")
+                                                                  "--no-auto-compile"
+                                                                  (local-file
+                                                                   "../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog")))
+                                                   #:environment-variables #$#~(environ)
+                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                   (string-append (getenv "HOME")
+                                                                                                  "/.local/state"))
+                                                                               "/shepherd/" #$(symbol->string 'winapps-watchdog)
+                                                                               ".log"))
+                                                  args)))
+                                      (stop #~(make-kill-destructor))
+                                      (auto-start? #t)
+                                      (one-shot? #f)
+                                      (respawn? #t)))))
         (let ([script
                      (program-file
                       "flatpak-profile-install"
@@ -201,100 +215,159 @@
                                           1))))))])
                 (list (simple-service 'flatpak-profile-install
                                       home-shepherd-service-type
-                                      (list (home-daemon-service
-                                             'flatpak-profile-install
-                                             (list script)
-                                             #:one-shot? #t
-                                             #:respawn? #f
-                                             #:documentation
-                                             "按 source/files/flatpak/apps.list 安装缺失的用户级 flatpak 应用（幂等）。")))))
+                                      (list (shepherd-service
+                                             (provision (list 'flatpak-profile-install))
+                                             (requirement '())
+                                             (documentation "按 source/files/flatpak/apps.list 安装缺失的用户级 flatpak 应用（幂等）。")
+                                             (start #~(lambda args
+                                                        ((make-forkexec-constructor
+                                                          (list #$@(list script))
+                                                          #:environment-variables #$#~(environ)
+                                                          #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                          (string-append (getenv "HOME")
+                                                                                                         "/.local/state"))
+                                                                                      "/shepherd/" #$(symbol->string 'flatpak-profile-install)
+                                                                                      ".log"))
+                                                         args)))
+                                             (stop #~(make-kill-destructor))
+                                             (auto-start? #t)
+                                             (one-shot? #t)
+                                             (respawn? #f))))))
         (list (simple-service 'adhoc-services home-shepherd-service-type
-                                    (list (home-daemon-service
-                                           'adhoc-services
-                                           (list (file-append guile-3.0 "/bin/guile")
-                                                 "--no-auto-compile"
-                                                 (local-file
-                                                  "../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
-                                                 "reload")
-                                           #:requirement '(dbus)
-                                           #:one-shot? #t
-                                           #:documentation
-                                           "扫描 ad-hoc 服务目录并交给 shepherd 管理（一次性触发）"))))
+                                    (list (shepherd-service
+                                           (provision (list 'adhoc-services))
+                                           (requirement '(dbus))
+                                           (documentation "扫描 ad-hoc 服务目录并交给 shepherd 管理（一次性触发）")
+                                           (start #~(lambda args
+                                                      ((make-forkexec-constructor
+                                                        (list #$@(list (file-append guile-3.0 "/bin/guile")
+                                                                       "--no-auto-compile"
+                                                                       (local-file
+                                                                        "../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
+                                                                       "reload"))
+                                                        #:environment-variables #$#~(environ)
+                                                        #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                        (string-append (getenv "HOME")
+                                                                                                       "/.local/state"))
+                                                                                    "/shepherd/" #$(symbol->string 'adhoc-services)
+                                                                                    ".log"))
+                                                       args)))
+                                           (stop #~(make-kill-destructor))
+                                           (auto-start? #t)
+                                           (one-shot? #t)
+                                           (respawn? #t)))))
         (list (simple-service 'cpu-dma-latency-service home-shepherd-service-type
-                                    (list (home-daemon-service
-                                           'cpu-dma-latency
-                                           (list
-                                            (program-file
-                                             "cpu-dma-latency"
-                                             #~(begin
-                                                 (use-modules (ice-9 binary-ports))
-                                                 (let ([port (open-file "/dev/cpu_dma_latency" "wb")])
-                                                   (put-bytevector port #vu8(0 0 0 0))
-                                                   (force-output port)
-                                                   (let loop ()
-                                                     (sleep 86400)
-                                                     (loop))))))
-                                           #:auto-start? #f #:respawn? #f
-                                           #:documentation
-                                           "Hold /dev/cpu_dma_latency=0 to keep C-states shallow.")
-                                          (home-daemon-service
-                                           'ac-cpu-dma-policy
-                                           (list
-                                            (program-file
-                                             "ac-cpu-dma-policy"
-                                             #~(begin
-                                                 (use-modules (ice-9 ftw)
-                                                              (ice-9 rdelim))
-                                                 (define herd #$(file-append shepherd "/bin/herd"))
-                                            
-                                                 (define (read-line-if-readable path)
-                                                   (false-if-exception
-                                                    (call-with-input-file path read-line)))
-                                            
-                                                 (define (mains-online?)
-                                                   (let loop ([devices (or (scandir "/sys/class/power_supply") '())])
-                                                     (if (null? devices)
-                                                         #f
-                                                         (let* ([device (car devices)]
-                                                                [base (string-append "/sys/class/power_supply/" device)])
-                                                           (if (and (not (member device '("." "..")))
-                                                                    (string=? (or (read-line-if-readable
-                                                                                   (string-append base "/type")) "")
-                                                                              "Mains")
-                                                                    (string=? (or (read-line-if-readable
-                                                                                   (string-append base "/online")) "")
-                                                                              "1"))
-                                                               #t
-                                                               (loop (cdr devices)))))))
-                                            
-                                                 (let loop ([state #f])
-                                                   (let ([now (mains-online?)])
-                                                     (if (eq? now state)
-                                                         (begin
-                                                           (sleep 5)
-                                                           (loop state))
-                                                         (let ([action (if now "start" "stop")])
-                                                           (if (zero? (system* herd action "cpu-dma-latency"))
-                                                               (begin
-                                                                 (sleep 5)
-                                                                 (loop now))
-                                                               (begin
-                                                                 (format (current-error-port)
-                                                                         "ac-cpu-dma-policy: herd ~a cpu-dma-latency 失败~%"
-                                                                         action)
-                                                                 (sleep 5)
-                                                                 (loop state))))))))))
-                                           #:documentation
-                                           "Start cpu-dma-latency while external power is connected."))))
+                                    (list (shepherd-service
+                                           (provision (list 'cpu-dma-latency))
+                                           (requirement '())
+                                           (documentation "Hold /dev/cpu_dma_latency=0 to keep C-states shallow.")
+                                           (start #~(lambda args
+                                                      ((make-forkexec-constructor
+                                                        (list #$@(list
+                                                                  (program-file
+                                                                   "cpu-dma-latency"
+                                                                   #~(begin
+                                                                       (use-modules (ice-9 binary-ports))
+                                                                       (let ([port (open-file "/dev/cpu_dma_latency" "wb")])
+                                                                         (put-bytevector port #vu8(0 0 0 0))
+                                                                         (force-output port)
+                                                                         (let loop ()
+                                                                           (sleep 86400)
+                                                                           (loop)))))))
+                                                        #:environment-variables #$#~(environ)
+                                                        #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                        (string-append (getenv "HOME")
+                                                                                                       "/.local/state"))
+                                                                                    "/shepherd/" #$(symbol->string 'cpu-dma-latency)
+                                                                                    ".log"))
+                                                       args)))
+                                           (stop #~(make-kill-destructor))
+                                           (auto-start? #f)
+                                           (one-shot? #f)
+                                           (respawn? #f))
+                                          (shepherd-service
+                                           (provision (list 'ac-cpu-dma-policy))
+                                           (requirement '())
+                                           (documentation "Start cpu-dma-latency while external power is connected.")
+                                           (start #~(lambda args
+                                                      ((make-forkexec-constructor
+                                                        (list #$@(list
+                                                                  (program-file
+                                                                   "ac-cpu-dma-policy"
+                                                                   #~(begin
+                                                                       (use-modules (ice-9 ftw)
+                                                                                    (ice-9 rdelim))
+                                                                       (define herd #$(file-append shepherd "/bin/herd"))
+                                                                  
+                                                                       (define (read-line-if-readable path)
+                                                                         (false-if-exception
+                                                                          (call-with-input-file path read-line)))
+                                                                  
+                                                                       (define (mains-online?)
+                                                                         (let loop ([devices (or (scandir "/sys/class/power_supply") '())])
+                                                                           (if (null? devices)
+                                                                               #f
+                                                                               (let* ([device (car devices)]
+                                                                                      [base (string-append "/sys/class/power_supply/" device)])
+                                                                                 (if (and (not (member device '("." "..")))
+                                                                                          (string=? (or (read-line-if-readable
+                                                                                                         (string-append base "/type")) "")
+                                                                                                    "Mains")
+                                                                                          (string=? (or (read-line-if-readable
+                                                                                                         (string-append base "/online")) "")
+                                                                                                    "1"))
+                                                                                     #t
+                                                                                     (loop (cdr devices)))))))
+                                                                  
+                                                                       (let loop ([state #f])
+                                                                         (let ([now (mains-online?)])
+                                                                           (if (eq? now state)
+                                                                               (begin
+                                                                                 (sleep 5)
+                                                                                 (loop state))
+                                                                               (let ([action (if now "start" "stop")])
+                                                                                 (if (zero? (system* herd action "cpu-dma-latency"))
+                                                                                     (begin
+                                                                                       (sleep 5)
+                                                                                       (loop now))
+                                                                                     (begin
+                                                                                       (format (current-error-port)
+                                                                                               "ac-cpu-dma-policy: herd ~a cpu-dma-latency 失败~%"
+                                                                                               action)
+                                                                                       (sleep 5)
+                                                                                       (loop state)))))))))))
+                                                        #:environment-variables #$#~(environ)
+                                                        #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                        (string-append (getenv "HOME")
+                                                                                                       "/.local/state"))
+                                                                                    "/shepherd/" #$(symbol->string 'ac-cpu-dma-policy)
+                                                                                    ".log"))
+                                                       args)))
+                                           (stop #~(make-kill-destructor))
+                                           (auto-start? #t)
+                                           (one-shot? #f)
+                                           (respawn? #t)))))
         (list (simple-service 'logind-lock-bridge-service home-shepherd-service-type
-                                    (list (home-daemon-service
-                                           'logind-lock-bridge
-                                           (list (file-append guile-3.0 "/bin/guile")
-                                                 "--no-auto-compile"
-                                                 (local-file "../../tmp/logind-lock-bridge.scm"))
-                                           #:requirement '(graphical-session)
-                                           #:documentation
-                                           "Bridge logind Lock/PrepareForSleep signals to nosdshell lock."))))
+                                    (list (shepherd-service
+                                           (provision (list 'logind-lock-bridge))
+                                           (requirement '(graphical-session))
+                                           (documentation "Bridge logind Lock/PrepareForSleep signals to nosdshell lock.")
+                                           (start #~(lambda args
+                                                      ((make-forkexec-constructor
+                                                        (list #$@(list (file-append guile-3.0 "/bin/guile")
+                                                                       "--no-auto-compile"
+                                                                       (local-file "../../tmp/logind-lock-bridge.scm")))
+                                                        #:environment-variables #$#~(environ)
+                                                        #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                        (string-append (getenv "HOME")
+                                                                                                       "/.local/state"))
+                                                                                    "/shepherd/" #$(symbol->string 'logind-lock-bridge)
+                                                                                    ".log"))
+                                                       args)))
+                                           (stop #~(make-kill-destructor))
+                                           (auto-start? #t)
+                                           (one-shot? #f)
+                                           (respawn? #t)))))
         (let ([flatpak-update
                      (program-file
                       "flatpak-user-update"

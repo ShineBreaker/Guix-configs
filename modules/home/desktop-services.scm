@@ -170,35 +170,104 @@
 (define %home-essential-services
   (list (simple-service 'essential-desktop-services home-shepherd-service-type
                                     (list
-                                     (home-daemon-service 'oo7-daemon
-                                                          (list (file-append oo7
-                                                                             "/libexec/oo7-daemon"))
-                                                          #:requirement '(graphical-session)
-                                                          #:one-shot? #t
-                                                          #:documentation
-                                                          "freedesktop Secret Service 服务端（org.freedesktop.secrets）")
+                                     (shepherd-service
+                                      (provision (list 'oo7-daemon))
+                                      (requirement '(graphical-session))
+                                      (documentation "freedesktop Secret Service 服务端（org.freedesktop.secrets）")
+                                      (start #~(lambda args
+                                                 ((make-forkexec-constructor
+                                                   (list #$@(list (file-append oo7
+                                                                               "/libexec/oo7-daemon")))
+                                                   #:environment-variables #$#~(environ)
+                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                   (string-append (getenv "HOME")
+                                                                                                  "/.local/state"))
+                                                                               "/shepherd/" #$(symbol->string 'oo7-daemon)
+                                                                               ".log"))
+                                                  args)))
+                                      (stop #~(make-kill-destructor))
+                                      (auto-start? #t)
+                                      (one-shot? #t)
+                                      (respawn? #t))
               
-                                     (home-daemon-service 'kdeconnect
-                                                          (list (file-append kdeconnect
-                                                                             "/bin/kdeconnect-indicator"))
-                                                          #:requirement '(graphical-session)
-                                                          #:auto-start? #f #:respawn? #f)
+                                     (shepherd-service
+                                      (provision (list 'kdeconnect))
+                                      (requirement '(graphical-session))
+                                      (documentation "[No documentation.]")
+                                      (start #~(lambda args
+                                                 ((make-forkexec-constructor
+                                                   (list #$@(list (file-append kdeconnect
+                                                                               "/bin/kdeconnect-indicator")))
+                                                   #:environment-variables #$#~(environ)
+                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                   (string-append (getenv "HOME")
+                                                                                                  "/.local/state"))
+                                                                               "/shepherd/" #$(symbol->string 'kdeconnect)
+                                                                               ".log"))
+                                                  args)))
+                                      (stop #~(make-kill-destructor))
+                                      (auto-start? #f)
+                                      (one-shot? #f)
+                                      (respawn? #f))
               
-                                     (home-daemon-service 'mpris-proxy
-                                                          (list (file-append bluez
-                                                                             "/bin/mpris-proxy"))
-                                                          #:requirement '(graphical-session))
+                                     (shepherd-service
+                                      (provision (list 'mpris-proxy))
+                                      (requirement '(graphical-session))
+                                      (documentation "[No documentation.]")
+                                      (start #~(lambda args
+                                                 ((make-forkexec-constructor
+                                                   (list #$@(list (file-append bluez
+                                                                               "/bin/mpris-proxy")))
+                                                   #:environment-variables #$#~(environ)
+                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                   (string-append (getenv "HOME")
+                                                                                                  "/.local/state"))
+                                                                               "/shepherd/" #$(symbol->string 'mpris-proxy)
+                                                                               ".log"))
+                                                  args)))
+                                      (stop #~(make-kill-destructor))
+                                      (auto-start? #t)
+                                      (one-shot? #f)
+                                      (respawn? #t))
               
-                                     (home-daemon-service 'poweralertd
-                                                          (list (file-append poweralertd
-                                                                             "/bin/poweralertd")
-                                                                "-s")
-                                                          #:requirement '(graphical-session))
+                                     (shepherd-service
+                                      (provision (list 'poweralertd))
+                                      (requirement '(graphical-session))
+                                      (documentation "[No documentation.]")
+                                      (start #~(lambda args
+                                                 ((make-forkexec-constructor
+                                                   (list #$@(list (file-append poweralertd
+                                                                               "/bin/poweralertd")
+                                                                  "-s"))
+                                                   #:environment-variables #$#~(environ)
+                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                   (string-append (getenv "HOME")
+                                                                                                  "/.local/state"))
+                                                                               "/shepherd/" #$(symbol->string 'poweralertd)
+                                                                               ".log"))
+                                                  args)))
+                                      (stop #~(make-kill-destructor))
+                                      (auto-start? #t)
+                                      (one-shot? #f)
+                                      (respawn? #t))
               
-                                     (home-daemon-service 'clipsync
-                                                          (list (file-append guile-3.0 "/bin/guile")
-                                                                "--no-auto-compile"
-                                                                (local-file "../../tmp/clipsync.scm"))
-                                                          #:requirement '(graphical-session)
-                                                          #:documentation
-                                                          "X11 与 Wayland CLIPBOARD 双向同步")))))
+                                     (shepherd-service
+                                      (provision (list 'clipsync))
+                                      (requirement '(graphical-session))
+                                      (documentation "X11 与 Wayland CLIPBOARD 双向同步")
+                                      (start #~(lambda args
+                                                 ((make-forkexec-constructor
+                                                   (list #$@(list (file-append guile-3.0 "/bin/guile")
+                                                                  "--no-auto-compile"
+                                                                  (local-file "../../tmp/clipsync.scm")))
+                                                   #:environment-variables #$#~(environ)
+                                                   #:log-file #$#~(string-append (or (getenv "XDG_STATE_HOME")
+                                                                                   (string-append (getenv "HOME")
+                                                                                                  "/.local/state"))
+                                                                               "/shepherd/" #$(symbol->string 'clipsync)
+                                                                               ".log"))
+                                                  args)))
+                                      (stop #~(make-kill-destructor))
+                                      (auto-start? #t)
+                                      (one-shot? #f)
+                                      (respawn? #t))))))

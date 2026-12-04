@@ -187,41 +187,64 @@
                              (begin
                                (log "chpasswd 失败, 账户保持锁定")
                                (exit 1)))))]))))])
-       (list (root-one-shot-service 'lock-root-password '(user-processes)
-                                    #~(lambda _
-                                        ;; /etc 在 tmpfs 根上，shadow 每次开机由 activation 重建，
-                                        ;; password #f 直接落为锁定标记；这里再冗余上锁一次。
-                                        (unless (zero? (system* #$(file-append shadow "/bin/passwd")
-                                                                "--lock" "root"))
-                                          (format (current-error-port)
-                                                  "lock-root-password: passwd --lock root failed~%"))
-                                        #t)
-                                    #:documentation "Ensure root password authentication remains locked.")
+       (list (simple-service 'lock-root-password shepherd-root-service-type
+                             (list (shepherd-service
+                                    (provision (list 'lock-root-password))
+                                    (requirement '(user-processes))
+                                    (documentation "Ensure root password authentication remains locked.")
+                                    (one-shot? #t)
+                                    (auto-start? #t)
+                                    (respawn? #t)
+                                    (modules %default-modules)
+                                    (start #~(lambda _
+                                               ;; /etc 在 tmpfs 根上，shadow 每次开机由 activation 重建，
+                                               ;; password #f 直接落为锁定标记；这里再冗余上锁一次。
+                                               (unless (zero? (system* #$(file-append shadow "/bin/passwd")
+                                                                       "--lock" "root"))
+                                                 (format (current-error-port)
+                                                         "lock-root-password: passwd --lock root failed~%"))
+                                               #t))
+                                    (stop #~(const #f)))))
      
-             (root-one-shot-service 'user-password '(user-processes)
-                                    #~(lambda _
-                                        (zero? (system* #$user-password-script)))
-                                    #:documentation "Apply the persistent password hash for the primary user at boot.")
+             (simple-service 'user-password shepherd-root-service-type
+                             (list (shepherd-service
+                                    (provision (list 'user-password))
+                                    (requirement '(user-processes))
+                                    (documentation "Apply the persistent password hash for the primary user at boot.")
+                                    (one-shot? #t)
+                                    (auto-start? #t)
+                                    (respawn? #t)
+                                    (modules %default-modules)
+                                    (start #~(lambda _
+                                               (zero? (system* #$user-password-script))))
+                                    (stop #~(const #f)))))
      
-             (root-daemon-service 'beesd
-                                  (list (program-file
-                                         "beesd-run"
-                                         (with-imported-modules '((guix build utils))
-                                                                #~(begin
-                                                                    (use-modules (guix build utils))
-                                                                    (let ([link (string-append
-                                                                                 "/dev/disk/by-uuid/" #$bees-uuid)])
-                                                                      (mkdir-p "/dev/disk/by-uuid")
-                                                                      (false-if-exception (delete-file link))
-                                                                      (symlink (string-append "/dev/mapper/"
-                                                                                              #$%luks-mapper) link)
-                                                                      (setenv "PATH"
-                                                                              #$(file-append util-linux "/sbin"))
-                                                                      (execl #$(file-append (spec->pkg "bees") "/sbin/beesd")
-                                                                             "beesd" #$bees-uuid))))))
-                                  #:requirement '(file-systems user-processes)
-                                  #:log-file "/var/log/beesd.log"
-                                  #:documentation "btrfs 去重守护，低频扫描并按负载节流。")
+             (simple-service 'beesd shepherd-root-service-type
+                             (list (shepherd-service
+                                    (provision (list 'beesd))
+                                    (requirement '(file-systems user-processes))
+                                    (documentation "btrfs 去重守护，低频扫描并按负载节流。")
+                                    (one-shot? #f)
+                                    (auto-start? #t)
+                                    (respawn? #t)
+                                    (start #~(make-forkexec-constructor
+                                              (list #$@(list (program-file
+                                                              "beesd-run"
+                                                              (with-imported-modules '((guix build utils))
+                                                                                     #~(begin
+                                                                                         (use-modules (guix build utils))
+                                                                                         (let ([link (string-append
+                                                                                                      "/dev/disk/by-uuid/" #$bees-uuid)])
+                                                                                           (mkdir-p "/dev/disk/by-uuid")
+                                                                                           (false-if-exception (delete-file link))
+                                                                                           (symlink (string-append "/dev/mapper/"
+                                                                                                                   #$%luks-mapper) link)
+                                                                                           (setenv "PATH"
+                                                                                                   #$(file-append util-linux "/sbin"))
+                                                                                           (execl #$(file-append (spec->pkg "bees") "/sbin/beesd")
+                                                                                                  "beesd" #$bees-uuid)))))))
+                                              #:log-file "/var/log/beesd.log"))
+                                    (stop #~(make-kill-destructor)))))
      
              (simple-service 'beesd-conf etc-service-type
                              (list `(,(string-append "bees/" bees-uuid ".conf")
@@ -254,11 +277,18 @@
                                                    #:requirement '(user-processes
                                                                    guix-daemon))))
      
-             (root-daemon-service 'smartd
-                                  (list (file-append (spec->pkg "smartmontools") "/sbin/smartd") "-n")
-                                  #:requirement '(file-systems)
-                                  #:log-file "/var/log/smartd.log"
-                                  #:documentation "S.M.A.R.T. 磁盘健康监控守护。")
+             (simple-service 'smartd shepherd-root-service-type
+                             (list (shepherd-service
+                                    (provision (list 'smartd))
+                                    (requirement '(file-systems))
+                                    (documentation "S.M.A.R.T. 磁盘健康监控守护。")
+                                    (one-shot? #f)
+                                    (auto-start? #t)
+                                    (respawn? #t)
+                                    (start #~(make-forkexec-constructor
+                                              (list #$@(list (file-append (spec->pkg "smartmontools") "/sbin/smartd") "-n"))
+                                              #:log-file "/var/log/smartd.log"))
+                                    (stop #~(make-kill-destructor)))))
      
              (simple-service 'smartd-conf etc-service-type
                              (list `("smartd.conf"

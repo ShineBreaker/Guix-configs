@@ -200,15 +200,31 @@
                 ("@SUBS_CIPHER@" . ,(secret "mihomo-subscriptions"))))])
      
        (list system-special-files
-             (root-daemon-service 'nftables-reconciler (list nft-reconcile-script)
-                                  #:requirement '(user-processes nftables)
-                                  #:log-file "/var/log/nftables-reconciler.log"
-                                  #:documentation "Restore dynamic nftables interface memberships.")
+             (simple-service 'nftables-reconciler shepherd-root-service-type
+                             (list (shepherd-service
+                                    (provision (list 'nftables-reconciler))
+                                    (requirement '(user-processes nftables))
+                                    (documentation "Restore dynamic nftables interface memberships.")
+                                    (one-shot? #f)
+                                    (auto-start? #t)
+                                    (respawn? #t)
+                                    (start #~(make-forkexec-constructor
+                                              (list #$@(list nft-reconcile-script))
+                                              #:log-file "/var/log/nftables-reconciler.log"))
+                                    (stop #~(make-kill-destructor)))))
      
-             (root-daemon-service 'mihomo-daemon (list mihomo-run-script)
-                                  #:requirement '(user-processes nftables)
-                                  #:log-file "/var/log/mihomo.log"
-                                  #:documentation "Run the mihomo daemon.")
+             (simple-service 'mihomo-daemon shepherd-root-service-type
+                             (list (shepherd-service
+                                    (provision (list 'mihomo-daemon))
+                                    (requirement '(user-processes nftables))
+                                    (documentation "Run the mihomo daemon.")
+                                    (one-shot? #f)
+                                    (auto-start? #t)
+                                    (respawn? #t)
+                                    (start #~(make-forkexec-constructor
+                                              (list #$@(list mihomo-run-script))
+                                              #:log-file "/var/log/mihomo.log"))
+                                    (stop #~(make-kill-destructor)))))
      
              (service nftables-service-type
                       (nftables-configuration (ruleset (local-file

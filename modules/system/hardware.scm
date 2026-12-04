@@ -254,12 +254,18 @@
                "ATTR{type}==\"Mains\", ATTR{online}==\"0\", "
                "RUN+=\"" switch-script " off\"\n"))])
        (list
-        (root-one-shot-service 'ppd-profile-init
-                               '(tuned-ppd user-processes)
-                               #~(lambda _
-                                   (zero? (system* #$switch-script "init")))
-                               #:documentation
-                               "按当前电源状态初始化 PPD 档位。")
+        (simple-service 'ppd-profile-init shepherd-root-service-type
+                        (list (shepherd-service
+                               (provision (list 'ppd-profile-init))
+                               (requirement '(tuned-ppd user-processes))
+                               (documentation "按当前电源状态初始化 PPD 档位。")
+                               (one-shot? #t)
+                               (auto-start? #t)
+                               (respawn? #t)
+                               (modules %default-modules)
+                               (start #~(lambda _
+                                          (zero? (system* #$switch-script "init"))))
+                               (stop #~(const #f)))))
         (udev-rules-service 'ppd-profile-switch rules))))
 
 (define %system-usb-autosuspend-udev
@@ -296,27 +302,33 @@
                                  "# Looking Glass 共享内存设备：QEMU 以 nobody:kvm 运行，属组对齐 kvm\n"
                                  "KERNEL==\"kvmfr[0-9]*\", GROUP=\"kvm\", MODE=\"0660\"\n")))
      
-           (root-one-shot-service 'zswap-zstd '(kernel-module-loader)
-                                  #~(lambda _
-                                      (use-modules (ice-9 textual-ports)
-                                                   (srfi srfi-13))
-                                      (let ([crypto (false-if-exception
-                                                     (call-with-input-file
-                                                         "/proc/crypto"
-                                                       get-string-all))])
-                                        (when (and crypto
-                                                   (string-contains crypto "zstd"))
-                                          (false-if-exception
-                                           (call-with-output-file
-                                               "/sys/module/zswap/parameters/compressor"
-                                             (lambda (port)
-                                               (display "zstd\n" port))))))
-                                      #t)
-                                  #:modules (cons '(ice-9 textual-ports)
-                                                  (cons '(srfi srfi-13)
-                                                        %default-modules))
-                                  #:documentation
-                                  "zstd 模块加载后把 zswap 压缩器切到 zstd。")))
+           (simple-service 'zswap-zstd shepherd-root-service-type
+                           (list (shepherd-service
+                                  (provision (list 'zswap-zstd))
+                                  (requirement '(kernel-module-loader))
+                                  (documentation "zstd 模块加载后把 zswap 压缩器切到 zstd。")
+                                  (one-shot? #t)
+                                  (auto-start? #t)
+                                  (respawn? #t)
+                                  (modules (cons '(ice-9 textual-ports)
+                                                 (cons '(srfi srfi-13)
+                                                       %default-modules)))
+                                  (start #~(lambda _
+                                             (use-modules (ice-9 textual-ports)
+                                                          (srfi srfi-13))
+                                             (let ([crypto (false-if-exception
+                                                            (call-with-input-file
+                                                                "/proc/crypto"
+                                                              get-string-all))])
+                                               (when (and crypto
+                                                          (string-contains crypto "zstd"))
+                                                 (false-if-exception
+                                                  (call-with-output-file
+                                                      "/sys/module/zswap/parameters/compressor"
+                                                    (lambda (port)
+                                                      (display "zstd\n" port))))))
+                                             #t))
+                                  (stop #~(const #f)))))))
 
 (define %system-kanata-service
   (list (service kanata-service-type
