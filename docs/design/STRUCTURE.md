@@ -65,7 +65,7 @@
 
 - `define` 只用于分组，锚点是 `specifications->packages`。一个 define 一组，组内 `;;` 注释做二级分组。
 - 组内顺序是策展信息，程序保留；新增追加到所属二级组末尾。
-- 包集合里不出现包变量符号（`(list curl)` 形状）——字符串规格是唯一的包引用方式，程序才能做在线目录解析与拼写检查。
+- 锚点分工：`(specifications->packages '("…"))` 只放规格字符串（在线目录解析与拼写检查的对象）；仓库内自定义包（`blue-fix`、`steam-fixed` 这类继承频道包的替换包）与频道包变量（`%base-packages`）经独立的 `(list 变量 …)` 锚点进入同一集合。替换包不能用字符串：`specification->package` 按名解析，永远拿到频道原版。其余符号引用元素是形状违例。
 
 ### S3 服务集合
 
@@ -132,19 +132,16 @@ lambda 形参唯一、体是单条 service/file-system 形式、实例清单是�
 
 ### S7 文件资产引用
 
-仓库内文件的唯一引用方式：`(local-file (%repo-file "files/scripts/x"))`。`%repo-root`/`%repo-file` 定义在装配根，程序注入 `GUIX_CONFIG_ROOT`。词法相对路径（`../../dotfiles/…`）全部消除；引用路径即资产的稳定 ABI，移动资产必须过程序的引用重写。
+仓库内文件用 `(local-file "../../files/rules/x")` 这类词法相对路径引用，从引用方文件所在目录解析，仓库整体搬到任何位置都不失效。资产路径即 ABI：移动资产必须同时改引用点（`files/scripts/`、`files/rules/` 就是这样落地的）。`%repo-root`/`%repo-file` 注入不做：词法相对已满足"不依赖仓库物理位置"，额外的注入层只在需要按环境切换资产根时才有价值。
 
-### S8 装配根 config.scm
+### S8 装配根
 
-只做三件事，且全部由程序维护：
+手写维护，不做生成器（G7 裁决：装配根极薄，生成器的维护成本高于手写）。两个入口：
 
-1. `%repo-root`/`%repo-file` 定义。
-2. load 列表——**程序按 define 引用关系拓扑排序生成**，人不经手。加载顺序从此不是手工纪律。
-3. `operating-system` 记录与 guix-home 装配——字段值全部是符号引用，根记录里不出现字面量。
+1. `config.scm`：机器层（`machines.scm`、`source/information.scm`）→ 内核包定义（`lib/shared/linux-cachyos.scm`）→ 系统层（`lib/system/*.scm`、`packages/system.scm`）→ `(load "home.scm")`，末尾 `%system`。
+2. `home.scm`：`guix home` 的唯一入口，自带 home 层 load 链（`machines.scm`、`lib/shared/packages.scm`、`packages/home-*.scm`、`lib/home/*.scm`），末尾 `%home`。`guix home build home.scm -d` 与 `guix system build config.scm -d` 求值同一批 define，home profile 在两处是同一个 derivation。
 
-`home.scm` 同理是程序生成的装配根（load 链加 `%home`）。
-
-**已知缺口**：`home.scm` 目前不是独立入口，`guix home build home.scm -d` 报 `%home-desktop-packages` 未绑定。五个包集合与 home 服务的 define 分布在 `packages/*.scm` 与 `lib/home/*.scm`，只有 `config.scm` 的 load 链会把它们装进同一个模块；home profile 目前经 `guix-home-service-type` 编进 system drv，由 system drv 的逐字一致覆盖验证。G7 生成装配根时必须让 `home.scm` 与 `config.scm` 各自自足：home 层的 packages/services define 由装配根按层分别加载。
+load 顺序按依赖分层，每段用注释标明归属；新增文件放进自己那一层的装配根，`config.scm` 不认识 home 层文件，反之亦然。根记录只出现符号引用，字段值不写字面量。
 
 ### S9 导入块
 
@@ -162,8 +159,8 @@ lambda 形参唯一、体是单条 service/file-system 形式、实例清单是�
 文件即页面：目录与文件的划分直接对应 UI 的层、域、实体种类，程序不需要额外的元数据就能完成导航映射。
 
 ```
-config.scm           装配根（程序维护）
-home.scm             home 独立入口（程序维护）
+config.scm           系统装配根（手写）
+home.scm             home 装配根（手写，guix home 入口）
 machines.scm         机器维度：纯数据加查询函数
 lib/
   system/            系统层，按域分文件
