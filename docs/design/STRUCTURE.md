@@ -141,7 +141,9 @@ lambda 形参唯一、体是单条 service/file-system 形式、实例清单是�
 2. load 列表——**程序按 define 引用关系拓扑排序生成**，人不经手。加载顺序从此不是手工纪律。
 3. `operating-system` 记录与 guix-home 装配——字段值全部是符号引用，根记录里不出现字面量。
 
-`home.scm` 同理是程序生成的独立入口（load 链加 `%home`），供 `guix home` 直用。
+`home.scm` 同理是程序生成的装配根（load 链加 `%home`）。
+
+**已知缺口**：`home.scm` 目前不是独立入口，`guix home build home.scm -d` 报 `%home-desktop-packages` 未绑定。五个包集合与 home 服务的 define 分布在 `packages/*.scm` 与 `lib/home/*.scm`，只有 `config.scm` 的 load 链会把它们装进同一个模块；home profile 目前经 `guix-home-service-type` 编进 system drv，由 system drv 的逐字一致覆盖验证。G7 生成装配根时必须让 `home.scm` 与 `config.scm` 各自自足：home 层的 packages/services define 由装配根按层分别加载。
 
 ### S9 导入块
 
