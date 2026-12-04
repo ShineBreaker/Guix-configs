@@ -19,6 +19,13 @@
              (gnu services ssh)
              (gnu services base))
 
+;; 网络栈围绕 nftables 接口信任模型与 age 机密动态注入。三份脚本
+;; （mihomo-run、nm-dispatcher-trusted-connection、nftables-reconcile）走同一条
+;; 渲染流水线：local-file 纳入构建输入（动态拼接路径要包
+;; assume-source-relative-file-name），computed-file 配 substitute* 把 @VAR@
+;; 换成真实路径并赋 0555。占位符按字面名匹配，拼错不会在构建期报错，增改时对照
+;; 映射表核对。/usr/bin/env 由 special-files-service-type 提供，内核才解析得了
+;; 带 env -S 的 Guile shebang。
 (define %system-networking-services
   (let* ([secret (lambda (name)
                       (local-file
@@ -53,6 +60,10 @@
              (plain-file "wifi-powersave.conf"
                          "[connection]\nwifi.powersave=2\n")]
      
+;; NM dispatcher：无线接口连上可信 Profile（与 wifi-trust.age 里的
+;; CONNECTION_ID 精确匹配）时加进 nftables trusted_ifaces，非 up 事件或名单未命中
+;; 立即移出，只向代理、SSH 等明确端口放行。私钥或密文读不到时按不可信网络处理，
+;; 不阻断正常联网；日志带 trusted-ssid: 前缀写 stderr。
             [dispatcher-script
              (render-script
               "nm-dispatcher-trusted-connection"
@@ -64,6 +75,10 @@
                 ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))
                 ("@TRUSTED_CONNECTIONS_CIPHER@" . ,(secret "wifi-trust"))))]
      
+;; 规则集开机整体加载一次，运行期由本 reconciler 在接口 up/down 后恢复动态集合
+;; 成员（规则文件是 tmp/nftables.conf）：入站默认 drop，只放行已建立连接、回环、
+;; DHCP/ICMP 与 Tailscale 端口，virbr0 与 waydroid0 在 forward_ifaces 里转发并为
+;; virbr0 做 masquerade。
             [nft-reconcile-script
              (render-script
               "nftables-reconcile" (local-file "../../tmp/nftables-reconcile")
@@ -71,6 +86,11 @@
                 ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
                 ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))))]
      
+;; mihomo：解密 mihomo-subscriptions.age，按 KEY="value" 提取订阅（不 eval 解密
+;; 内容），渲染到 /var/lib/mihomo/config.yaml（mkstemp 原子写、0600）后 execl 拉起。
+;; 私钥缺失、密文损坏或字段不全即退出，绝不在透明代理失效时静默直连。换订阅执行
+;; secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"，再 herd restart
+;; mihomo-daemon。
             [mihomo-run-script
              (render-script
               "mihomo-run" (local-file "../../tmp/mihomo-run")
