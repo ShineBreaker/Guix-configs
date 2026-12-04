@@ -1,24 +1,24 @@
 # kernel/ — CachyOS 裁剪内核配置
 
-本目录是自包含的内核定义与裁剪体系：`source/config.org` 的 `cachyos-kernel` 块只 load `linux-cachyos.scm` 一行。内核版本、源码来源、上游 Defconfig 引用、通用桌面档与设备裁剪清单**全部在本目录内维护**。2026-10 自 6.18 LTS 切至 7.2 稳定线（Bitland MIFS WMI 驱动动机）并随切线去 `-lts` 后缀更名。
+内核包定义在 `lib/shared/linux-cachyos.scm`，裁剪资产在本目录（`files/kernel/`）：`config.scm` 与 `source/config.org` 的 `cachyos-kernel` 块各 load 那一行。内核版本、源码来源、上游 Defconfig 引用、通用桌面档在定义文件内维护，设备档案、trim 清单、defconfig 与设备补丁在本目录维护。2026-10 自 6.18 LTS 切至 7.2 稳定线（Bitland MIFS WMI 驱动动机）并随切线去 `-lts` 后缀更名。
 
 ## 1. 文件职责
 
 | 文件 / 路径                          | 核心职责                                                                                                                                           | 维护规则                                  |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `linux-cachyos.scm`                  | 包定义（`%cachyos-version` + `%cachyos-origin`）、通用桌面档 `%kernel-common-configs`、组装                                                        | **版本升级入口**；导出 `linux-cachyos`    |
+| `../lib/shared/linux-cachyos.scm`    | 包定义（`%cachyos-version` + `%cachyos-origin`）、通用桌面档 `%kernel-common-configs`、组装                                                        | **版本升级入口**；导出 `linux-cachyos`    |
 | `defconfig-cachyos`                  | 上游纯净 Defconfig（逐字取自 codeberg `hako/kernel-config` 的 `defconfig_desktop`，钉在 `49c98a1`；2026-10 随切线 7.2 由 `defconfig_server` 换入） | **禁止手动编辑**，仅随上游版本整体替换    |
-| `machines/redmibook-pro-16-2024.scm` | 设备层：文件头记录实机硬件探针（裁剪依据），导出 `%machine-pin-configs` 与 `%machine-configs`                                                      | 换机即新建同构文件并改主文件里的 load 行  |
-| `machines/redmibook-trim.kconfig`    | 针对非本机硬件的大类反选清单（约 2000 行，裸符号即反选）                                                                                           | 与 Defconfig 结构对齐，按硬件大类注释分组 |
-| `machines/patches/*.patch`           | 设备专属内核补丁，由同目录 machine `.scm` 的 `%machine-patches` 引用，主文件组装时叠加到 source 上                                                 | 一补一文件；换机时新 machine 给空列表即可 |
+| `redmibook-pro-16-2024.scm`          | 设备层：文件头记录实机硬件探针（裁剪依据），导出 `%machine-pin-configs` 与 `%machine-configs`                                                      | 换机即新建同构文件并改主文件里的 load 行  |
+| `redmibook-trim.kconfig`             | 针对非本机硬件的大类反选清单（约 2000 行，裸符号即反选）                                                                                           | 与 Defconfig 结构对齐，按硬件大类注释分组 |
+| `patches/*.patch`                    | 设备专属内核补丁，由同目录 machine `.scm` 的 `%machine-patches` 引用，主文件组装时叠加到 source 上                                                 | 一补一文件；换机时新 machine 给空列表即可 |
 
 组装的唯一表达式在主文件里：`#:configs (append %kernel-common-configs %machine-configs)`，而 `%machine-configs` 自身是 `(append %machine-pin-configs %machine-trim-configs)`。裁剪清单的文件名由 machine `.scm` 内显式引用（`call-with-input-file` 读同目录），**改名必须两处同改**。
 
 ```mermaid
 flowchart LR
   A[%kernel-common-configs<br/>通用桌面档] --> C[modify-defconfig<br/>同键后者胜]
-  B1[设备 Pin<br/>machines/*.scm] --> C
-  B2[设备 Trim<br/>machines/*-trim.kconfig] --> C
+  B1[设备 Pin<br/>*.scm] --> C
+  B2[设备 Trim<br/>*-trim.kconfig] --> C
   C --> D[(guix_defconfig<br/>+ verify-config)]
 ```
 
@@ -28,9 +28,9 @@ flowchart LR
 
 **升级内核版本**（最常见）：改 `%cachyos-version`，再用 `guix hash <cachyos-<新版本>.tar.gz>` 算出的 base32 改 `origin` 里的 `(content-hash "...")`。必须是**字符串单参数形式**——`(sha256 …)` 兼容写法与 `(content-hash bv sha256)` 都靠 syntax-case 匹配 sha256 字面量，而本模块作用域里 `(gcrypt hash)` 的同名绑定会让匹配失效；字符串单参形式经卫生展开引入 sha256，不受遮蔽影响。
 
-**换硬件平台**：采集硬件事实（`lspci -nnk`、`lsusb`、`lsmod`、`cat /proc/asound/cards`）写进新 `machines/<设备>.scm` 头部 → 钉住本机必需驱动（`=m` 或 `=y`）→ 在配套 trim 清单里反选非本机大类硬件 → 改主文件 load 行 → 走第 3 节验证。
+**换硬件平台**：采集硬件事实（`lspci -nnk`、`lsusb`、`lsmod`、`cat /proc/asound/cards`）写进新 `<设备>.scm` 头部 → 钉住本机必需驱动（`=m` 或 `=y`）→ 在配套 trim 清单里反选非本机大类硬件 → 改主文件 load 行 → 走第 3 节验证。
 
-**调优**：改通用档或 `machines/` 侧。符号与 Defconfig 漂移造成的冲突由构建期 `verify-config` 点名报错，按提示补删清单行即可收敛。
+**调优**：改通用档或本目录的设备档案侧。符号与 Defconfig 漂移造成的冲突由构建期 `verify-config` 点名报错，按提示补删清单行即可收敛。
 
 ## 3. 验证流程（改 Kconfig 后必做）
 

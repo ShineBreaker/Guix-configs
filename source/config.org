@@ -601,7 +601,7 @@ blue build
 
 *** 内核相关参数设置
 
-内核采用本机定制的 =linux-cachyos= （详见 [[./files/kernel/AGENTS.md][source/files/kernel/AGENTS.md]]），微码与固件取自 =nonguix= 频道。关键启动参数如下：
+内核采用本机定制的 =linux-cachyos= （详见 [[../files/kernel/AGENTS.md][files/kernel/AGENTS.md]]），微码与固件取自 =nonguix= 频道。关键启动参数如下：
 
 - ~resume=<uuid>~ :: 传裸 UUID（ *不可带 =UUID= 前缀* ：initrd 的 ~%uuid-rx~ 不匹配该前缀，带前缀会退化为按卷标查找并空等约 20 秒）。
 - ~preempt=lazy~ + ~threadirqs~ :: 惰性抢占与中断线程化，配合 =@audio= 实时优先级减少低延迟音频 XRUN。
