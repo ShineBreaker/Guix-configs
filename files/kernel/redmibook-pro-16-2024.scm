@@ -25,9 +25,8 @@
 ;;; 换设备：新建 files/kernel/<设备>.scm（导出同名 %machine-configs）
 ;;; + <设备>-trim.kconfig，改 lib/shared/linux-cachyos.scm 里一行 load。
 
-(use-modules (ice-9 rdelim)
-             (ice-9 textual-ports)
-             (srfi srfi-1))
+(use-modules (guix gexp)
+             (ice-9 textual-ports))
 
 ;; —— 本机硬件钉住 ——
 (define %machine-pin-configs

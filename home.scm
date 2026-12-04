@@ -7,6 +7,8 @@
 ;; %home 的取值；入口 config.scm 在 %system 之前 (load "home.scm")。
 ;; 本文件不自带导入块：它靠入口的 (use-modules …) 求值，见 plan.md §3.4。
 
+(use-modules (gnu home))
+
 (define %home
   (home-environment
    (packages

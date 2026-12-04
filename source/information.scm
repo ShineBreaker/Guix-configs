@@ -14,8 +14,7 @@
 (unless (defined? 'machine-ref)
   (load (string-append (dirname (current-filename)) "/machines.scm")))
 
-(use-modules (guix channels)
-             (guix gexp))
+(use-modules (guix channels))
 
 (define username "brokenshine")
 

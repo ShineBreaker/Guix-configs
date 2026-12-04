@@ -23,6 +23,12 @@
 
 ;; —— 当前设备（换机改这一行）——
 ;; 本文件在 lib/shared/，资产在 files/kernel/，故上三级回到仓库根再下探。
+(use-modules (guix download)
+             (guix gexp)
+             (guix packages)
+             (nongnu packages linux)
+             (gnu packages linux))
+
 (load (string-append (dirname (dirname (dirname (current-filename))))
                      "/files/kernel/redmibook-pro-16-2024.scm"))
 
