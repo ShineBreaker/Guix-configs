@@ -12,6 +12,10 @@
              (gnu packages linux)
              (gnu services sysctl))
 
+;; 机器查询层唯一的条件分支（STRUCTURE.md S5 的已裁决例外）：initrd 是求值
+;; 产物，microcode-initrd 是包对象，档案只能存纯数据，写不成 (machine-required
+;; 'initrd) 的查表。分支留在这里：档案的 microcode 键为 none 时给空 initrd。
+;; 换机改档案的 microcode 键时要一并看这段 if，耦合写在档案那侧的注释里。
 (define %system-initrd
   (if (eq? (machine-ref 'microcode) 'none)
                '()
@@ -33,7 +37,7 @@
 ;; snd-intel-dspcfg.*、module_blacklist=xe）不写死在这里，读机器档案的
 ;; kernel-hardware-arguments，换平台只改档案。
 (define %system-kernel-arguments
-  (append (list (string-append "resume=" %swap-uuid))
+  (append (list (string-append "resume=" (machine-required 'swap-uuid)))
             (machine-required 'kernel-hardware-arguments)
             (list "kvm.ignore_msrs=1"
                   "kvm.report_ignored_msrs=0"

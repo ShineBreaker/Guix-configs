@@ -75,9 +75,9 @@ cd Guix-configs
 # 3. 准备 blue 运行所需的引导环境（仅拉取工具链，不改动磁盘分区）
 ./tools/bootstrap.sh
 
-# 4. 按新机改写 machines/<host>.scm（硬件档案；%machine-id 在
-#    machines.scm 选择）与 source/information.scm（用户名、分区 UUID
-#    与子卷表），随后一键部署至 /mnt
+# 4. 按新机改写 machines/<host>.scm（硬件档案，含分区 UUID 与卷标；
+#    %machine-id 在 machines.scm 选择）与 source/information.scm（用户名、
+#    解锁名与子卷表），随后一键部署至 /mnt
 #    磁盘准备与 UUID 抓取的分步命令见 docs/operations/machine-provision.md
 blue init
 

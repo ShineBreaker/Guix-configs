@@ -86,7 +86,7 @@ blue block-replace <name> <body-file>  # 原子写回 config.org，scheme 块自
 - **职责**：`machines.scm` 是选择器与访问器（`%machine-id` + `machine-ref`/`machine-required`），每机一份档案在 `machines/<id>.scm`（`%machine` 键值表）；`information.scm` 是身份与磁盘拓扑（用户名、主机名、UUID、子卷表）。
 - **纯 Guile 约束**：`machines.scm` 在 `(use-modules ...)` 之前被 load，不得引用任何 `(gnu ...)`/`(guix ...)` 绑定；包对象与 `local-file` 在模块文件里按档案里的名字就地构造。
 - **换机**：复制一份 `machines/<id>.scm` 改字段、把 `machines.scm` 的 `%machine-id` 指向新 id，其余不动。新增字段时同步 `machine-required` 的调用点与 `docs/operations/machine-provision.md`。
-- **拓扑字面量**：`information.scm` 的 UUID/子卷字段被 `tools/rescue-chroot.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")`，不能改为函数求值。
+- **拓扑字面量**：`information.scm` 的 `%luks-uuid`/`%luks-mapper`/`%btrfs-subvolumes` 与 `%data-dirs` 被 `tools/rescue-chroot.sh`、`tools/provision-check.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")`，不能改为函数求值；分区 UUID 与卷标（`esp-uuid`/`swap-uuid`/`btrfs-label`/`btrfs-uuid`）是机器事实，住在 `machines/<id>.scm` 的档案点对里，同样按文本读取。
 
 ## 全局变量与文件系统（`information.scm`）
 

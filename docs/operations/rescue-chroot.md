@@ -3,7 +3,7 @@
 
 # Chroot 救援手册 — tmpfs 根 + LUKS + Btrfs 子卷 + Limine
 
-面向真机故障时的自己：在任意 live 发行版 U 盘里把本机存储解开、挂进 chroot、修完再退出。拓扑数据核对自 `source/information.scm`（拓扑的单一真源），配套脚本 `tools/rescue-chroot.sh` 由 Guile 执行，默认 dry-run、只打印将执行的命令。
+面向真机故障时的自己：在任意 live 发行版 U 盘里把本机存储解开、挂进 chroot、修完再退出。拓扑数据核对自 `source/information.scm` 与 `machines/<id>.scm` 的机器档案（分区 UUID 与卷标在档案里），配套脚本 `tools/rescue-chroot.sh` 由 Guile 执行，默认 dry-run、只打印将执行的命令。
 
 ## 前置
 
@@ -235,7 +235,7 @@ sudo tools/rescue-chroot.sh umount /mnt --go  # 逆序卸载并关 LUKS
 
 **为什么 chroot 时 /etc 是空的**：根目录 `/` 整个是 **tmpfs，关机即清空**；Guix 标准机制下 /etc 不是磁盘上的静态目录，而是每次开机由 activation 服务从 store 里的 `-etc` 模板重建，并顺带生成 `passwd`、`shadow`、`group` 等账户文件。上表里 `@etc/*` 四个子卷叠在 /etc 内部，**它们才真正住在磁盘上**（实测：etc 模板里根本没有 passwd/shadow/group/mtab）。所以磁盘上不存在一份现成的 /etc 等着你挂载，必须在 chroot 前自己重建。
 
-**拓扑解析契约**（改 `information.scm` 布局时必看）：live 环境没有 guile，脚本用 sed / grep 做受限文本解析，要求 `information.scm` 的磁盘拓扑段保持「一行一个 `(define %var "...")` 顶格」、`%btrfs-subvolumes` 的首条目与 `'(` 同行、条目形如 `("子卷" "挂载点")` 二元组。解析失败即中止——宁可拒绝运行也不用陈旧拓扑动磁盘。`information.scm` 定位顺序：`INFO_SCM` 环境变量 > 脚本同目录（U 盘救援时两文件拷在一起即可）> 脚本所在 `tools/` 的 `../source/`。`/home` 子卷被有意排除（家目录持久化靠运行时 bind-mount，救援 chroot 用不到）；`/data` 单独必挂（配置仓库所在）。
+**拓扑解析契约**（改 `information.scm` 或机器档案布局时必看）：live 环境没有 guile，脚本用 sed / grep 做受限文本解析，要求 `information.scm` 的磁盘拓扑段保持「一行一个 `(define %var "...")` 顶格」、机器档案的点对保持 `(键 . "值")` 一行一个、`%btrfs-subvolumes` 的首条目与 `'(` 同行、条目形如 `("子卷" "挂载点")` 二元组。解析失败即中止——宁可拒绝运行也不用陈旧拓扑动磁盘。`information.scm` 定位顺序：`INFO_SCM` 环境变量 > 脚本同目录（U 盘救援时两文件拷在一起即可）> 脚本所在 `tools/` 的 `../source/`。`/home` 子卷被有意排除（家目录持久化靠运行时 bind-mount，救援 chroot 用不到）；`/data` 单独必挂（配置仓库所在）。
 
 ## 排障
 
@@ -260,6 +260,7 @@ sudo cryptsetup luksHeaderBackup /dev/nvme0n1p2 \
 ## 相关
 
 - `tools/rescue-chroot.sh`——一键脚本本体
-- `source/information.scm`——存储拓扑的单一真源，脚本运行时解析它
+- `source/information.scm`——解锁名、子卷表与挂载参数的来源
+- `machines/<id>.scm`——分区 UUID 与卷标的来源（`machines.scm` 的 `%machine-id` 选中）
 - [emergency-blue.md](emergency-blue.md)——chroot 里 blue 不可用时的手动部署序列
 - [iso-build.md](iso-build.md)——自建救援 ISO

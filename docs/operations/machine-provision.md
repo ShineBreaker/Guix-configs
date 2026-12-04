@@ -17,7 +17,7 @@
 - 机器档案：硬件平台与行为开关在选择器 `machines.scm` 与每机档案 `machines/<host>.scm`；身份与磁盘拓扑在 `source/information.scm`。**换机改这两个位置，不改 `config.scm`。**
 - 拓扑字段被 `tools/rescue-chroot.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")` 形式。
 - 下文用 `<disk>` 表示整块盘（如 `/dev/nvme0n1`），`<esp>`/`<luks>`/`<swap>` 表示分区。每次 `lsblk` 确认后再执行。
-- 目标布局与当前机器一致：GPT + ESP(vfat) + LUKS2(其余) + 明文 swap（休眠镜像）。若新机不需要休眠，可省 swap 分区，但要把内核 `resume=` 与 `%swap-uuid` 一并处理。
+- 目标布局与当前机器一致：GPT + ESP(vfat) + LUKS2(其余) + 明文 swap（休眠镜像）。若新机不需要休眠，可省 swap 分区，但要把内核 `resume=` 与档案的 `swap-uuid` 键一并处理。
 
 ## 1. 分区
 
@@ -43,7 +43,7 @@ sudo mkfs.vfat -F32 <esp>
 sudo mkswap <swap>
 ```
 
-解锁名固定为 `root`（`information.scm` 的 `%luks-mapper`），Btrfs 卷标固定为 `Linux`（`%btrfs-label`）。
+解锁名固定为 `root`（`information.scm` 的 `%luks-mapper`），Btrfs 卷标固定为 `Linux`（档案的 `btrfs-label` 键）。
 
 ## 3. Btrfs 子卷
 
@@ -78,16 +78,16 @@ done
 sudo blkid <luks> <esp> <swap> /dev/mapper/root
 ```
 
-把四个值写进 `source/information.scm`：
+`%luks-uuid` 写进 `source/information.scm`；另外三个是机器硬件事实，写进 `machines/<host>.scm` 的档案（消费点走 `(machine-required '<key>)`）：
 
-| 变量         | 来源                              |
-| ------------ | --------------------------------- |
-| `%luks-uuid` | `<luks>` 的 `UUID=`               |
-| `%esp-uuid`  | `<esp>` 的 `UUID=`（vfat 短格式） |
-| `%swap-uuid` | `<swap>` 的 `UUID=`               |
-| `%btrfs-uuid`| `/dev/mapper/root` 的 `UUID=`（Btrfs 卷 UUID，非分区 UUID） |
+| 变量         | 写进哪里                        | 来源                              |
+| ------------ | ------------------------------- | --------------------------------- |
+| `%luks-uuid` | `source/information.scm`        | `<luks>` 的 `UUID=`               |
+| `esp-uuid`   | `machines/<host>.scm` 档案      | `<esp>` 的 `UUID=`（vfat 短格式） |
+| `swap-uuid`  | `machines/<host>.scm` 档案      | `<swap>` 的 `UUID=`               |
+| `btrfs-uuid` | `machines/<host>.scm` 档案      | `/dev/mapper/root` 的 `UUID=`（Btrfs 卷 UUID，非分区 UUID） |
 
-再按新机改 `machines.scm` 的 `%machine-id`（指向新档案）与 `machines/<host>.scm`：`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`。
+再按新机改 `machines.scm` 的 `%machine-id`（指向新档案）与 `machines/<host>.scm`：`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`、`btrfs-label`。
 
 **首次装机时 `guix-http-proxy` 必须置 `#f`**：此时 age 私钥未就位、mihomo 未起，代理不存在会让所有 substitute 下载失败。密钥导入并 `blue rebuild` 后再翻回 `"http://127.0.0.1:7890"`。
 

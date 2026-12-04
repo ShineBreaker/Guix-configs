@@ -131,6 +131,21 @@
                 text)])
     (and match (match:substring match 1))))
 
+(define (scm-pair-value text name)
+  ;; 机器档案的 alist 点对：(name . "value")。
+  (let ([match (string-match
+                (format #f "\\(~a[[:space:]]*\\.[[:space:]]*\\\"([^\\\"]*)\\\"\\)"
+                        name)
+                text)])
+    (and match (match:substring match 1))))
+
+(define (machine-archive-text)
+  ;; 分区 UUID 与卷标是机器事实：machines.scm 的 %machine-id 选中的档案里。
+  (let* ([base (dirname (dirname (locate-information)))]
+         [selector (read-text (string-append base "/machines.scm"))]
+         [id (and selector (scm-value selector "machine-id"))])
+    (and id (read-text (string-append base "/machines/" id ".scm")))))
+
 (define (scm-subvolumes text)
   (let* ([start (string-contains text "(define %btrfs-subvolumes")]
          [body (and start (substring text start))])
@@ -166,8 +181,11 @@
     (unless text (die (format #f "无法读取 information.scm: ~a" path)))
     (set! luks-uuid (scm-value text "luks-uuid"))
     (set! luks-mapper (scm-value text "luks-mapper"))
-    (set! esp-uuid (scm-value text "esp-uuid"))
-    (set! swap-uuid (scm-value text "swap-uuid"))
+    (let ([archive (machine-archive-text)])
+      (set! esp-uuid (or (scm-value text "esp-uuid")
+                         (and archive (scm-pair-value archive "esp-uuid"))))
+      (set! swap-uuid (or (scm-value text "swap-uuid")
+                          (and archive (scm-pair-value archive "swap-uuid")))))
     (set! btrfs-options (scm-value text "btrfs-mount-opts"))
     (set! repo-in-data (scm-value text "repo-in-data"))
     (let ([subvolume (scm-value text "btrfs-subvol-data")])
@@ -177,11 +195,11 @@
                   (scm-subvolumes text)))
     (unless (every string? (list luks-uuid luks-mapper esp-uuid swap-uuid
                                   btrfs-options repo-in-data))
-      (die (format #f "information.scm 缺少必要拓扑字段: ~a" path)))
+      (die (format #f "information.scm 与机器档案缺少必要拓扑字段: ~a" path)))
     (unless data-subvolume
       (die "information.scm 缺少 btrfs-subvol-data"))
     (set! btrfs-device (string-append "/dev/mapper/" luks-mapper))
-    (log (format #f "拓扑解析自: ~a" path))))
+    (log (format #f "拓扑解析自: ~a（分区 UUID 与卷标取自机器档案）" path))))
 
 (define (check-deps)
   (for-each command-path '("cryptsetup" "mount" "umount" "findmnt" "chroot"))

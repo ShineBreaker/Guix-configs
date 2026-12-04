@@ -16,6 +16,9 @@
    (cpu-vendor . intel)
    (cpu-cores . 22)
    (guix-max-jobs . 6)
+   ;; microcode：微码种类；none 表示这台机不用微码 initrd。initrd 是求值产物，
+   ;; 选择分支留在 lib/system/kernel.scm 的 %system-initrd（S5 已裁决例外），
+   ;; 换机改这个键时要一并看那段 if。
    (microcode . intel)
    (kernel-hardware-arguments . ("kvm_intel.nested=1"
             "kvm_intel.emulate_invalid_guest_state=0"
@@ -39,4 +42,16 @@
    (sayodevice-vid . "8089")
    (ichip-vid . "28e9")
    (ichip-pid . "31ff")
-   (guix-http-proxy . "http://127.0.0.1:7890")))
+   (guix-http-proxy . "http://127.0.0.1:7890")
+
+   ;; 磁盘拓扑事实。装机（docs/operations/machine-provision.md）、救急
+   ;; （tools/rescue-chroot.sh）与核对（tools/provision-check.sh）都按这些值
+   ;; 定位设备，改一处即改全部消费点。
+   ;; esp-uuid：ESP 的 vfat 短 UUID，本机 /dev/nvme0n1p1。
+   (esp-uuid . "9699-52A2")
+   ;; swap-uuid：明文 swap 分区 UUID，休眠镜像写在这里，禁 mkswap 与格式化。
+   (swap-uuid . "169557cc-00a4-448c-9bb6-7bd80fc2b023")
+   ;; btrfs-label：LUKS 内的 Btrfs 卷标，挂载点靠它定位设备。
+   (btrfs-label . "Linux")
+   ;; btrfs-uuid：LUKS 内 Btrfs 卷 UUID，bees 去重等按 UUID 寻址的消费者共用。
+   (btrfs-uuid . "2f6b6499-2a27-4583-847f-dd70b9fcb036")))

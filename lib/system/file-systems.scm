@@ -35,7 +35,7 @@
   (map (match-lambda
          ((subvol mount-point)
           (file-system
-           (device (file-system-label %btrfs-label))
+           (device (file-system-label (machine-required 'btrfs-label)))
            (mount-point mount-point)
            (type "btrfs")
            (dependencies %mapped-devices-config)
@@ -45,7 +45,7 @@
            (check? (string=? mount-point "/gnu"))))) %btrfs-subvolumes))
 (define %data-filesystem
   (file-system
-   (device (file-system-label %btrfs-label))
+   (device (file-system-label (machine-required 'btrfs-label)))
    (mount-point "/data")
    (type "btrfs")
    (dependencies %mapped-devices-config)
@@ -63,7 +63,7 @@
           (create-mount-point? #t))) %data-dirs))
 (define %efi-filesystem
   (file-system
-   (device (uuid %esp-uuid 'fat))
+   (device (uuid (machine-required 'esp-uuid) 'fat))
    (mount-point "/efi")
    (type "vfat")
    (create-mount-point? #t)))
@@ -84,4 +84,4 @@
           (list %v1-freezer-filesystem)))
 (define %swap-devices
   (list (swap-space
-         (target (uuid %swap-uuid)))))
+         (target (uuid (machine-required 'swap-uuid))))))
