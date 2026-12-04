@@ -16,6 +16,7 @@ dotfiles/mutable/tools/secrets/.local/share/secrets-decrypted/
 .blue-store
 __pycache__
 tmp
+tmp/
 node_modules
 .ropeproject
 .venv

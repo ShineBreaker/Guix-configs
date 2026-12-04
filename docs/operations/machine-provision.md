@@ -14,7 +14,7 @@
 
 ## 0. 前提与约定
 
-- 机器档案：硬件平台与行为开关在 `source/machines.scm`；身份与磁盘拓扑在 `source/information.scm`。**换机改这两份，不改 `config.org`。**
+- 机器档案：硬件平台与行为开关在选择器 `modules/machines.scm` 与每机档案 `modules/machines/<host>.scm`；身份与磁盘拓扑在 `source/information.scm`。**换机改这两个位置，不改 `config.scm`。**
 - 拓扑字段被 `tools/rescue-chroot.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")` 形式。
 - 下文用 `<disk>` 表示整块盘（如 `/dev/nvme0n1`），`<esp>`/`<luks>`/`<swap>` 表示分区。每次 `lsblk` 确认后再执行。
 - 目标布局与当前机器一致：GPT + ESP(vfat) + LUKS2(其余) + 明文 swap（休眠镜像）。若新机不需要休眠，可省 swap 分区，但要把内核 `resume=` 与 `%swap-uuid` 一并处理。
@@ -87,7 +87,7 @@ sudo blkid <luks> <esp> <swap> /dev/mapper/root
 | `%swap-uuid` | `<swap>` 的 `UUID=`               |
 | `%btrfs-uuid`| `/dev/mapper/root` 的 `UUID=`（Btrfs 卷 UUID，非分区 UUID） |
 
-再按新机改 `source/machines.scm`：`%machine-id` 指向档案、`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`。
+再按新机改 `modules/machines.scm` 的 `%machine-id`（指向新档案）与 `modules/machines/<host>.scm`：`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`。
 
 **首次装机时 `guix-http-proxy` 必须置 `#f`**：此时 age 私钥未就位、mihomo 未起，代理不存在会让所有 substitute 下载失败。密钥导入并 `blue rebuild` 后再翻回 `"http://127.0.0.1:7890"`。
 
@@ -117,7 +117,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 1. **联网**：`nmtui` 连 WiFi。NM 连接持久化在 `SYSTEM/Guix/@etc/NetworkManager` 子卷，新盘是空的。
 2. **导入 age 私钥**：`~/.local/share/keys/age`（600）。没有它，mihomo 订阅、oo7 钥匙环、WiFi 信任名单全部解不开。`secrets list` 验证公钥就位。
-3. **切回代理**：把 `machines.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`，`herd restart mihomo-daemon`，确认 `curl -x http://127.0.0.1:7890 -I https://example.com` 通。
+3. **切回代理**：把 `modules/machines/<host>.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`，`herd restart mihomo-daemon`，确认 `curl -x http://127.0.0.1:7890 -I https://example.com` 通。
 4. **重构建**：`blue rebuild`（系统层）→ `blue home`（用户态）→ `blue stow-all`（可变层）。
 5. **认证类收尾**：`tailscale login`、Syncthing 设备配对、`fprintd-enroll`、Flatpak/应用扫码登录。
 
