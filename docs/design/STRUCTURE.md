@@ -200,6 +200,14 @@ source/              存量资产（channel.lock、patch、livecd 树），逐�
 | shepherd start 不可编辑 | 代码嵌在数据里 | S4 脚本外置加形状收敛 |
 | flatpak-profile-install 编排混乱 | 无标准形状 | S4 重写 |
 
+## 五点五、验证纪律的分层：哪些阶段能保持逐字一致
+
+实证结论：derivation 逐字一致只对**纯结构变换**成立。 shepherd 脚本外置（G4）本质上是表示变化——内嵌 gexp 文本与 `(local-file …)` 引用的序列化结果必然不同，强求逐字一致会让 G4 永远无法落地。因此验证分三层：
+
+1. **纯结构变换（G1 目录、G2 导入、G5 机器维度、G6 路径、G7 装配根）**：derivation 逐字一致是硬红线。这些变换不改变任何求值结果，只改变代码的存放与引用方式；一旦漂移就是变换器错误。
+2. **表示变化但语义不变（G4 shepherd 外置）**：验证降级为行为等价。方法：`guix time-machine -C lock -- home build` / `system build` 产物里的生成物对比——shepherd 服务编译成 store 里的 `shepherd-<名>.scm` 独立文件，外置前服务文件内嵌全部逻辑，外置后服务文件收缩为引用加脚本文件独立出现。验收：(a) 构建成功；(b) 外置脚本文件的内容与原内嵌逻辑逐字节一致（gexp 插值部分按展开后比对）；(c) 服务文件的 provision/requirement/启动命令行不变；(d) system 侧未触碰部分的 derivation 链不变。
+3. **语义有意改变**：不该出现在迁移里。出现即停，那是新功能不是迁移。
+
 ## 六、改造顺序
 
 每步独立跑 `guix system build -d` 比对基线 `/gnu/store/gz9xisfh8binaqp1ggwqf0m8cb4niy7z-system.drv`：
