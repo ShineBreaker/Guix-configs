@@ -208,6 +208,18 @@ source/              存量资产（channel.lock、patch、livecd 树），逐�
 2. **表示变化但语义不变（G4 shepherd 外置）**：验证降级为行为等价。方法：`guix time-machine -C lock -- home build` / `system build` 产物里的生成物对比——shepherd 服务编译成 store 里的 `shepherd-<名>.scm` 独立文件，外置前服务文件内嵌全部逻辑，外置后服务文件收缩为引用加脚本文件独立出现。验收：(a) 构建成功；(b) 外置脚本文件的内容与原内嵌逻辑逐字节一致（gexp 插值部分按展开后比对）；(c) 服务文件的 provision/requirement/启动命令行不变；(d) system 侧未触碰部分的 derivation 链不变。
 3. **语义有意改变**：不该出现在迁移里。出现即停，那是新功能不是迁移。
 
+## 五点六、G4 七项裁决（2026-12-04，基于 SHEPHERD-SCAN.md）
+
+1. **argv 口径放宽**：判「脚本相关部分」——脚本内容逐字节（gexp 插值展开后）、脚本收到的参数、退出码/退出语义。argv[0] 与解释器前缀（`guile --no-auto-compile`、shell）属表示层，不比。理由：外置的本质就是表示变化，行为等价判据必须落在行为上。
+2. **`#$#~(environ)` 处置**：make-forkexec-constructor 不传 `#:environment-variables` 时默认继承 fork 时刻环境；仓库的显式写法继承的是服务文件 load 时刻（shepherd 会话启动时）环境。对自动启动的服务二者同一会话、实质等价。规则：消除双 gexp 时**删除整个关键字**，不改写形式——「继承环境」本来就是继承，写与不写不该有语义差别。若个别服务真依赖 load 时刻快照（重启时环境不该变），在报告里单列，目前未发现。
+3. **日志字面量**：可以写死 `/home/brokenshine/.local/state/shepherd/<名>.log`。多机档案共享同一用户，机器差异走 machines.scm，用户名不在其列。
+4. **路径助手**：G4 不引入 `%repo-file`，沿用现有 `(dirname (current-filename))` 词法相对路径；参数化是 G6 的事。
+5. **org 归档**：`source/config.org` 是历史档案，blue/tangle 工作流已冻结。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
+6. **共享脚本**：udev 与 shepherd 共用的（switch-script）保留为 hardware.scm 里的 program-file/computed-file define，脚本内容外置到 files/scripts/ 后 define 只做引用拼装，消费点不动。
+7. **构建期求值**：`spec->pkg` 保留在配置层，解析结果经 gexp 插值进脚本/argv；运行时脚本里禁止出现包名解析。
+
+验证纪律沿用第二层：home 构建产物里 `shepherd-<名>.scm` 前后对比 + 上述 argv 口径 + 未触碰部分的 derivation 链不变。
+
 ## 六、改造顺序
 
 每步独立跑 `guix system build -d` 比对基线 `/gnu/store/gz9xisfh8binaqp1ggwqf0m8cb4niy7z-system.drv`：
