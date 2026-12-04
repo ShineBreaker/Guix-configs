@@ -1,0 +1,90 @@
+(use-modules (ice-9 ftw)
+             (ice-9 popen)
+             (ice-9 regex)
+             (ice-9 textual-ports)
+             (srfi srfi-13))
+
+(define (env-or name default)
+  (or (getenv name) default))
+
+(define age-bin (env-or "AGE_BIN" ""))
+(define age-identity (env-or "AGE_IDENTITY" ""))
+(define mihomo-bin (env-or "MIHOMO_BIN" ""))
+(define template (env-or "MIHOMO_TEMPLATE" ""))
+(define cipher (env-or "SUBS_CIPHER" ""))
+(define data-dir (env-or "DATA_DIR" "/var/lib/mihomo"))
+(define mkdir-bin (env-or "MKDIR_BIN" ""))
+(define output (string-append data-dir "/config.yaml"))
+
+(define (die message)
+  (format (current-error-port) "mihomo-run: 失败: ~a~%" message)
+  (exit 1))
+
+(define (read-command command . args)
+  (catch #t
+    (lambda ()
+      (let ([port (apply open-pipe* OPEN_READ command args)])
+        (let ([text (get-string-all port)]
+              [status (close-pipe port)])
+          (and (zero? status) text))))
+    (lambda args #f)))
+
+(define (subscription-value text key)
+  (let loop ([lines (string-split text #\newline)])
+    (if (null? lines)
+        #f
+        (let ([match (string-match
+                      "^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=\\\"([^\\\"]*)\\\"[[:space:]]*$"
+                      (car lines))])
+          (if (and match (string=? (match:substring match 2) key))
+              (match:substring match 3)
+              (loop (cdr lines)))))))
+
+(define (replace-all text needle replacement)
+  (let ([position (string-contains text needle)])
+    (if position
+        (string-append
+         (substring text 0 position)
+         replacement
+         (replace-all (substring text (+ position (string-length needle)))
+                      needle replacement))
+        text)))
+
+(define (write-atomically path text)
+  (let* ([directory (dirname path)]
+         [port (mkstemp (string-append directory "/.config.yaml.XXXXXX"))]
+         [temporary (port-filename port)])
+    (dynamic-wind
+      (const #f)
+      (lambda ()
+        (display text port)
+        (close-port port)
+        (chmod temporary #o600)
+        (rename-file temporary path))
+      (lambda ()
+        (when (file-exists? temporary)
+          (delete-file temporary))))))
+
+(unless (file-exists? data-dir)
+  (unless (zero? (system* mkdir-bin "-p" data-dir))
+    (die (format #f "无法创建数据目录: ~a" data-dir))))
+(or (file-exists? template)
+    (die (format #f "模板不存在: ~a (immutable 部署, 需 blue home)" template)))
+
+(let* ([subscriptions (read-command age-bin "-d" "-i" age-identity cipher)]
+       [one (and subscriptions
+                 (subscription-value subscriptions "MIHOMO_SUB_ONE"))]
+       [two (and subscriptions
+                 (subscription-value subscriptions "MIHOMO_SUB_TWO"))])
+  (or subscriptions (die (format #f "订阅解密失败: ~a" cipher)))
+  (or (and one two)
+      (die "订阅密文缺少 MIHOMO_SUB_ONE 或 MIHOMO_SUB_TWO"))
+  (let* ([source (call-with-input-file template get-string-all)]
+         [rendered (replace-all
+                    (replace-all source "$MIHOMO_SUB_ONE" one)
+                    "$MIHOMO_SUB_TWO" two)])
+    (write-atomically output rendered)
+    (format (current-error-port)
+            "mihomo-run: 配置已渲染: ~a (sub1=已注入, sub2=已注入)~%"
+            output)
+    (execl mihomo-bin "mihomo" "-d" data-dir "-f" output)))

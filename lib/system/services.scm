@@ -43,7 +43,7 @@
 ;; 包装补齐 /dev/disk/by-uuid 软链，UUID 与启动包装共用 information.scm 的
 ;; %btrfs-uuid；smartd 每日 02:00 短自检、每周六 03:00 长自检，磁盘休眠时跳过。
 (define %system-base-daemons
-  (let ([bees-uuid %btrfs-uuid])
+  (let ([bees-uuid (machine-required 'btrfs-uuid)])
        (list (simple-service 'lock-root-password shepherd-root-service-type
                              (list (shepherd-service
                                     (provision (list 'lock-root-password))
@@ -86,29 +86,20 @@
                                     (auto-start? #t)
                                     (respawn? #t)
                                     (start #~(make-forkexec-constructor
-                                              (list #$@(list (program-file
-                                                              "beesd-run"
-                                                              (with-imported-modules '((guix build utils))
-                                                                                     #~(begin
-                                                                                         (use-modules (guix build utils))
-                                                                                         (let ([link (string-append
-                                                                                                      "/dev/disk/by-uuid/" #$bees-uuid)])
-                                                                                           (mkdir-p "/dev/disk/by-uuid")
-                                                                                           (false-if-exception (delete-file link))
-                                                                                           (symlink (string-append "/dev/mapper/"
-                                                                                                                   #$%luks-mapper) link)
-                                                                                           (setenv "PATH"
-                                                                                                   #$(file-append util-linux "/sbin"))
-                                                                                           (execl #$(file-append (spec->pkg "bees") "/sbin/beesd")
-                                                                                                  "beesd" #$bees-uuid)))))))
-                                              #:log-file "/var/log/beesd.log"))
+                                      (list #$(file-append guile-3.0 "/bin/guile") "--no-auto-compile"
+                                            #$(local-file "../../files/scripts/beesd-run")
+                                            #$bees-uuid
+                                            #$%luks-mapper
+                                            #$(file-append util-linux "/sbin")
+                                            #$(file-append (spec->pkg "bees") "/sbin/beesd"))
+                                      #:log-file "/var/log/beesd.log"))
                                     (stop #~(make-kill-destructor)))))
      
              (simple-service 'beesd-conf etc-service-type
                              (list `(,(string-append "bees/" bees-uuid ".conf")
                                      ,(plain-file "bees.conf"
                                                   (string-append
-                                                   "UUID=\"" %btrfs-uuid "\"\n"
+                                                   "UUID=\"" (machine-required 'btrfs-uuid) "\"\n"
                                                    "DB_SIZE=$((128*1024*1024))\n"
                                                    "OPTIONS=\"--loadavg-target 5.0 --thread-count 4\"\n")))))
      

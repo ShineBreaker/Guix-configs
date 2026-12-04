@@ -80,11 +80,15 @@
 ;; DHCP/ICMP 与 Tailscale 端口，virbr0 与 waydroid0 在 forward_ifaces 里转发并为
 ;; virbr0 做 masquerade。
             [nft-reconcile-script
-             (render-script
-              "nftables-reconcile" (local-file "../../tmp/nftables-reconcile")
-              `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
-                ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
-                ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))))]
+             (program-file
+              "nftables-reconcile"
+              #~(begin
+                  (setenv "NFT_BIN" #$(file-append nftables "/sbin/nft"))
+                  (setenv "MKDIR_BIN" #$(file-append coreutils "/bin/mkdir"))
+                  (apply execl #$(file-append guile-3.0 "/bin/guile")
+                         "guile" "--no-auto-compile"
+                         #$(local-file "../../files/scripts/nftables-reconcile")
+                         (cdr (command-line)))))]
      
 ;; mihomo：解密 mihomo-subscriptions.age，按 KEY="value" 提取订阅（不 eval 解密
 ;; 内容），渲染到 /var/lib/mihomo/config.yaml（mkstemp 原子写、0600）后 execl 拉起。
@@ -92,17 +96,20 @@
 ;; secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"，再 herd restart
 ;; mihomo-daemon。
             [mihomo-run-script
-             (render-script
-              "mihomo-run" (local-file "../../tmp/mihomo-run")
-              `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
-                ("@AGE_BIN@" . ,age-bin)
-                ("@AGE_IDENTITY@" . ,age-key)
-                ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
-                ("@MIHOMO_BIN@" . ,(file-append mihomo "/bin/mihomo"))
-                ("@MIHOMO_TEMPLATE@"
-                 . ,(string-append "/home/" username
-                                   "/.config/mihomo/config.yaml"))
-                ("@SUBS_CIPHER@" . ,(secret "mihomo-subscriptions"))))])
+             (program-file
+              "mihomo-run"
+              #~(begin
+                  (setenv "AGE_BIN" #$age-bin)
+                  (setenv "AGE_IDENTITY" #$age-key)
+                  (setenv "MIHOMO_BIN" #$(file-append mihomo "/bin/mihomo"))
+                  (setenv "MIHOMO_TEMPLATE" #$(string-append "/home/" username
+                                                              "/.config/mihomo/config.yaml"))
+                  (setenv "SUBS_CIPHER" #$(secret "mihomo-subscriptions"))
+                  (setenv "MKDIR_BIN" #$(file-append coreutils "/bin/mkdir"))
+                  (apply execl #$(file-append guile-3.0 "/bin/guile")
+                         "guile" "--no-auto-compile"
+                         #$(local-file "../../files/scripts/mihomo-run")
+                         (cdr (command-line)))))])
      
        (list system-special-files
              (simple-service 'nftables-reconciler shepherd-root-service-type

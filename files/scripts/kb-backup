@@ -1,0 +1,70 @@
+;;; kb-backup — 为 ~/Documents/Org 生成 Git 提交，配了远程时推送。
+;;; git 可执行文件路径由 shepherd 定时器的命令传入。退出码恒为 0，
+;;; 失败只写 ~/.cache/kb-backup.log 告警。
+(use-modules (ice-9 popen)
+             (ice-9 rdelim)
+             (srfi srfi-19))
+
+(define args (command-line))
+(define git (if (> (length args) 1) (cadr args) "git"))
+(define home (or (getenv "HOME") "/"))
+(define repo (string-append home "/Documents/Org"))
+(define log-path (string-append home "/.cache/kb-backup.log"))
+
+(define (mkdir-p dir)
+  (unless (or (string=? dir "/") (file-exists? dir))
+    (mkdir-p (dirname dir))
+    (false-if-exception (mkdir dir))))
+
+;; 配了远程就推送，本地 git 之外多一份异地副本；未配远程时跳过。
+(define (has-remote?)
+  (let ([port (open-input-pipe (string-append git " remote"))])
+    (let ([line (read-line port)])
+      (close-pipe port)
+      (not (eof-object? line)))))
+
+(define (timestamp)
+  (strftime "%Y-%m-%d %H:%M:%S"
+            (localtime (time-second (current-time)))))
+
+(define (run port . args)
+  (parameterize ((current-output-port port)
+                 (current-error-port port))
+    (apply system* git args)))
+
+(mkdir-p (dirname log-path))
+(let ([port (open-file log-path "a")])
+  (define (warn)
+    (format port "[~a] WARN: Org 知识库备份失败，详见上方 git 输出~%"
+            (timestamp))
+    (force-output port))
+  (let ([success
+         (catch #t
+           (lambda ()
+             (if (not (file-is-directory? repo))
+                 #f
+                 (let ([old (getcwd)])
+                   (dynamic-wind
+                     (lambda () (chdir repo))
+                     (lambda ()
+                       (and (zero? (run port "add" "-A"))
+                            ;; diff --cached --quiet 的退出码语义是
+                            ;; 「是否有差异」：无改动退 0、有改动退 1。
+                            ;; 无改动无需 commit 直接成功；有改动才提交。
+                            ;; 不能用 or 短路——方向会倒挂。
+                            (if (zero? (run port "diff" "--cached"
+                                            "--quiet"))
+                                #t
+                                (zero? (run port "commit" "-m"
+                                            (string-append
+                                             "chore(backup): auto "
+                                             (timestamp)))))
+                            ;; 有远程时推送；离线或认证失败会进 WARN，
+                            ;; 让“备份没推上去”可见而不是静默成功。
+                            (or (not (has-remote?))
+                                (zero? (run port "push" "--quiet"))))
+                     (lambda () (chdir old)))))))
+           (lambda args #f))])
+    (unless success (warn)))
+  (close-port port))
+(exit 0)

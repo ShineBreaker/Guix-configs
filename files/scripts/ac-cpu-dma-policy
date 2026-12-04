@@ -1,0 +1,45 @@
+;;; ac-cpu-dma-policy — 接通外接电源时启动 cpu-dma-latency，拔电时停止。
+;;; herd 可执行文件路径由 shepherd 服务的 argv 传入。
+(use-modules (ice-9 ftw)
+             (ice-9 rdelim))
+
+(define args (command-line))
+(define herd (if (> (length args) 1) (cadr args) "herd"))
+
+(define (read-line-if-readable path)
+  (false-if-exception
+   (call-with-input-file path read-line)))
+
+(define (mains-online?)
+  (let loop ([devices (or (scandir "/sys/class/power_supply") '())])
+    (if (null? devices)
+        #f
+        (let* ([device (car devices)]
+               [base (string-append "/sys/class/power_supply/" device)])
+          (if (and (not (member device '("." "..")))
+                   (string=? (or (read-line-if-readable
+                                  (string-append base "/type")) "")
+                             "Mains")
+                   (string=? (or (read-line-if-readable
+                                  (string-append base "/online")) "")
+                             "1"))
+              #t
+              (loop (cdr devices)))))))
+
+(let loop ([state #f])
+  (let ([now (mains-online?)])
+    (if (eq? now state)
+        (begin
+          (sleep 5)
+          (loop state))
+        (let ([action (if now "start" "stop")])
+          (if (zero? (system* herd action "cpu-dma-latency"))
+              (begin
+                (sleep 5)
+                (loop now))
+              (begin
+                (format (current-error-port)
+                        "ac-cpu-dma-policy: herd ~a cpu-dma-latency 失败~%"
+                        action)
+                (sleep 5)
+                (loop state)))))))

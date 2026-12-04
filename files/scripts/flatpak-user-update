@@ -1,0 +1,29 @@
+;;; flatpak-user-update — 仅在接通外接电源时更新用户级 flatpak 应用。
+;;; flatpak 可执行文件路径由 shepherd 定时器的命令传入。
+(use-modules (ice-9 ftw)
+             (ice-9 rdelim)
+             (srfi srfi-1)
+             (srfi srfi-13))
+
+(define args (command-line))
+(define flatpak (if (> (length args) 1) (cadr args) "flatpak"))
+
+(define (online? name)
+  (let ([line (false-if-exception
+               (call-with-input-file
+                   (string-append "/sys/class/power_supply/"
+                                  name "/online")
+                 read-line))])
+    (and line (string=? (string-trim-both line) "1"))))
+
+(define (mains-online?)
+  (any (lambda (name)
+         (and (string-prefix? "A" name)
+              (online? name)))
+       (or (scandir "/sys/class/power_supply") '())))
+
+(if (not (mains-online?))
+    (exit 0)
+    (exit (if (zero? (system* flatpak "update" "--user" "-y"))
+              0
+              1)))
