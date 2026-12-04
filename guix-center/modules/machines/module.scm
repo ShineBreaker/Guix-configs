@@ -3,8 +3,8 @@
 ;;
 ;; SPDX-License-Identifier: MIT
 
-;; 机器板块：attach-to section。每台机器的档案在 modules/machines/<id>.scm，
-;; 选择器在 modules/machines.scm。档案是符号键的值表，混合数字/符号/列表，
+;; 机器板块：attach-to section。每台机器的档案在 machines/<id>.scm，
+;; 选择器在 machines.scm。档案是符号键的值表，混合数字/符号/列表，
 ;; 当前 internal/config 的 alist 模型只读 ("k" . "v") 字符串对，因此这里先挂
 ;; 系统身份字段；键值表集合待模型支持非字符串值后启用。
 (guix-center-module

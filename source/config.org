@@ -54,7 +54,7 @@ blue build
 
 - =source/information.scm= :: 用户名、磁盘分区 UUID 与 Btrfs 子卷清单等全局共享数据。
 - =source/machines.scm= :: 机器硬件档案（CPU/GPU/微码/散热/电源档位/外设/代理/并行度），一台机器一份档案，由 =%machine-id= 选择；换机只改档案与选择器。
-- =source/files/kernel/linux-cachyos.scm= :: 本机定制内核包定义（详见 [[#sys-kernel][Kernel]]）。
+- =lib/shared/linux-cachyos.scm= :: 本机定制内核包定义（详见 [[#sys-kernel][Kernel]]）。
 
 #+NAME: modules
 #+begin_src scheme :noweb yes
@@ -310,11 +310,11 @@ blue build
 
 ***** CachyOS 内核
 
-对标上游 =linux-cachyos= 变体（集成 Cachy Sauce 与 EEVDF 调度补丁，关闭 BORE 与 LTO），基于 hako 的 =kernel-config= 调整为桌面低延迟档并按本机硬件裁剪冗余驱动。完整定义与模块裁剪说明位于 [[./files/kernel/linux-cachyos.scm][source/files/kernel/linux-cachyos.scm]]。
+对标上游 =linux-cachyos= 变体（集成 Cachy Sauce 与 EEVDF 调度补丁，关闭 BORE 与 LTO），基于 hako 的 =kernel-config= 调整为桌面低延迟档并按本机硬件裁剪冗余驱动。完整定义与模块裁剪说明位于 [[../lib/shared/linux-cachyos.scm][lib/shared/linux-cachyos.scm]]。
 
 #+NAME: cachyos-kernel
 #+begin_src scheme
-(load "../source/files/kernel/linux-cachyos.scm")
+(load "../lib/shared/linux-cachyos.scm")
 #+end_src
 
 ***** 其他自定义包
@@ -1564,7 +1564,7 @@ ip saddr 192.168.10.0/24 oifname != "virbr0" masquerade
 | *KSM 同页内存合并*              | 开启（ ~run=1~ ，每次扫 200 页 / 50 ms）                                         | 关闭（ ~run=0~ ）                                                 |
 
 - *关闭 =sysfs-acpi-monitor=* :: 该特性（Fn 键改 EC 档时反向同步 PPD 档）在上游标注为 experimental，且它监听的 =platform_profile= 同时也是本机 profile 的写入目标，存在自反馈风险。
-- *=performance= 档前提* :: =source/files/kernel/machines/patches/= 中的内核补丁让 =bitland-mifs-wmi= 驱动按插电状态放行 =performance= 档，供 =redmibook-ac-performance= 使用； =balanced-performance= 无对应 PPD 档位，不单独映射。
+- *=performance= 档前提* :: =files/kernel/patches/= 中的内核补丁让 =bitland-mifs-wmi= 驱动按插电状态放行 =performance= 档，供 =redmibook-ac-performance= 使用； =balanced-performance= 无对应 PPD 档位，不单独映射。
 - *电池侧双 profile 约束* :: =tuned-ppd= 要求 AC 与 DC 两套映射各自单射（同一电源状态下三个 PPD 档位必须指向不同的 TuneD profile，否则启动时抛 =Duplicate profile mapping= 并退出）。电池侧因此另设 =redmibook-battery-powersave= 承担 =power-saver= ，与 =redmibook-battery= 相比将 =min_perf_pct= 降至 =5= ，且不显式写入网卡 PCI 电源策略与 KSM。
 
 #+NAME: tuned-services

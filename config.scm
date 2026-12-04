@@ -4,9 +4,9 @@
 ;; SPDX-License-Identifier: MIT
 
 ;; 入口：纯 Scheme 模块布局（migration/pure-scheme）。
-;; 纯数据与纯过程在 modules/ 下，(load …) 按 plan.md §2.4 的顺序。
+;; 纯数据与纯过程在 lib/ 与 packages/ 下，(load …) 按依赖顺序排列。
 
-(load "modules/machines.scm")
+(load "machines.scm")
 (load "source/information.scm")
 
 (use-modules (bluebox packages blue)
@@ -138,33 +138,34 @@
                      xorg)
 
 
-(load "source/files/kernel/linux-cachyos.scm")
+(load "lib/shared/linux-cachyos.scm")
 (use-modules ((nongnu packages game-client) #:select (steam)))
 
-(load "modules/system/file-systems.scm")
-(load "modules/packages/custom.scm")
-(load "modules/system/base.scm")
-(load "modules/packages/system.scm")
-(load "modules/system/kernel.scm")
-(load "modules/system/boot.scm")
-(load "modules/system/users.scm")
-(load "modules/system/substitutes.scm")
-(load "modules/system/networking.scm")
-(load "modules/system/virtualization.scm")
-(load "modules/system/hardware.scm")
-(load "modules/system/base-services.scm")
-(load "modules/system/fs-services.scm")
-(load "modules/system/desktop-services.scm")
-(load "modules/packages/home-desktop.scm")
-(load "modules/packages/home-terminal.scm")
-(load "modules/packages/home-devtools.scm")
-(load "modules/packages/home-user.scm")
-(load "modules/home/default-apps.scm")
-(load "modules/home/desktop-services.scm")
-(load "modules/home/services.scm")
-(load "modules/home/environment.scm")
-(load "modules/home/fonts.scm")
-(load "modules/home/dotfiles.scm")
+(load "lib/system/file-systems.scm")
+(load "lib/shared/packages.scm")
+(load "packages/home-custom.scm")
+(load "lib/system/base.scm")
+(load "packages/system.scm")
+(load "lib/system/kernel.scm")
+(load "lib/system/boot.scm")
+(load "lib/system/users.scm")
+(load "lib/system/substitutes.scm")
+(load "lib/system/networking.scm")
+(load "lib/system/virtualization.scm")
+(load "lib/system/hardware.scm")
+(load "lib/system/services.scm")
+(load "lib/system/fs-services.scm")
+(load "lib/system/desktop.scm")
+(load "packages/home-desktop.scm")
+(load "packages/home-terminal.scm")
+(load "packages/home-devtools.scm")
+(load "packages/home-user.scm")
+(load "lib/home/default-apps.scm")
+(load "lib/home/desktop.scm")
+(load "lib/home/services.scm")
+(load "lib/home/environment.scm")
+(load "lib/home/fonts.scm")
+(load "lib/home/dotfiles.scm")
 (load "home.scm")
 
 (define %system-home-service
