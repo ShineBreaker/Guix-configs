@@ -207,13 +207,13 @@ source/              存量资产（channel.lock、patch、livecd 树），逐�
 实证结论：derivation 逐字一致只对**纯结构变换**成立。 shepherd 脚本外置（G4）本质上是表示变化——内嵌 gexp 文本与 `(local-file …)` 引用的序列化结果必然不同，强求逐字一致会让 G4 永远无法落地。因此验证分三层：
 
 1. **纯结构变换（G1 目录、G2 导入、G5 机器维度、G6 路径、G7 装配根）**：derivation 逐字一致是硬红线。这些变换不改变任何求值结果，只改变代码的存放与引用方式；一旦漂移就是变换器错误。
-2. **表示变化但语义不变（G4 shepherd 外置）**：验证降级为行为等价。方法：`guix time-machine -C lock -- home build` / `system build` 产物里的生成物对比——shepherd 服务编译成 store 里的 `shepherd-<名>.scm` 独立文件，外置前服务文件内嵌全部逻辑，外置后服务文件收缩为引用加脚本文件独立出现。验收：(a) 构建成功；(b) 外置脚本文件的内容与原内嵌逻辑逐字节一致（gexp 插值部分按展开后比对）；(c) 服务文件的 provision/requirement/启动命令行不变；(d) system 侧未触碰部分的 derivation 链不变。
+2. **表示变化但语义不变（G4 shepherd 外置）**：验证降级为行为等价。home 服务经 guix-home-service-type 编进 system drv，home 改动必然传播——所以**不比较 system drv 哈希**，改比生成物：(a) 构建成功；(b) 外置脚本文件的内容与原内嵌逻辑逐字节一致（gexp 插值展开后）；(c) 服务文件的 provision/requirement/启动命令行按五点六裁决 1 的口径不变；(d) system shepherd.conf 的全部服务文件里，未触碰的逐字节相同，唯一变化经 guix-home 入口的服务项。
 3. **语义有意改变**：不该出现在迁移里。出现即停，那是新功能不是迁移。
 
 ## 五点六、G4 七项裁决（2026-12-04，基于 SHEPHERD-SCAN.md）
 
 1. **argv 口径放宽**：判「脚本相关部分」——脚本内容逐字节（gexp 插值展开后）、脚本收到的参数、退出码/退出语义。argv[0] 与解释器前缀（`guile --no-auto-compile`、shell）属表示层，不比。理由：外置的本质就是表示变化，行为等价判据必须落在行为上。
-2. **`#$#~(environ)` 处置**：make-forkexec-constructor 不传 `#:environment-variables` 时默认继承 fork 时刻环境；仓库的显式写法继承的是服务文件 load 时刻（shepherd 会话启动时）环境。对自动启动的服务二者同一会话、实质等价。规则：消除双 gexp 时**删除整个关键字**，不改写形式——「继承环境」本来就是继承，写与不写不该有语义差别。若个别服务真依赖 load 时刻快照（重启时环境不该变），在报告里单列，目前未发现。
+2. **`#$#~(environ)` 处置（2026-12-04 修正，初版错误）**：shepherd 1.0.9 的 make-forkexec-constructor 默认 `(default-environment-variables)` 是**空表参数**，不传关键字等于清空服务环境（worker 按锁定版源码取证推翻初版「不写即继承」的假设）。规则：消除双 gexp 时**保留 `#:environment-variables (environ)`**，直接在构造函数的 gexp 里写 `(environ)` 调用，不嵌套不双 gexp——构造函数的关键字参数是构造函数的合法组成部分，不违背「start 只剩构造函数」。`(environ)` 求值时机与原 load 时刻快照在同一 shepherd 会话内等价。
 3. **日志字面量**：可以写死 `/home/brokenshine/.local/state/shepherd/<名>.log`。多机档案共享同一用户，机器差异走 machines.scm，用户名不在其列。
 4. **路径助手**：G4 不引入 `%repo-file`，沿用现有 `(dirname (current-filename))` 词法相对路径；参数化是 G6 的事。
 5. **org 归档**：`source/config.org` 是历史档案，blue/tangle 工作流已冻结。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
