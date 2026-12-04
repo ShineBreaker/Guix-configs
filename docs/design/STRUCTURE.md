@@ -1,0 +1,194 @@
+# 配置仓库结构设计：程序原生的序列化格式
+
+## 零、立论
+
+这份仓库从第一天起就是 guix-center 管理的。**配置文件是程序的序列化格式**——它碰巧也是合法的 Guix 配置（必须编译出逐字相同的 derivation），但形状不由 Guix 社区惯例决定，而由程序的读写能力决定。
+
+推论：
+
+- 程序不能结构化读写的形状，就是配置文件的缺陷，不是程序的局限。
+- 凡是程序维护得比人好的机械劳动（导入块、加载顺序、分组排序），配置文件就不该给人留手工发挥的空间。
+- 人类仍是读者与最终裁决者，所以格式同时要求可读；但可读性服务于审查，不服务于手写。
+
+## 一、机器对仓库的四类操作
+
+读取实体、字节级编辑实体成员、增删实体成员、渲染装配供部署与 diff。结构设计的判据只有一个：**四类操作各有唯一、稳定、无歧义的落点**。
+
+## 二、规范形状目录
+
+配置文件里只允许出现以下枚举的形状。枚举之外的一切（let、lambda、cond、match、嵌套 define、自由表达式）都是结构债，要么消除，要么搬进允许它存在的位置（见 S10）。这就是 schema，程序按它解析，仓库按它生成。
+
+### S1 字段
+
+记录字段位的值只允许三种形状：
+
+1. 原子字面量：字符串、数字、布尔、符号。
+2. 符号引用：`%system-kernel` 这类，指向另一个 define。
+3. 可识别的复合形状：`(file-append <包符号> "<路径>")`、`(local-file (%repo-file "<路径>"))`、机器维度查询 `(machine-ref '<key>)`。
+
+其余形状 UI 显示只读并引导到源码编辑（fail-closed 既定行为），但目标态里它们不存在。
+
+### S2 包集合
+
+唯一形状：
+
+```scheme
+(define %system-base-packages
+  (specifications->packages
+   '(;; 终端
+     "fish"
+     "kitty"
+     ;; 网络
+     "curl")))
+```
+
+- `define` 只用于分组，锚点是 `specifications->packages`。一个 define 一组，组内 `;;` 注释做二级分组。
+- 组内顺序是策展信息，程序保留；新增追加到所属二级组末尾。
+- 包集合里不出现包变量符号（`(list curl)` 形状）——字符串规格是唯一的包引用方式，程序才能做在线目录解析与拼写检查。
+
+### S3 服务集合
+
+唯一形状：
+
+```scheme
+(define %system-network-services
+  (list
+   (service dnsmasq-service-type
+            (dnsmasq-configuration
+             (shepherd-provision '(dnsmasq-virbr0))
+             (extra-options '("--bind-dynamic" …))))
+   (service static-networking-service-type …)))
+```
+
+- 每个 `(service …)` 是一条独立的兄弟节点，配置记录紧跟其后，字段一律直接写在记录里。
+- 服务集合的值只能是 `(list …)`，不出现 append 嵌 append；append 只存在于装配根。
+- simple-service 同样扁平：type 与值成对出现，shepherd-service 记录按 S4。
+
+### S4 shepherd 服务
+
+唯一形状：
+
+```scheme
+(shepherd-service
+ (provision '(winapps-watchdog))
+ (requirement '())
+ (documentation "……")
+ (start #~(make-forkexec-constructor
+           (list #$(file-append guile-3.0 "/bin/guile") "--no-auto-compile"
+                 #$(local-file (%repo-file "files/scripts/winapps-watchdog")))
+           #:log-file "/home/brokenshine/.local/state/shepherd/winapps-watchdog.log"))
+ (stop #~(make-kill-destructor))
+ (respawn? #t))
+```
+
+- 程序逻辑一律在 `files/scripts/` 资产文件里，gexp 里只有引用。脚本资产是 UI 里可编辑的文本实体，服务定义是纯结构数据——这就是 issue 里「start 体给个编辑按钮」的答案：编辑的对象是脚本文件，服务定义本身每个字段都是原子位。
+- `start`/`stop` 只允许 `make-forkexec-constructor`/`make-kill-destructor` 两种形状；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死；现状 `#$#~(environ)` 双 gexp 技巧全部消除）。
+- provision/requirement 是 quoted symbol list，直接可编辑。
+
+### S5 机器维度
+
+- `machines.scm` 是纯数据：机器 alist 的键值全是字面量或符号。
+- 配置体里机器相关的值只允许 `(machine-ref '<key>)` / `(machine-required '<key>)` 出现在 S1 的字段位。
+- **配置体里禁止条件分支**。现状 `%system-initrd` 的 microcode cond 消除：答案进机器表（键值存符号名），配置体只做查询。UI 里机器差异呈现为每台机器一行的表格编辑，而不是埋在某处的 if。
+- 查询函数集中在 machines.scm，是仓库里唯一允许机器逻辑的地方。
+
+### S6 副本集合
+
+循环生成的唯一形状：
+
+```scheme
+(define %system-console-services
+  (map (lambda (tty)
+         (service kmscon-service-type
+                  (kmscon-configuration
+                   (virtual-terminal tty)
+                   (font-size 24))))
+       '("tty2" "tty3" "tty4" "tty5" "tty6")))
+```
+
+lambda 形参唯一、体是单条 service/file-system 形式、实例清单是字面列表。程序按 W21 的机制编辑模板字段与实例清单。除此之外不允许别的 map。
+
+### S7 文件资产引用
+
+仓库内文件的唯一引用方式：`(local-file (%repo-file "files/scripts/x"))`。`%repo-root`/`%repo-file` 定义在装配根，程序注入 `GUIX_CONFIG_ROOT`。词法相对路径（`../../dotfiles/…`）全部消除；引用路径即资产的稳定 ABI，移动资产必须过程序的引用重写。
+
+### S8 装配根 config.scm
+
+只做三件事，且全部由程序维护：
+
+1. `%repo-root`/`%repo-file` 定义。
+2. load 列表——**程序按 define 引用关系拓扑排序生成**，人不经手。加载顺序从此不是手工纪律。
+3. `operating-system` 记录与 guix-home 装配——字段值全部是符号引用，根记录里不出现字面量。
+
+`home.scm` 同理是程序生成的独立入口（load 链加 `%home`），供 `guix home` 直用。
+
+### S9 导入块
+
+- 每文件词法自足：`use-modules` 恰好覆盖本文件符号，不多不少。被 load 的文件同样自足，`home.scm`、`linux-cachyos.scm` 这种靠环境碰巧解析的日子结束。
+- 导入块程序维护：编辑引入新符号自动补，冗余定期审计删除；排序固定（字典序），人不经手。
+- `use-package-modules`/`use-service-modules` 全部展开为显式 `use-modules`——机器理解显式列表是零成本，理解这两个宏是定制成本。
+- 纪律：导入环境影响 gexp 编译输出从而影响 derivation（修剪事故实证）。每次结构性变更后必须跑 derivation 比对；漂移先修变换器，不手改文件凑数。
+
+### S10 公共计算的安放
+
+无法避免的计算（机器查询函数、`%repo-file`、未来的公共构造器）集中在 `lib/shared/` 或 machines.scm，以命名 define 存在，业务文件里只出现对它们的符号引用。业务文件内禁止任何形式的局部计算绑定（let/define*/lambda 工厂）。
+
+## 三、目录结构
+
+文件即页面：目录与文件的划分直接对应 UI 的层、域、实体种类，程序不需要额外的元数据就能完成导航映射。
+
+```
+config.scm           装配根（程序维护）
+home.scm             home 独立入口（程序维护）
+machines.scm         机器维度：纯数据加查询函数
+lib/
+  system/            系统层，按域分文件
+    kernel.scm boot.scm base.scm hardware.scm networking.scm
+    desktop.scm virtualization.scm file-systems.scm users.scm
+    substitutes.scm services.scm
+  home/              用户层，按域分文件
+    base.scm desktop.scm fonts.scm dotfiles.scm environment.scm
+    services.scm default-apps.scm
+  shared/            公共计算与自定义包定义
+    packages.scm util.scm
+packages/            包集合（量大高频，独立成目录）
+  system.scm home-desktop.scm home-devtools.scm home-terminal.scm home-user.scm
+files/               文件资产，路径即 ABI
+  scripts/ rules/ kernel/
+source/              存量资产（channel.lock、patch、livecd 树），逐步归并
+```
+
+- 字段与服务同城：`lib/system/networking.scm` 同时含该域的字段 define 与服务集合，UI 一个页面对一个文件。
+- 每文件 50-200 行：import 开销小、字节编辑冲突面小、一屏可读。
+- 命名 `%<层>-<域>-<名>`，`%` 前缀为仓库级公开绑定；名称即类型，程序不再靠猜测分类。
+
+## 四、格式纪律
+
+- 缩进与换行按本文件示例的规范格式；程序写字节最小编辑，人审查时看到的是稳定格式。不允许手写风格的个性排版——格式统一本身就是机器可读性的一部分。
+- 注释只有两种：包集合里的 `;;` 二级分组、文件头的单行职责说明。SPDX 头与历史注释全部清除——这是程序管理的私有仓库，git 记历史。
+- 空括号、占位注释、被注释掉的死代码一律删除（issue 里「空括号是什么意思」这类困惑的根源）。
+
+## 五、与 issue.md 的对应
+
+| issue | 结构根源 | 本条目的解法 |
+|---|---|---|
+| 固件/内核参数被当软件包 | 值形状与语义脱节 | P 目录 S2：包集合锚点唯一，字段归字段（G3） |
+| 「添加」不知加进哪组 | 包组无明确归属语义 | S2 二级分组成为正式结构，添加弹窗选组 |
+| 查看文件跳转无用 | UI 问题，但依赖文件即页面 | 文件即页面后，「查看代码片段」直接渲染本文件 |
+| 空括号 | 手写残留 | 格式纪律清除 |
+| shepherd start 不可编辑 | 代码嵌在数据里 | S4 脚本外置加形状收敛 |
+| flatpak-profile-install 编排混乱 | 无标准形状 | S4 重写 |
+
+## 六、改造顺序
+
+每步独立跑 `guix system build -d` 比对基线 `/gnu/store/gz9xisfh8binaqp1ggwqf0m8cb4niy7z-system.drv`：
+
+- **G1 目录重组**：modules/ 拆解到 lib/ 与 packages/，纯移动加 load 路径更新。
+- **G2 词法自足**：机器分析生成每文件的精确 use-modules，展开 use-package-modules/use-service-modules，补全被 load 文件。
+- **G3 字段归位**：伪集合拆开，包集合收敛锚点。
+- **G4 shepherd 标准化**：脚本外置、start 形状收敛、日志字面化；重写 flatpak-profile-install 等 problem 服务。
+- **G5 机器维度数据化**：消除配置体条件分支。
+- **G6 路径参数化**：`%repo-file` 全面落地。
+- **G7 装配根生成化**：load 列表拓扑排序由程序生成，验证后接管。
+
+每步的变换器脚本留在 `docs/migration/split/` 旁，derivation 漂移时先修变换器。
