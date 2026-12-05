@@ -17,7 +17,7 @@
 | §1  | 子进程执行：`%run` 及 guix / emacs 包装（唯一直接子进程出口）      |
 | §2  | 文件与管道 I/O：原子写、shell 拼接、管道读取                       |
 | §3  | 括号平衡检查：手写词法扫描 + 统一报告                              |
-| §4  | 配置管线与 Org 块解析：config.org → config.scm → reconfigure       |
+| §4  | 存档 Org 的块读写与检查（不是部署输入）                           |
 | §5  | 密钥扫描：`secret-scan` 的实现                                     |
 | §6  | 目录树生成器：`structor` 的实现                                    |
 | §7  | GNU Stow 包装：`stow` / `stow-all` 的实现                          |
@@ -32,9 +32,9 @@
 
 ## 关键不变量（改动前必读）
 
-1. **`%run` 是唯一允许直接启动子进程的地方**。`blue --dry-run` 时它默认短路（只打印 `[预演]` 不执行）；必须真跑的传 `#:real? #t`——tangle 与括号检查就是靠它，否则 dry-run 下无法验证语法。
+1. 子进程通过 `%run` 或 `%run/soft` 等封装运行。部署命令预演只允许运行 `apply.scm --print …` 的参数检查；ISO 预演也会检查锁。
 2. **管道读取（`%pipe->lines` / `%pipe->string`）不经 `%run`，dry-run 下也真跑**。只读用途（git status / git ls-files / grep / elisp 块导出）可直接用，`%run-elisp` 走的就是这条；有副作用的管道命令必须像 `%update-guix` 那样手动判断 `dry-build?` 并改走 `%print-preview`。
-3. **所有「跑配置 / 构建」类 guix 调用必须经 `%guix-command`**（`guix time-machine --channels=<lock> --`），否则频道版本漂移、构建不可复现。刻意不走 time-machine 的只有三处：`guix repl -- tools/gen-partial.scm`（本地 scm 不属任何频道）、`%clean-generations` 与 `gc` 的 `guix gc`（store 维护，与频道无关）。
+3. **配置部署必须锁频道**：System 与 Home 调 `apply.scm`，镜像构建由 `%guix-command` 套 `guix time-machine --channels=source/channel.lock --`。
 4. **tools/_.scm 与 tools/_.el 必须跑在 guix / emacs 子进程环境**：blue 自身的 Guile 进程没有 guix 模块树，直接加载频道文件会因 `openpgp-fingerprint` 宏展开报 unbound variable。`%guix-command`（`guix repl`）与 `%emacs-command`（`emacs-minimal`）是两条既定通道。
 5. **`%emacs-command` 用 `env -u` 清掉五个 `EMACS*` 变量**（`EMACSLOADPATH` / `EMACSDATA` / `EMACSDOC` / `EMACSPATH` / `INSIDE_EMACS`）：blue 可能运行在用户 emacs 的环境中，这些变量会污染子进程的 load-path / data。
 6. **改源 ≠ 生效**：`~/.config/<app>/` 指向 `/gnu/store` 只读副本，改完 `dotfiles/immutable/` 要 `blue home` 才同步；`dotfiles/mutable/` 是 stow 直链，改源即生效。
@@ -42,30 +42,21 @@
 
 除 `%run` 与管道之外，Scheme 侧的直接副作用（如 `delete-file-recursively`）也必须显式守 `dry-build?`——`clean-artifacts` 的目录型目标由 Scheme 直接删，漏掉这条守卫会让 `--dry-run` 真删目录。
 
-## 配置管线（§4）
+## 部署入口
 
-```
-config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底──▶ reconfigure
-```
+在仓库根执行 blue；不需要 blue 时直接运行 `./apply.scm`。脚本自行定位仓库根，用 Guile 读取 `source/channel.lock`，拒绝无锁、空锁或没有固定提交的频道。不运行配置生成器，不碰仓库的 tmp 目录或未提交文件。
 
-- `tangle-config`：`%tangle-file` 经 emacs-minimal 生成 `tmp/config.scm`，调用点带 `#:real? #t`。
-- `prepare-config`：追加尾表达式（`%system` / `%home`——guix 取文件最后一个表达式的值为配置对象）再整文件括号兜底。
-- `apply-config`：dry-run 降级为 `guix <subsystem> build --dry-run`；真跑时 `reconfigure --allow-downgrades --fallback`，system 另加 `--no-kexec`（reconfigure 默认 kexec-load 新内核，此后 elogind 的 reboot 会走 kexec 路径并挂死电源操作）；成功后删除 `tmp/` 中间产物。`#:after` 回调（rebuild 的 `guix locate --update`）在 dry-run 下也经 `%run` 预演。
-- `blue --dry-run rebuild` / `home` 真跑 tangle 与括号检查，但 build 验证本身也是 `%run` 调用——会被短路成预演打印而不真正求值。要真做语义验证须手工跑 build 命令（`source/AGENTS.md` 验证流程一节有现成写法）。
-- `blue init`（装机到 /mnt）dry-run 下同样 tangle + 预演打印，并保留 `tmp/` 产物；它**没有** build --dry-run 降级（init 本身无可预演形态；应急脚本 `tools/emergency-blue.sh` 用 `build --dry-run` 模拟，见 [docs/operations/emergency-blue.md](../../operations/emergency-blue.md)）。
+| blue 命令 | 独立命令 | 作用 |
+| --- | --- | --- |
+| `blue rebuild` | `./apply.scm reconfigure` | 读取实际存在的系统世代号；超出最新 20 个才请求修剪，排除当前代与 0。随后部署 config.scm（含内嵌 Home），成功后更新 locate 索引。 |
+| `blue prebuild` | `./apply.scm build` | 只构建，不激活；blue 对非信号失败最多尝试 5 次，间隔 30 秒，直接执行脚本只试一次。 |
+| `blue home` | `./apply.scm home` | 当前用户应用 home.scm，不提权。 |
+| `blue init` | `./apply.scm init /mnt` | 由操作者先核对盘和挂载；/mnt 不是挂载点时拒绝。 |
+| `blue build-iso [变体…]` | 见 [ISO 指南](../../operations/iso-build.md) | 读取 iso/ 下的声明，经锁定的 guix repl 调用 tools/build-image.scm。 |
+
+本机使用 `--allow-downgrades --fallback`，仅 System 另有 `--no-kexec`（避免 elogind 重启挂起）。限制世代数是为了留出 limine 在 ESP 上重建 UKI 的空间。blue 的部署预演传 `--print`，只打印最终 argv；真正的依赖预检用 `./apply.scm dry-run [system|home]`。
 
 ## 各命令组要点（§8）
-
-### 部署
-
-- **rebuild**：修剪 system 世代 → `clean-artifacts` → tangle + 括号检查 → `system reconfigure` → `locate --update`。
-  - **子模块更新刻意不在这里**：每次重建都拉一遍别人的仓库既慢、又会把与本次重建无关的变更混进来；子模块同步归 `blue update` 显式触发。
-  - **世代修剪刻意放最前**：reconfigure 耗时久，若留到其后 sudo 宽限期（15 分钟）可能已过期、二次要密码；前置后全程最多输一次。
-  - **为什么修剪**：limine 每次 reconfigure 按当时全部 system 世代在 ESP 重建 UKI（CURRENT.EFI + 每旧世代一个 OLD-N.EFI，单个约 50M），世代无上限会挤爆 ESP；`%keep-system-generations = 20`。`delete-generations` 顺带的 reinstall-bootloader 对 limine 只写无人读取的 grub.cfg；多余 UKI 由下一次 reconfigure 按剩余世代重建时自然收敛。
-  - 世代号单调递增、**不因清理重新编号**，`%system-generation-numbers` 枚举 `/var/guix/profiles/system-*-link` 的实号而非假设 1..N 连续；未超限则静默跳过，不起 sudo。
-- **prebuild**：tangle + 括号检查 → `guix system build tmp/config.scm`，不部署、不需 sudo。`%home` 经 `guix-home-service-type` 内嵌在 `%system`，一次构建即覆盖系统层与用户态；产物落 `/gnu/store`，之后 `blue rebuild` 只剩激活步骤。构建可重入，中断后重跑只补缺的 derivation。与 `blue --dry-run rebuild` 的区别见 §apply-config：那个的 build 验证会被短路成打印。
-- **home**：`clean-artifacts` → `home reconfigure`（无需 sudo，agent 首选调试方式）。
-- **build-iso**：先 tangle 让 `:tangle ../tmp/live-iso-<variant>.scm` 块出产物，再对每个变体经 `guix repl` 调 `tools/build-image.scm`。变体表 `%images`（`desktop` / `minimal`，顺序即构建顺序）仿 Testament 项目的写法，前缀为本仓库名 `jeans`；产物 `dist/jeans-<variant>-<YYYYMMDD>.<arch>.iso`。构建耗时 30+ 分钟，细节见 [docs/operations/iso-build.md](../../operations/iso-build.md)。
 
 ### 编辑（Org 块级）
 
@@ -93,7 +84,7 @@ config.org ──tangle──▶ tmp/config.scm ──+尾表达式+括号兜底
 ### 维护
 
 - **resign**：`git log --pretty=%H+%G?` 找 `origin/main..HEAD` 内未签名（`%G?=N`）且作者邮箱为自己的提交，`git rebase --exec 'git commit --amend --no-edit -S' --onto <base> <base> HEAD` 逐个补签。显式传 BASE 可越过未推送边界（重写已推送历史，后果自负）。E（过期）/B（坏）签名只报告不重签；签名失败时 rebase 停在半途，`%run` 以非零退出中止 blue 并保留现场，`git rebase --abort` 回退。
-- **clean-artifacts**：文件型目标（`__pycache__`、`*.elc`、`*.o`、`*.a`、`*.so`、`main.el`、`org-roam.db`）走 `%run` 的 `find -delete`（dry-run 自动短路）；目录型目标（stow 包内 emacs 的 `etc` / `var` 缓存）由 Scheme 直接删，必须显式守 `dry-build?`。rebuild / home 前自动先跑本命令。
+- **clean-artifacts**：按需单独执行。部署不会替用户清理工作区。
 - **gc**：删旧 system/home 世代 → `guix gc` → 删 ESP 上 `OLD-*.EFI`。`%run` 经 popen 直 exec、无 shell 展开，所以 `OLD-*` 要在 Guile 侧 `scandir` 收集后逐个 `sudo rm`。ESP 挂载点是 `/efi`（limine-efi-removable-bootloader 的 targets），旧命令里的 `/boot/EFI/Guix` 在这台机器上并不存在——`blue help gc` 的 synopsis 仍写旧路径，以实现为准。
 - **format**：委派 `tools/doc-format.sh`，两级编排（标点 → Markdown 结构，见 [doc-format.md](doc-format.md)）。注意 `format-command` 自己走 `%run`，`blue --dry-run format` 只打印 `[预演] bash …/doc-format.sh` 而**不执行脚本**；只报告不写盘要用 `blue format --check`，它有待处理项即退出 1。
 - **structor**：见下节。

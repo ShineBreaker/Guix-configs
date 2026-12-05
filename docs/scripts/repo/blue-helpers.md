@@ -36,15 +36,14 @@ guix repl -- tools/build-image.scm DST [IMAGE-ARGS]...
 # 例：`blue build-iso` 实际执行的形状（time-machine 前缀由 %guix 补上）：
 #   guix time-machine --channels=source/channel.lock -- repl -- \
 #     tools/build-image.scm dist/jeans-desktop-20260929.x86_64-linux.iso \
-#     tmp/live-iso-desktop.scm --image-type=iso9660
+#     iso/live-iso-desktop.scm --image-type=iso9660
 ```
 
 `DST` 是产物落点，`IMAGE-ARGS` 原样 `apply` 给 `guix-system "image"`（通常是一个 OS 定义文件加 `--image-type=`）。参数个数不符就打 usage 到 stderr、退出 1。
 
-- **stdout 是隐式契约**：脚本捕获 `guix system image` 的 stdout，`string-trim-both` 后把整段当作 store 路径再 `file-exists?`。上游若改成多行输出，这里会静默拷错文件——升级 guix 后值得复核。
+- stdout 必须给出单个存在的镜像文件路径；否则非零退出，不把旧产物误报为新构建。
 - 拷贝前 `mkdir-p` 父目录，拷完 `make-file-writable`（store 副本只读，改可写供后续签名/读取）。
-- store 路径不存在时静默结束：真失败会由 guix 非零退出提前中止脚本。
-- 变体枚举、ISO 命名、tangle 编排都在 `blueprint.scm` 的 `build-iso` 一侧，本脚本只做「跑 image → 拷产物」。
+- 变体选择和 ISO 命名在 `blueprint.scm`，本脚本只负责构建和拷贝。
 
 ## gen-partial.scm — 单频道刷新的临时 channels 文件
 

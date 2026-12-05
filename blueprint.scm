@@ -74,8 +74,8 @@
 ;; %run 的软失败变体：返回子进程退出码而不终止 blue。供逐子模块的容错
 ;; 循环用——单个 submodule 的 fetch/push 失败只告警跳过，不中断其余
 ;; 子模块与外层流程（离线时不能因此挡住 update 的其余步骤）。
-(define* (%run/soft command)
-  (if (dry-build?)
+(define* (%run/soft command #:key real?)
+  (if (and (dry-build?) (not real?))
       (begin (%print-preview command) 0)
       (match command
         [(program . args)
@@ -232,8 +232,7 @@
 (define (check-paren-balance file)
   (call-with-input-file file (cut %report-parens file <>)))
 
-;;; --- §4 配置管线与 Org 块解析 ---
-;; config.org ──tangle──▶ tmp/config.scm ──尾表达式+括号兜底──▶ reconfigure。
+;;; --- §4 存档 Org 的构建与块解析 ---
 ;; 两个 blue 类接进内建命令：<org-config> → `blue build` 触发 tangle；
 ;; <paren-check> → `blue check` 逐块括号检查（不 tangle，定位到块名）。
 ;; 块编辑 elisp 外置在 tools/block-*.el，输出协议见 docs/scripts/repo/org-block-tools.md。
@@ -407,43 +406,11 @@
         (format (current-error-port) "[FAIL] 括号检查未通过~%"))
     ok?))
 
-;; ---- 三步流水线（被各 reconfigure 命令复用） ----
+;; 存档编辑命令单独使用 tangle，不参与部署。
 
 (define (tangle-config)
   (mkdir-p %tmp-dir)
   (%tangle-file %config-org))
-
-;; 步骤 1+2：tangle 后把 tail-expression（%system / %home）追加到
-;; config.scm 末尾（guix 取文件最后一个表达式的值为配置对象），再括号兜底。
-(define (prepare-config tail-expression)
-  (tangle-config)
-  (let ([port (open-file %config-scm "a")])
-    (display (string-append "\n" tail-expression "\n") port)
-    (close-port port))
-  (unless (check-paren-balance %config-scm)
-    (error "配置括号平衡检查失败"))
-  %config-scm)
-
-;; 步骤 3：reconfigure；dry-run 走 `guix <subsystem> build --dry-run' 分支，
-;; 但该调用本身也经 %run 被短路成 [预演] 打印，实际不构建。成功后清掉 tmp/ 中间产物。
-(define* (apply-config subsystem tail-expression #:key sudo? after)
-  (let ([scm (prepare-config tail-expression)])
-    (if (dry-build?)
-        (begin
-          (format #t "[预演] 验证 ~a 配置~%" subsystem)
-          (%guix `(,subsystem "build" ,scm "--dry-run")))
-        (begin
-          (format #t "正在应用 ~a 配置~%" subsystem)
-          ;; --no-kexec：reconfigure 默认 kexec-load 新内核，此后 elogind 的
-          ;; reboot 会走 kexec 路径并挂死电源操作（仅 system 有此选项）。
-          (%guix `(,subsystem "reconfigure" ,scm
-                              "--allow-downgrades" "--fallback"
-                              ,@(if (string=? subsystem "system")
-                                    '("--no-kexec")
-                                    '()))
-                 #:sudo? sudo?)
-          (false-if-exception (delete-file-recursively %tmp-dir)))))
-  (when after (after)))
 
 ;;; --- §5 密钥扫描（secret-scan 命令） ---
 ;; grep 命中=疑似，人工判断；默认找到即 error（CI 卡点），
@@ -825,115 +792,47 @@
 
 ;;; ---------- 部署 ----------
 
-;; 世代修剪上限：limine 每次 reconfigure 按全部 system 世代在 ESP 重建
-;; UKI（每代约 50M），无上限会挤爆 ESP。修剪刻意放 rebuild 最前——首个
-;; sudo 落在宽限期内，后续 reconfigure 不再要密码（细节见文档）。
-(define %keep-system-generations 20)
+;; --print 进入与实际部署相同的参数检查，只打印最终 argv，不构建或提权。
+(define (%apply-command . args)
+  (append (list (string-append %repo-root "/apply.scm"))
+          (if (dry-build?) '("--print") '()) args))
 
-;; 列出实际存在的 system 世代号（升序）。世代号单调递增、不因清理重新
-;; 编号，低号段有空洞，不能按 1..N 连续范围假设。
-(define (%system-generation-numbers)
-  (sort (filter-map
-         (lambda (name)
-           (and=> (string-match "^system-([0-9]+)-link$" name)
-                  (lambda (m) (string->number (match:substring m 1)))))
-         (or (false-if-exception (scandir "/var/guix/profiles")) '()))
-        <))
-
-;; 删最旧的溢出世代使剩余恰好 %keep-system-generations 个；数量未超限
-;; 静默跳过（不起 sudo）。delete-generations 内部兜底绝不删当前代。
-(define (%prune-system-generations)
-  (let* ([numbers (%system-generation-numbers)]
-         [stale (take numbers (max 0 (- (length numbers) %keep-system-generations)))])
-    (unless (null? stale)
-      (format #t "修剪系统世代 ~a（保留最新 ~a 个）~%"
-              (string-join (map number->string stale) ", ")
-              %keep-system-generations)
-      (%guix `("system" "delete-generations"
-               ,(string-join (map number->string stale) ","))
-             #:sudo? #t))))
-
-;; ⚠ Agent 不要自行运行此命令（会卡 sudo 密码提示），调试只许 blue home。
-;; 子模块更新刻意不放这里：由 `blue update' 显式触发，重建不再每次
-;; 顺带拉一遍别人的仓库（rime-ice 等）。
 (define-command (rebuild-command arguments)
   ((invoke "rebuild")
    (category 'deployment)
    (synopsis "应用 Guix System 配置")
-   (help "应用 operating-system 表。blue --dry-run 只做 tangle + 括号检查、不构建；要真验证用 blue prebuild 或手工 guix system build tmp/config.scm。"))
-  (%prune-system-generations)
-  (%call-command clean-artifacts-command '())
-  (apply-config "system" "%system"
-                #:sudo? #t
-                #:after (lambda () (%guix '("locate" "--update")))))
-
-;; 只构建不部署。%home 经 guix-home-service-type 内嵌在 %system 里，一次
-;; system build 覆盖系统层与用户态两层，无需再单独 build home。
-;; 与 `blue --dry-run rebuild' 的区别：后者的 build 验证会被 %run 短路成
-;; 打印（见 docs/scripts/repo/blueprint.md §apply-config），本命令真构建。
-;;
-;; substitute 镜像的 TLS 解密失败是瞬时网络故障（实测重试即恢复），网络层
-;; 不好根治，把重试固化在这里——无人值守运行不必各自揣测该不该重试。
-(define %prebuild-attempts 5)
-(define %prebuild-retry-delay 30)       ; 秒
+   (help "用 apply.scm 应用 config.scm（含内嵌 Home）。--dry-run 只列出命令。"))
+  (%run (%apply-command "reconfigure") #:real? #t))
 
 (define-command (prebuild-command arguments)
   ((invoke "prebuild")
    (category 'deployment)
-   (synopsis "预构建 system 配置（不部署、不需 sudo）")
-   (help "把 tmp/config.scm 的完整闭包构建进 /gnu/store，不写入系统。
-之后 blue rebuild 直接复用已构建产物，只剩激活步骤。
-%home 内嵌在 %system 里，一次构建覆盖两层。构建可重入：中断后重跑只补缺的。
-substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30 秒）。"))
-  (let* ([scm (prepare-config "%system")]
-         ;; --fallback 与 rebuild 的 reconfigure 对齐：substitute 服务器抖动
-         ;; （实测 TLS 解密失败）时转本地构建，不让一次网络错误废掉整轮。
-         [command (%guix-command `("system" "build" ,scm "--fallback"))])
-    (let loop ([attempt 1])
-      (format #t "预构建 system 配置（含 Home 层，不部署），第 ~a/~a 次~%"
-              attempt %prebuild-attempts)
-      (let ([rc (%run/soft command)])
-        (cond
-         [(and rc (zero? rc)) #t]
-         [(< attempt %prebuild-attempts)
-          (format (current-error-port)
-                  "[重试] 构建失败（退出码 ~a），~a 秒后重试~%"
-                  (or rc "signal") %prebuild-retry-delay)
-          (%run/soft `("sleep" ,(number->string %prebuild-retry-delay)))
-          (loop (+ attempt 1))]
-         [else
-          (%subprocess-fail! (or rc 1)
-                             (format #f "预构建失败（已重试 ~a 次）"
-                                     %prebuild-attempts))])))))
+   (synopsis "只构建系统，不激活")
+   (help "构建 config.scm；失败最多尝试 5 次，间隔 30 秒。"))
+  (let loop ([attempt 1])
+    (let ([rc (%run/soft (%apply-command "build") #:real? #t)])
+      (cond [(and rc (zero? rc)) #t]
+            [(and rc (< rc 128) (< attempt 5) (not (dry-build?)))
+             (format (current-error-port) "第 ~a 次构建失败（~a），30 秒后重试。~%" attempt rc)
+             (sleep 30)
+             (loop (+ attempt 1))]
+            [else (%subprocess-fail! rc "预构建失败")]))))
 
-;; 不需 sudo，agent 首选调试方式。
 (define-command (home-command arguments)
   ((invoke "home")
    (category 'deployment)
    (synopsis "应用 Guix Home 配置")
-   (help "应用 home-environment 表。blue --dry-run 只做 tangle + 括号检查、不构建；要真验证用 blue prebuild 或手工 guix home build tmp/config.scm。"))
-  (%call-command clean-artifacts-command '())
-  (apply-config "home" "%home"))
+   (help "以当前用户应用 home.scm，不提权。"))
+  (%run (%apply-command "home") #:real? #t))
 
-;; dry-run 下仅 tangle+括号检查+预演打印，不做 build 验证（init 没有
-;; build --dry-run 降级；应急脚本 emergency-blue.sh 有）。
 (define-command (init-command arguments)
   ((invoke "init")
    (category 'deployment)
    (synopsis "将系统配置安装到 /mnt")
-   (help "将 operating-system 表安装到 /mnt。"))
-  (let ([scm (prepare-config "%system")])
-    (format #t "正在将系统安装到 /mnt~%")
-    (%guix `("system" "init" ,scm "/mnt") #:sudo? #t)
-    ;; dry-run 下 reconfigure 未发生，保留 tmp/ 产物供检查（同 apply-config 守卫）
-    (unless (dry-build?)
-      (false-if-exception (delete-file-recursively %tmp-dir)))))
+   (help "仅当 /mnt 是目标盘挂载点时执行。--dry-run 只打印参数。"))
+  (%run (%apply-command "init" "/mnt") #:real? #t))
 
-;; ---- Live ISO 辅助（build-iso-command 用） ----
-;; 每个变体对应 config.org 独立 tangle 目标 tmp/live-iso-<variant>.scm
-;; （desktop=XFCE 救援桌面，minimal=TUI 安装器；详见 docs/operations/iso-build.md）。
-
-;; ISO 变体列表（顺序即构建顺序：先 desktop 主目标，再 minimal fallback）。
+;; ISO 完全属于本仓库。两个独立的操作系统声明不与主机装配链混用。
 (define %images '("desktop" "minimal"))
 
 (define (images-from-arguments arguments)
@@ -956,8 +855,7 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
           (date->string (current-date) "~Y~m~d")
           (%current-system)))
 
-;; 先 tangle 让 live-iso 目标块出产物，再对每个变体调 build-image.scm
-;; （guix repl 子进程）。构建耗时 30+ 分钟，见 docs/operations/iso-build.md。
+;; 输出目录由 build-image.scm 在成功构建后创建，预演不创建产物。
 (define-command (build-iso-command arguments)
   ((invoke "build-iso")
    (category 'deployment)
@@ -965,15 +863,15 @@ substitute 失败会转本地构建，整体最多重试 5 次（每次间隔 30
    (help "[VARIANT] ...
 构建 Live ISO 镜像，产物落到 dist/jeans-<variant>-<YYYYMMDD>.<arch>.iso。
 不带参数则构建 %images 列出的所有变体；带参数只构建匹配 VARIANT 的。"))
-  (tangle-config)
-  (mkdir-p (string-append %repo-root "/dist"))
+  (%run (%apply-command "check-lock") #:real? #t)
   (every
    (cut eq? #t <>)
    (map
     (lambda (variant)
       (let* ([iso-name (%live-iso-filename variant)]
              [iso-path (string-append %repo-root "/dist/" iso-name)]
-             [scm (string-append %tmp-dir "/live-iso-" variant ".scm")])
+             [scm (string-append %repo-root "/iso/live-iso-" variant ".scm")])
+        (unless (file-exists? scm) (error "找不到 ISO 配置" scm))
         (format #t "\tBUILD ISO\t~a~%" iso-name)
         (%guix `("repl" "--"
                  ,(string-append %tools-dir "/build-image.scm")
@@ -1405,8 +1303,7 @@ bump（只提交这些路径，不吞其它暂存内容）→ 推送父仓库。
   (%run '("sh" "-c" "sudo guix system delete-generations > /dev/null"))
   (%run '("sh" "-c" "guix home delete-generations > /dev/null")))
 
-;; rebuild / home 前自动先跑。目录删除不走 %run，必须显式守
-;; dry-build?——否则 dry-run 也会真删（原实现即此 bug）。
+;; 独立维护命令。目录删除不走 %run，因此也要显式检查 dry-build?。
 (define-command (clean-artifacts-command arguments)
   ((invoke "clean-artifacts")
    (category 'maintenance)

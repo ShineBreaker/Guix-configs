@@ -9,6 +9,6 @@ function fish_greeting
     echo "Guix Rescue/Install Live — live/root 密码锁定 · SSH 默认关闭"
     set_color normal
     echo "network : nmtui          rescue : tty3-6 root → rescue-chroot.sh status|mount|chroot|umount"
-    echo "install : cp -r ~/Guix-configs ~/cfg && ~/cfg/tools/emergency-blue.sh init /mnt"
+    echo "install : 使用安装器，或从自己的配置仓库运行 ./apply.scm init /mnt"
     echo "manual  : info guix      README : ~/Desktop/README.txt"
 end

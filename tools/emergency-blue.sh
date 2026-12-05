@@ -2,8 +2,7 @@
 # SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 # SPDX-License-Identifier: MIT
 
-# emergency-blue.sh — blue 不可用时的应急替代（tangle / home / rebuild / init / check）
-# 零依赖 blue 与 blueprint.scm：bash + guix 即可跑，guix 调用与蓝图逐字一致
+# 从仓库根运行。部署委派 apply.scm；tangle 只处理历史 Org 存档。
 # 文档：docs/operations/emergency-blue.md
 
 set -euo pipefail
@@ -19,10 +18,6 @@ ASSUME_YES=0
 die() {
   echo "emergency-blue: 错误: $*" >&2
   exit 1
-}
-
-warn() {
-  echo "emergency-blue: 警告: $*" >&2
 }
 
 # %q 转义使输出可直接复制到 shell 重放
@@ -44,12 +39,6 @@ confirm_or_die() {
   ((ASSUME_YES)) && return 0
   read -r -p "确认执行以上命令？[y/N] " reply || die "无法读取确认输入（stdin 已关闭），已取消"
   [[ "$reply" == "y" || "$reply" == "Y" ]] || die "已取消"
-}
-
-self_check() {
-  [[ -f "$CONFIG_ORG" ]] || die "当前目录不是仓库根（找不到 $CONFIG_ORG）。请 cd 到 Guix-configs 仓库根后重试。"
-  [[ -f "$CHANNEL_LOCK" ]] || die "当前目录不是仓库根（找不到 $CHANNEL_LOCK）。请 cd 到 Guix-configs 仓库根后重试。"
-  command -v guix >/dev/null 2>&1 || die "找不到 guix 命令。应急环境至少需要已安装 Guix。"
 }
 
 # --- tangle ---------------------------------------------------------------
@@ -90,8 +79,7 @@ ensure_config() {
 
 # --- 括号平衡检查 -----------------------------------------------------------
 
-# blueprint.scm 的词法扫描的 awk 移植（整文件兜底版）。与 blue 的边界差异
-# 见 docs/operations/emergency-blue.md §关键约束。
+# 整文件的括号检查只作初筛；语义错误由 Guix 构建检查。
 paren_check() {
   local file="$1"
   [[ -f "$file" ]] || die "括号检查目标不存在: $file"
@@ -131,87 +119,25 @@ paren_check() {
 	' "$file"
 }
 
-# 剥掉上次追加的 %system/%home 尾表达式，避免换目标（home ↔ system）时累积
-strip_trailing_tail() {
-  local last
-  while :; do
-    last="$(awk 'NF { l = $0 } END { if (l != "") print l }' "$CONFIG_SCM")"
-    if [[ "$last" == "%system" || "$last" == "%home" ]]; then
-      sed -i '$d' "$CONFIG_SCM"
-    else
-      break
-    fi
-  done
-}
-
-# guix 以文件最后一个表达式的值为配置对象，故 prepare 时追加 %system/%home
-prepare_config() {
-  local tail_expr="$1"
-  ensure_config
-  strip_trailing_tail
-  printf '\n%s\n' "$tail_expr" >>"$CONFIG_SCM"
-  paren_check "$CONFIG_SCM"
-}
-
-# --- 部署子命令 -------------------------------------------------------------
-
-cmd_home() {
-  prepare_config "%home"
+# 预估与实际部署刻意分开；init 没有 Guix 预估动作，检查 system 构建即可。
+apply_entry() {
+  local layer="$1"; shift
+  [[ -x ./apply.scm ]] || die "请进入完整配置仓库的根目录。"
   if ((DRY_RUN)); then
-    echo "[预演] 验证 home 配置（不写入系统）"
-    run_cmd guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      home build "$CONFIG_SCM" --dry-run
-  else
-    run_cmd guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      home reconfigure "$CONFIG_SCM" --allow-downgrades --fallback
+    exec ./apply.scm dry-run "$layer"
   fi
-}
-
-cmd_rebuild() {
-  prepare_config "%system"
-  if ((DRY_RUN)); then
-    echo "[预演] 验证 system 配置（不写入系统）"
-    run_cmd guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      system build "$CONFIG_SCM" --dry-run
-  else
-    # --no-kexec 仅 system 有（防 kexec 挂死电源操作，home 不认此选项）
-    echo_cmd sudo guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      system reconfigure "$CONFIG_SCM" --allow-downgrades --fallback --no-kexec
+  if [[ "$layer" == system ]]; then
+    ./apply.scm --print "$@"
     confirm_or_die
-    sudo guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      system reconfigure "$CONFIG_SCM" --allow-downgrades --fallback --no-kexec
   fi
-}
-
-# init 假设分区/加密/挂载已完成（前置见 README.org 装机节）；挂载点为显式
-# 参数（blue 硬编码 /mnt）。init 没有 dry-run 开关，故预演降级为 system build。
-cmd_init() {
-  local mountpoint="${1:-}"
-  [[ -n "$mountpoint" ]] || die "用法: $0 init <挂载点>（目标盘根分区挂载点，如 /mnt）"
-  if [[ -d "$mountpoint" ]] && command -v mountpoint >/dev/null 2>&1; then
-    mountpoint -q "$mountpoint" || warn "$mountpoint 不是挂载点——请确认已按 README.org 完成分区/加密/挂载，否则会装错地方。"
-  else
-    warn "无法验证 $mountpoint 是否为挂载点，请自行确认分区/加密/挂载已完成。"
-  fi
-  prepare_config "%system"
-  if ((DRY_RUN)); then
-    echo "[预演] 验证 system 配置（不执行 init）"
-    run_cmd guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      system build "$CONFIG_SCM" --dry-run
-  else
-    echo_cmd sudo guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      system init "$CONFIG_SCM" "$mountpoint"
-    confirm_or_die
-    sudo guix time-machine "--channels=$CHANNEL_LOCK" -- \
-      system init "$CONFIG_SCM" "$mountpoint"
-  fi
+  exec ./apply.scm "$@"
 }
 
 # --- 使用帮助 ---------------------------------------------------------------
 
 usage() {
   cat <<'EOF'
-emergency-blue.sh —— blue 不可用时的应急替代
+emergency-blue.sh：在配置仓库内运行的救援入口
 
 用法: ./tools/emergency-blue.sh [--dry-run] [-y] <子命令> [参数]
 
@@ -219,8 +145,8 @@ emergency-blue.sh —— blue 不可用时的应急替代
   tangle            生成/复用 tmp/config.scm（新于源文件则复用，强制重编删掉 tmp/ 即可）
   home              应用 Guix Home 配置（无需 sudo）
   rebuild           应用 Guix System 配置（需要 sudo，执行前确认；-y 跳过确认）
-  init <挂载点>     将系统安装到已挂载的目标盘（如 /mnt；需要 sudo）
-  check [FILE...]   括号平衡检查（默认 tmp/config.scm）
+  init /mnt         将系统安装到已挂载的 /mnt（需要 root）
+  check [FILE...]   括号平衡检查（默认 config.scm）
   help              打印本帮助
 
 全局选项:
@@ -262,16 +188,20 @@ main() {
     exit 1
   }
 
-  self_check
-
   case "$subcommand" in
     tangle)
+      [[ -f "$CONFIG_ORG" && -s "$CHANNEL_LOCK" ]] || die "缺少历史 Org 存档或频道锁。"
       ensure_config
       paren_check "$CONFIG_SCM"
       ;;
-    home) cmd_home ;;
-    rebuild) cmd_rebuild ;;
-    init) cmd_init "${sub_args[@]:-}" ;;
+    home|rebuild)
+      ((${#sub_args[@]} == 0)) || die "多余的部署参数。"
+      if [[ "$subcommand" == home ]]; then apply_entry home home; else apply_entry system reconfigure; fi
+      ;;
+    init)
+      [[ ${#sub_args[@]} == 1 && ${sub_args[0]} == /mnt ]] || die "需要明确指定 init /mnt。"
+      apply_entry system init /mnt
+      ;;
     check)
       if ((${#sub_args[@]})); then
         local f
@@ -279,7 +209,7 @@ main() {
           paren_check "$f"
         done
       else
-        paren_check "$CONFIG_SCM"
+        paren_check config.scm
       fi
       ;;
     help) usage ;;

@@ -12,16 +12,17 @@
              (guix scripts system))
 
 (match (command-line)
-  [(_ dst . args)
+  [(_ dst arg rest ...)
    (let* ([output
            (with-output-to-string
              (lambda ()
-               (apply guix-system "image" args)))]
+               (apply guix-system "image" arg rest)))]
           [src (string-trim-both output)])
-     (when (file-exists? src)
-       (mkdir-p (dirname dst))
-       (copy-file src dst)
-       (make-file-writable dst)))]
+     (unless (and (file-exists? src) (eq? (stat:type (stat src)) 'regular))
+       (error "没有取得镜像文件，未写入产物"))
+     (mkdir-p (dirname dst))
+     (copy-file src dst)
+     (make-file-writable dst))]
   [_ (format (current-error-port)
              "usage: guix repl -- build-image.scm DST [IMAGE-ARGS]...\n")
      (exit 1)])

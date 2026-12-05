@@ -188,7 +188,7 @@ cd /data/Projects/dotfiles/guix/Guix-configs
 blue rebuild        # tangle config.org → tmp/config.scm 并 reconfigure（系统 + Home 一次完成）
 ```
 
-blue 不可用时手动：先把 `tmp/config.scm` tangle 出来（见 [emergency-blue.md](emergency-blue.md)），再 `guix system reconfigure tmp/config.scm`。reconfigure 会同时构建新代、更新 `/var/guix/profiles/system` 链、**重写 limine.conf 并用 ukify 重新生成全部 UKI**。
+blue 不可用时，在已挂载的完整配置仓库中运行 `./apply.scm --print reconfigure` 核对命令，确认后由操作者运行 `./apply.scm reconfigure`。入口为 `config.scm`，频道固定在 `source/channel.lock`；重配将更新系统世代与引导项。见 [无图形部署](emergency-blue.md)。
 
 **回滚旧代**：本次临时启动可在 Limine 菜单里选 `old configurations` 下的条目，标签自带 `#N` 代号；旧代 UKI 的内核 cmdline 内嵌 `gnu.system=/var/guix/profiles/system-N-link`，所以旧代能独立于当前链启动。注意**仅改 `/var/guix/profiles/system` 符号链不会改变默认启动项**——`CURRENT.EFI` 的 cmdline 里烧录的是当时 reconfigure 的 store 路径；永久回滚要在旧代系统里跑 `sudo guix system roll-back`（会重装引导、重写 UKI），或修好配置后直接 reconfigure。手改引导（低层兜底）：`/efi/EFI/BOOT/limine.conf` 是**纯文本**，条目形如 `/GNU system, old configurations...` / `//GNU with Linux-Cachyos-Lts 6.18.48-2 (#698, 2026-09-21 20:09)` / `protocol: efi` / `path: boot():/EFI/Guix/OLD-1.EFI`——想临时从 OLD-1 启动，把这段挪到文件最前（或加 `default_entry:` 指向它）；UKI 文件本身都在 `/efi/EFI/Guix/` 下。
 

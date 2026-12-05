@@ -21,7 +21,7 @@
 #+end_example
 
 #+begin_quote
-以文学编程（Literate Programming）构建的模块化 GNU Guix 个人系统配置。整台机器的系统层（ =operating-system= ）与用户态（ =home-environment= ）统一在 [[./source/config.org][source/config.org]] 中声明，借由任务运行器 =blue= 自动抽离 Scheme 代码并完成一键构建与部署。
+模块化 GNU Guix 个人配置。[[./config.scm][config.scm]] 装配系统，[[./home.scm][home.scm]] 装配 Home；可用 [[./apply.scm][apply.scm]] 从终端部署，不依赖图形界面或 blue。
 #+end_quote
 
 --------------
@@ -50,14 +50,12 @@
 
 在动手修改配置前，只需把握本仓库的三个核心设计：
 
-- 文学化单一声明源 :: 系统层遵循「能放用户态就不上浮系统层」的最小化原则，并通过 =guix-home-service-type= 将 Guix Home 内嵌进系统定义。[[./source/config.org][source/config.org]] 利用 Org Babel 的 Noweb 引用（ ~<<block-name>>~ ）把分散的功能块拼装为完整的 =tmp/config.scm= ，说明文档与配置代码始终贴合在同一处。软件源除官方 =guix= 外，还启用了 =nonguix= （专有固件）、 =rosenthal= （ =Limine= 引导等扩展）、 =bluebox= （ =blue= 本体）、 =nosd= （桌面壳层）与作者个人源 =jeans= ，所有频道的精确 commit 均由 [[./source/channel.lock][source/channel.lock]] 锁定。
+- 系统与 Home :: 系统通过 =guix-home-service-type= 引用同一份 Home 声明。只改用户环境也可独立部署 =home.scm=。布局见 [[./docs/design/STRUCTURE.md][配置结构]]。
 - 双轨 Dotfiles 部署 :: 应用配置按改动频率分为两轨： *不可变层* （[[./dotfiles/immutable/][dotfiles/immutable/]]）在构建时复制进 =/gnu/store= 并以只读软链挂回 =$HOME= ，防止程序私自篡改配置，修改后需执行 =blue home= 生效； *可变层* （[[./dotfiles/mutable/][dotfiles/mutable/]]）通过 GNU Stow 直接将 =$HOME= 下的目标路径软链至仓库源码，适合 Emacs 与 AI Agent 等高频演进的配置，存盘即刻生效。
 - 无状态根与显式持久化 :: 根目录 =/= 挂载在 =tmpfs= （内存盘）上，每次关机重启自动归零。系统与个人数据的持久化完全由 [[./source/information.scm][source/information.scm]] 显式接管：系统级目录通过 =%btrfs-subvolumes= 挂载到加密 Btrfs 子卷，用户目录则按机器档案的 =data-dirs= 从 =/data= 分区以 =bind-mount= 方式挂回 =$HOME= 。
 
 #+begin_example
-source/config.org ──( blue rebuild : tangle + 括号校验 )──▶ tmp/config.scm
-                                                                 │
-       新世代（System + Home 同步生效） ◀──( guix time-machine + channel.lock )──┘
+blue rebuild → ./apply.scm reconfigure → source/channel.lock + config.scm（含 home.scm）
 #+end_example
 
 * 快速上手
@@ -72,14 +70,14 @@ cd Guix-configs
 # 2. 分区 → LUKS2 → Btrfs 子卷（手工，按 docs/operations/machine-provision.md §1-§3）
 #    然后用 tools/provision-check.sh /mnt 核对布局与 UUID
 
-# 3. 准备 blue 运行所需的引导环境（仅拉取工具链，不改动磁盘分区）
-./tools/bootstrap.sh
+# 3. 检查 Guile 和 Guix 可用。不需要安装 blue 或 Guix Center。
+./apply.scm --help
 
 # 4. 按新机改写 machines/<host>.scm（硬件档案，含分区 UUID 与卷标；
 #    %machine-id 在 machines.scm 选择）与 source/information.scm（用户名、
 #    解锁名与子卷表），随后一键部署至 /mnt
 #    磁盘准备与 UUID 抓取的分步命令见 docs/operations/machine-provision.md
-blue init
+./apply.scm init /mnt
 
 # 5. 预置持久密码哈希（/etc/shadow 每次开机由 activation 重建，passwd 改动不跨重启）
 sudo install -d -m 700 /mnt/var/lib/accounts
@@ -92,14 +90,14 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 ** 日常维护命令
 
-所有构建与维护操作统一收敛在 =blue= 命令下（完整列表可通过 =blue list= 查看，单条用法见 =blue help <命令>= ；任何构建命令均可加 ~--dry-run~ 仅做预演而不写入系统）：
+部署命令可直接使用根目录脚本；blue 另提供维护工具（=blue list=）。=./apply.scm --print reconfigure= 只列出参数；=./apply.scm dry-run= 才会调用 Guix 检查依赖。
 
 | 命令                          | 适用场景与作用                                                          |
 |-------------------------------+-------------------------------------------------------------------------|
-| =blue rebuild=                | 抽离代码并校验括号，一次性完成系统层与用户态的世代切换（需 sudo）       |
+| =blue rebuild= 或 =./apply.scm reconfigure= | 按锁部署系统与内嵌 Home（需 root） |
 | =blue home=                   | 仅重构建并切换 Guix Home 与不可变层 dotfiles（无需 sudo，适合日常调试） |
 | =blue stow= / =blue stow-all= | 部署单个或全部可变层 dotfiles（GNU Stow 软链管理）                      |
-| =blue check=                  | 秒级检查 =config.org= 全部 scheme 块的括号平衡，定位到出错的块名        |
+| =./apply.scm build home=      | 只构建 Home，不激活                                                     |
 | =blue update=                 | 刷新频道锁与子模块并提交；guix 侧完成后自动 =blue pull=                 |
 | =blue pull=                   | 严格按照 =source/channel.lock= 锁定的版本执行 =guix pull=               |
 
@@ -127,7 +125,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 | 改动目标                             | 所在位置                                             | 生效方式                                     |
 |--------------------------------------+------------------------------------------------------+----------------------------------------------|
-| 系统服务、内核、软件包、Home 服务    | [[./source/config.org][source/config.org]]           | 跑 =blue home= （仅用户态）或 =blue rebuild= |
+| 系统服务、内核、软件包、Home 服务    | =lib/=、=packages/=，由 =config.scm= 和 =home.scm= 装配 | 跑 =./apply.scm home= 或 =./apply.scm reconfigure= |
 | 用户名、主机 ID、磁盘 UUID、持久目录 | [[./source/information.scm][source/information.scm]] | 跑 =blue rebuild= （新增子卷需同步挂载声明） |
 | 增删软件频道或调整分支               | [[./source/channel.scm][source/channel.scm]]         | 跑 =blue update= 刷锁（会自动 =blue pull= ） |
 | 常规只读应用配置                     | [[./dotfiles/immutable/][dotfiles/immutable/]]       | 跑 =blue home=                               |
@@ -138,9 +136,9 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 ** 常见排障速查
 
-- 修改配置后的标准自检 :: 每次改动 [[./source/config.org][source/config.org]] 后，先执行 =blue check= 排查括号失衡，再执行 =blue --dry-run rebuild= 验证 tangle 与括号平衡；依赖解析与实际预构建可运行 =blue prebuild= 或 ~guix time-machine --channels=source/channel.lock -- system build tmp/config.scm --dry-run~ 。
-- 报 ~unbound variable~ :: 说明缺少对应的 Guix 模块导入；可在 https://search.guix.moe 检索该符号所属模块，补入 =config.org= 顶部的 ~use-modules~ 块。
-- 报 ~invalid field specifier~ :: 通常是配置记录或 =#~(……)= （gexp）内部括号错位，运行 =blue check= 即可直接定位到具体代码块。
+- 修改配置后的自检 :: =./apply.scm dry-run= 预估系统构建；=./apply.scm build= 或 =./apply.scm build home= 实际构建但不激活。
+- 报 ~unbound variable~ :: 查报错 Scheme 文件和行号，核对该文件的模块导入与上游装载顺序。
+- 报 ~invalid field specifier~ :: 按 Guix 的定位检查对应记录的字段名与括号。
 - 新世代异常或文件丢失 :: 若新配置导致桌面或服务无法启动，重启并在 Limine 引导界面选择上一代系统即可无损回滚；若重启后发现新建目录消失，请检查 =/data= 分区是否正常挂载，并确认该目录已登记进 [[./machines/redmibook-laptop.scm][machines/redmibook-laptop.scm]] 的 =data-dirs= 。
 - 登录后 ~sudo~ 报密码错误 :: =/etc/shadow= 在 tmpfs 根上每次开机重建，运行期 ~passwd~ 的改动不跨重启；确认 =/var/lib/accounts/<user>.password-hash= 存在且为合法哈希（~openssl passwd -6~ 生成），补齐后 =blue rebuild=。
 
