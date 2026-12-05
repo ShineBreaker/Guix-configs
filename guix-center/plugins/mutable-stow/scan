@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+"""mutable-stow scan：读 dotfiles/mutable 的 stow 包并汇报链接状态。"""
+import json
+import sys
+
+import mutable_stow
+
+
+def main():
+    repo = mutable_stow.repo_root()
+    report = mutable_stow.scan(repo)
+    json.dump(report, sys.stdout, ensure_ascii=False)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()
