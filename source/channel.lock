@@ -52,7 +52,7 @@
        (name 'rosenthal)
        (url "https://codeberg.org/hako/rosenthal.git")
        (branch "trunk")
-       (commit "2f77ce5db22111c182ea9168b97f8ea23ab526c8")
+       (commit "0c7b110f445ef15b2f0b10186236cc305ec448d7")
        (introduction
         (make-channel-introduction
          "7677db76330121a901604dfbad19077893865f35"
