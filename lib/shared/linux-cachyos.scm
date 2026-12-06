@@ -34,7 +34,7 @@
 
 ;; —— 版本与源（升级只改 %cachyos-version 与 base32）——
 (define %cachyos-version
-  "7.3.5-2")
+  "7.3.8-1")
 
 (define %cachyos-origin
   (origin
@@ -46,7 +46,7 @@
     ;; syntax-case 的 sha256 字面量匹配，而本模块作用域里 (gcrypt hash) 的
     ;; 同名绑定会让匹配失效；字符串单参形式的默认算法经卫生展开引入
     ;; sha256，不受遮蔽影响
-    (hash (content-hash "01rf14wk74nl5blly025q1s7ndirhdpkcwdb7f4awbq4w6css8mv"))))
+    (hash (content-hash "138krz7kpy74w9825vp5xr0cklwdxzmqzmmq5w5aa8j3x704w52f"))))
 
 ;; —— 通用桌面档（与设备无关，与 hako defconfig 强耦合）——
 (define %kernel-common-configs
