@@ -170,10 +170,8 @@
    "CONFIG_USB_HID=m"
    "CONFIG_HID_APPLE=m"))
 
-;; —— 组装 ——
-;; 钉住在前、裁剪在后：modify-defconfig 同键后者胜，钉住优先于反选。
-;; hako defconfig 是发行档级硬件底座（BTRFS=y、NLS、NTSYNC、IWLWIFI、
-;; I915+XE、SOF 音频、KVM、VIRTIO）
+;; 组装
+;; 钉住在前、裁剪在后：modify-defconfig 同键后者胜，钉住优先于反选。hako defconfig 是发行档级硬件底座（BTRFS=y、NLS、NTSYNC、IWLWIFI、I915+XE、SOF 音频、KVM、VIRTIO）
 (define linux-cachyos
   (let ([kernel
          (customize-linux

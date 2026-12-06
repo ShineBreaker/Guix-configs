@@ -8,9 +8,8 @@
              (guix gexp)
              (gnu services base))
 
-;; 给 guix-daemon 增补二进制缓存源并授信对应 Ed25519 公钥：guix.moe 与 nonguix
-;; 代理各带自己的公钥；sjtug 只是官方源的国内反代，复用官方签名，authorized-keys
-;; 传空表。Live ISO 复用同一段。
+;; 二进制缓存源
+;; 给 guix-daemon 增补二进制缓存源并授信对应 Ed25519 公钥：guix.moe 与 nonguix 代理各带自己的公钥；sjtug 只是官方源的国内反代，复用官方签名，authorized-keys 传空表。Live ISO 复用同一段。
 (define %system-substitute-services
   (list (simple-service 'guix-moe-substitutes guix-service-type
                            (guix-extension

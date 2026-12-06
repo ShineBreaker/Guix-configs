@@ -10,10 +10,8 @@
              (gnu packages shells)
              (gnu services base))
 
-;; 主机名、时区与 locale 之外是系统账户：root 与主力用户都用 fish。/etc 在 tmpfs
-;; 上每次开机重建，password 一律写 #f 即锁定标记，哈希不进仓库与 store；真正的
-;; 哈希由 user-password 服务从 /var/lib/accounts/<user>.password-hash 经
-;; chpasswd -e 原样注入，文件缺失或格式非法时账户保持锁定（fail-closed）。
+;; 系统账户
+;; 主机名、时区与 locale 之外是系统账户：root 与主力用户都用 fish。/etc 在 tmpfs 上每次开机重建，password 一律写 #f 即锁定标记，哈希不进仓库与 store；真正的哈希由 user-password 服务从 /var/lib/accounts/<user>.password-hash 经 chpasswd -e 原样注入，文件缺失或格式非法时账户保持锁定（fail-closed）。
 (define %system-users
   (cons* (user-account
                   (inherit %root-account)
@@ -54,10 +52,8 @@
                                             'both
                                             'nofile 1048576)))))
 
-;; oo7 的 pam_oo7.so 以 optional 挂进 greetd 与 login 的 auth/session 链（session
-;; 带 auto_start，daemon 未起时由 helper 持密码等 120 秒），并挂进 passwd 的
-;; password 链，改密码时同步重加密钥匙串。自动登录不走 PAM auth，钥匙环由 niri
-;; 启动脚本用 secrets 保管的密码经 stdin 解锁 login 集合。
+;; oo7 服务
+;; oo7 的 pam_oo7.so 以 optional 挂进 greetd 与 login 的 auth/session 链（session 带 auto_start，daemon 未起时由 helper 持密码等 120 秒），并挂进 passwd 的 password 链，改密码时同步重加密钥匙串。自动登录不走 PAM auth，钥匙环由 niri 启动脚本用 secrets 保管的密码经 stdin 解锁 login 集合。
 (define %system-oo7-pam
   (list (simple-service 'oo7-pam pam-root-service-type
                               (list (pam-extension

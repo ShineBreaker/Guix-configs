@@ -9,12 +9,8 @@
              (ice-9 match)
              (srfi srfi-1))
 
-;; XDG 默认应用表渲染成 INI 部署到 ~/.local/share/applications/mimeapps.list，不放
-;; ~/.config/mimeapps.list：后者是 osu!lazer 注册 scheme handler 时的运行时整写位，
-;; 软链会被替换成只含 scheme handler 的实体文件，浏览器与文件管理器的默认项随之
-;; 丢失。data 目录这份位次更低、应用不写它，两份叠加后 scheme handler 归运行时层，
-;; 其余类型归本表。按 (desktop 文件 MIME 类型…) 分组声明，append-map 配
-;; match-lambda 翻转成 mime . desktop 对。
+;; 默认应用表
+;; XDG 默认应用表渲染成 INI 部署到 ~/.local/share/applications/mimeapps.list，不放 ~/.config/mimeapps.list：后者是 osu!lazer 注册 scheme handler 时的运行时整写位，软链会被替换成只含 scheme handler 的实体文件，浏览器与文件管理器的默认项随之丢失。data 目录这份位次更低、应用不写它，两份叠加后 scheme handler 归运行时层，其余类型归本表。按 (desktop 文件 MIME 类型…) 分组声明，append-map 配 match-lambda 翻转成 mime . desktop 对。
 (define %home-default-apps-services
   (let ((defaults
                       (append-map

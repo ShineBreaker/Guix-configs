@@ -16,10 +16,8 @@
              (gnu services xorg)
              (gnu services base))
 
-;; 在 %desktop-services 上裁剪与扩展：删 GDM 与 mingetty，改由 greetd 在 TTY7 拉起
-;; dbus-run-session niri --session，登出回落 tuigreet；elogind 把单击电源键与外接
-;; 电源合盖设为 lock，长按沿用默认 ignore；guix 守护进程绑本地代理 127.0.0.1:7890，
-;; --gc-keep-outputs 设 no、--gc-keep-derivations 沿用默认 yes。
+;; 在 %desktop-services 上裁剪与扩展
+;; 删 GDM 与 mingetty，改由 greetd 在 TTY7 拉起 dbus-run-session niri --session，登出回落 tuigreet；elogind 把单击电源键与外接电源合盖设为 lock，长按沿用默认ignore；guix 守护进程绑本地代理 127.0.0.1:7890，--gc-keep-outputs 设 no 、--gc-keep-derivations 沿用默认 yes。
 (define %system-desktop-modifications
   (modify-services %desktop-services
                               (delete console-font-service-type)

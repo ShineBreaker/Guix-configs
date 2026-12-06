@@ -19,13 +19,8 @@
              (gnu services ssh)
              (gnu services base))
 
-;; 网络栈围绕 nftables 接口信任模型与 age 机密动态注入。三份脚本
-;; （mihomo-run、nm-dispatcher-trusted-connection、nftables-reconcile）走同一条
-;; 渲染流水线：local-file 纳入构建输入（动态拼接路径要包
-;; assume-source-relative-file-name），computed-file 配 substitute* 把 @VAR@
-;; 换成真实路径并赋 0555。占位符按字面名匹配，拼错不会在构建期报错，增改时对照
-;; 映射表核对。/usr/bin/env 由 special-files-service-type 提供，内核才解析得了
-;; 带 env -S 的 Guile shebang。
+;; 网络栈
+;; 网络栈围绕 nftables 接口信任模型与 age 机密动态注入。三份脚本（mihomo-run、nm-dispatcher-trusted-connection、nftables-reconcile）走同一条渲染流水线：local-file 纳入构建输入（动态拼接路径要包 assume-source-relative-file-name），computed-file 配 substitute* 把 @VAR@ 换成真实路径并赋 0555。占位符按字面名匹配，拼错不会在构建期报错，增改时对照映射表核对。/usr/bin/env 由 special-files-service-type 提供，内核才解析得了带 env -S 的 Guile shebang。
 (define %system-networking-services
   (let* ([secret (lambda (name)
                       (local-file

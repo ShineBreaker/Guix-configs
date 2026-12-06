@@ -38,10 +38,8 @@
                                            (font-size 24))))
           '("tty2" "tty3" "tty4" "tty5" "tty6")))
 
-;; 需要 root 的系统级存储维护守护：user-password 从 /var/lib/accounts 的哈希注入
-;; 密码（tmpfs 根下 /etc/shadow 每次开机重建）；beesd 做 Btrfs 在线去重，启动
-;; 包装补齐 /dev/disk/by-uuid 软链，UUID 与启动包装共用 information.scm 的
-;; %btrfs-uuid；smartd 每日 02:00 短自检、每周六 03:00 长自检，磁盘休眠时跳过。
+;; 存储守护
+;; 需要 root 的系统级存储维护守护：user-password 从 /var/lib/accounts 的哈希注入密码（tmpfs 根下 /etc/shadow 每次开机重建）；beesd 做 Btrfs 在线去重，启动包装补齐 /dev/disk/by-uuid 软链，UUID 与启动包装共用 information.scm 的 %btrfs-uuid；smartd 每日 02:00 短自检、每周六 03:00 长自检，磁盘休眠时跳过。
 (define %system-base-daemons
   (let ([bees-uuid (machine-required 'btrfs-uuid)])
        (list (simple-service 'lock-root-password shepherd-root-service-type
@@ -182,9 +180,8 @@
                         webkitgtk-for-gtk3
                         webkitgtk-with-libsoup2)))))))
 
-;; 根在 tmpfs 上每次重启清空，/etc/machine-id 不能烘焙进不可变 store。激活阶段
-;; 在 /var/lib/dbus/machine-id 首次生成 32 位十六进制标识并把 /etc/machine-id
-;; 链过去，此后只复用已有标识，避免克隆配置让多台机器共享同一身份。
+;; 机器标识
+;; 根在 tmpfs 上每次重启清空，/etc/machine-id 不能烘焙进不可变 store。激活阶段在 /var/lib/dbus/machine-id 首次生成 32 位十六进制标识并把 /etc/machine-id 链过去，此后只复用已有标识，避免克隆配置让多台机器共享同一身份。
 (define %system-machine-id-service
   (list (simple-service 'persistent-machine-id activation-service-type
                            (with-imported-modules
@@ -222,11 +219,8 @@
                                   (false-if-exception (delete-file etc))
                                   (symlink persistent etc)))))))
 
-;; 激活阶段把档案的 data-root 设为 0755，并按 data-dirs 在 <data-root>/<dir> 与
-;; $HOME/<dir> 两侧建目录、修正属主。activation 早于 data-root 与 bind 挂载，
-;; 开机路径会被后续挂载覆盖，真正补齐源目录的是 blue rebuild；gexp 里机器查询
-;; 必须写成 #$(machine-required '…)（配置期取值），'#$… 的外层单引号不可省，
-;; 否则构建期展开的列表会被当成函数调用。
+;; XDG 目录
+;; 激活阶段把档案的 data-root 设为 0755，并按 data-dirs 在 <data-root>/<dir> 与 $HOME/<dir> 两侧建目录、修正属主。activation 早于 data-root 与 bind 挂载，开机路径会被后续挂载覆盖，真正补齐源目录的是 blue rebuild；gexp 里机器查询必须写成 #$(machine-required '…)（配置期取值），'#$… 的外层单引号不可省，否则构建期展开的列表会被当成函数调用。
 (define %system-xdg-dirs-service
   (list (simple-service 'create-xdg-dirs activation-service-type
                            (with-imported-modules

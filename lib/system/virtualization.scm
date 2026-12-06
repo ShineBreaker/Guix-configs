@@ -10,10 +10,8 @@
              (gnu services containers)
              (gnu services virtualization))
 
-;; libvirtd 与 virtlogd 常驻，virbr0 为 192.168.10.1/24、专属 dnsmasq 发 DHCP；
-;; rootless podman 给用户 100000 起 65536 个从属 UID/GID 以便免 root 跑容器；
-;; waydroid 的系统守护、D-Bus 策略与 /etc/gbinder.d/waydroid.conf 由这里落盘，
-;; 首次使用要手动 sudo waydroid init 下载镜像。
+;; 虚拟化
+;; libvirtd 与 virtlogd 常驻，virbr0 为 192.168.10.1/24、专属 dnsmasq 发 DHCP；rootless podman 给用户 100000 起 65536 个从属 UID/GID 以便免 root 跑容器；waydroid 的系统守护、D-Bus 策略与 /etc/gbinder.d/waydroid.conf 由这里落盘，首次使用要手动 sudo waydroid init 下载镜像。
 (define %system-virtualization-services
   (list (service libvirt-service-type
                     (libvirt-configuration (unix-sock-group "libvirt")))
