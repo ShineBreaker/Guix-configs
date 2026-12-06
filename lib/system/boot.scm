@@ -11,5 +11,5 @@
 ;; rosenthal 频道的 Limine 方案：构建时用 systemd-stub 把内核与 initrd 打包成 UEFI 固件可直接拉起的 UKI，Limine 只负责世代菜单。LUKS 解密交给内核 initrd 而不是引导器，全盘加密下的冷启动因此快得多。
 (define %system-bootloader
   (bootloader-configuration
-                (bootloader limine-efi-removable-bootloader)
-                (targets '("/efi"))))
+    (bootloader limine-efi-removable-bootloader)
+    (targets '("/efi"))))

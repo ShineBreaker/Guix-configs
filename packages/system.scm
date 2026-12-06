@@ -7,58 +7,55 @@
 (use-modules (gnu packages))
 
 (define %system-packages
-  (append
-     (specifications->packages
-      '(;; 系统核心组件
-        "cryptsetup"
-        "dialog"
-        "ncurses"
-        "pinentry"
-        "rtkit"
-     
-        ;; 网络与连接
-        "bluez"
-        "curl"
-        "mihomo"
-        "netcat-openbsd"
-        "wget"
-     
-        ;; 桌面环境
-        "niri"
-        "xwayland-satellite"
-     
-        ;; 桌面服务
-        "brightnessctl"
-        "libsecret"
-        "power-profiles-daemon"
-        "poweralertd"
-        "trash-cli"
-     
-        ;; 字体
-        "font-sarasa-gothic-nerd-sc"
-     
-        ;; 命令行
-        "kitty"
-        "kitty:terminfo"
-     
-        "fastfetch-minimal"
-        "fish"
-        "git"
-        "ouch"
-        "stow"
-        "yazi"
-     
-        ;; 包管理器
-        "flatpak"
-        "flatpak-xdg-utils"
-     
-        ;; 工具
-        "7zip"
-        "gzip"
-        "libnotify"
-        "ntfs-3g"
-        "smartmontools"
-        "unrar"
-        "unzip"
-        "zip"))
-     %base-packages))
+  (append (specifications->packages '( ;; 工具
+                                       "7zip"
+                                      ;; 网络与连接
+                                      "bluez"
+                                      ;; 桌面服务
+                                      "brightnessctl"
+                                      ;; 系统核心组件
+                                      "cryptsetup"
+                                      "curl"
+
+                                      "dialog"
+                                      "fastfetch-minimal"
+                                      "fish"
+                                      ;; 包管理器
+                                      "flatpak"
+                                      "flatpak-xdg-utils"
+
+                                      ;; 字体
+                                      "font-sarasa-gothic-nerd-sc"
+                                      "git"
+
+                                      "gzip"
+                                      ;; 命令行
+                                      "kitty"
+                                      "kitty:terminfo"
+                                      "libnotify"
+                                      "libsecret"
+
+                                      "mihomo"
+
+                                      "ncurses"
+                                      "netcat-openbsd"
+
+                                      ;; 桌面环境
+                                      "niri"
+                                      "ntfs-3g"
+                                      "ouch"
+                                      "pinentry"
+                                      "power-profiles-daemon"
+                                      "poweralertd"
+
+                                      "rtkit"
+                                      "smartmontools"
+
+                                      "stow"
+                                      "trash-cli"
+                                      "unrar"
+                                      "unzip"
+                                      "wget"
+                                      "xwayland-satellite"
+                                      "yazi"
+                                      "zip")) %base-packages))

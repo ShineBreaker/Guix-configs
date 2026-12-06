@@ -33,20 +33,20 @@
                      "/files/kernel/redmibook-pro-16-2024.scm"))
 
 ;; —— 版本与源（升级只改 %cachyos-version 与 base32）——
-(define %cachyos-version "7.3.5-2")
+(define %cachyos-version
+  "7.3.5-2")
 
 (define %cachyos-origin
   (origin
-   (method url-fetch)
-   (uri (string-append
-         "https://github.com/CachyOS/linux/releases/download/cachyos-"
-         %cachyos-version "/cachyos-" %cachyos-version ".tar.gz"))
-   ;; 不用 (sha256 …) 兼容写法也不用 (content-hash bv sha256)：两者都靠
-   ;; syntax-case 的 sha256 字面量匹配，而本模块作用域里 (gcrypt hash) 的
-   ;; 同名绑定会让匹配失效；字符串单参形式的默认算法经卫生展开引入
-   ;; sha256，不受遮蔽影响
-   (hash (content-hash
-          "01rf14wk74nl5blly025q1s7ndirhdpkcwdb7f4awbq4w6css8mv"))))
+    (method url-fetch)
+    (uri (string-append
+          "https://github.com/CachyOS/linux/releases/download/cachyos-"
+          %cachyos-version "/cachyos-" %cachyos-version ".tar.gz"))
+    ;; 不用 (sha256 …) 兼容写法也不用 (content-hash bv sha256)：两者都靠
+    ;; syntax-case 的 sha256 字面量匹配，而本模块作用域里 (gcrypt hash) 的
+    ;; 同名绑定会让匹配失效；字符串单参形式的默认算法经卫生展开引入
+    ;; sha256，不受遮蔽影响
+    (hash (content-hash "01rf14wk74nl5blly025q1s7ndirhdpkcwdb7f4awbq4w6css8mv"))))
 
 ;; —— 通用桌面档（与设备无关，与 hako defconfig 强耦合）——
 (define %kernel-common-configs
@@ -173,20 +173,22 @@
 ;; 组装
 ;; 钉住在前、裁剪在后：modify-defconfig 同键后者胜，钉住优先于反选。hako defconfig 是发行档级硬件底座（BTRFS=y、NLS、NTSYNC、IWLWIFI、I915+XE、SOF 音频、KVM、VIRTIO）
 (define linux-cachyos
-  (let ([kernel
-         (customize-linux
-          #:name "linux-cachyos"
-          #:linux linux-7.2
-          #:source %cachyos-origin
-          #:defconfig (local-file
-                       (string-append (dirname (dirname (dirname (current-filename))))
-                                      "/files/kernel/defconfig-cachyos"))
-          #:configs (append %kernel-common-configs %machine-configs))])
+  (let ([kernel (customize-linux #:name "linux-cachyos"
+                                 #:linux linux-7.2
+                                 #:source %cachyos-origin
+                                 #:defconfig (local-file (string-append (dirname
+                                                                         (dirname
+                                                                          (dirname
+                                                                           (current-filename))))
+                                                          "/files/kernel/defconfig-cachyos"))
+                                 #:configs (append %kernel-common-configs
+                                                   %machine-configs))])
     (package
-     (inherit kernel)
-     (version %cachyos-version)
-     ;; 设备补丁叠加在源本身上：%cachyos-origin 不带补丁，故直接取
-     ;; machine 层的列表；换机后该列表为空列表，行为回到上游原样
-     (source (origin
-              (inherit (package-source kernel))
-              (patches %machine-patches))))))
+      (inherit kernel)
+      (version %cachyos-version)
+      ;; 设备补丁叠加在源本身上：%cachyos-origin 不带补丁，故直接取
+      ;; machine 层的列表；换机后该列表为空列表，行为回到上游原样
+      (source
+       (origin
+         (inherit (package-source kernel))
+         (patches %machine-patches))))))

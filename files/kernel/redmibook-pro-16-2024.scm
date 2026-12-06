@@ -107,13 +107,11 @@
 ;; 与 defconfig 同构、diff 友好；依赖不满足的连带符号若遗漏，
 ;; 构建期 verify-config 会点名报错，按提示补列即可。
 (define %machine-trim-configs
-  (filter (lambda (line) (not (string-null? line)))
-          (string-split
-           (call-with-input-file
-               (string-append (dirname (current-filename))
-                              "/redmibook-trim.kconfig")
-             get-string-all)
-           #\newline)))
+  (filter (lambda (line)
+            (not (string-null? line)))
+          (string-split (call-with-input-file (string-append (dirname (current-filename))
+                                               "/redmibook-trim.kconfig")
+                          get-string-all) #\newline)))
 
 ;; —— 本机片段：钉住在前、裁剪在后（同键后者胜，钉住优先）——
 (define %machine-configs
@@ -127,7 +125,5 @@
 ;; platform_profile_choices 仍宣称四档可用。补丁把 TYPEC 一并接受，
 ;; 电池供电的检查保持不动。换机时本列表为空即可，主文件无需改动。
 (define %machine-patches
-  (list
-   (local-file
-    (string-append (dirname (current-filename))
-                   "/patches/0001-platform-x86-bitland-mifs-wmi-allow-USB-C-supply.patch"))))
+  (list (local-file (string-append (dirname (current-filename))
+                     "/patches/0001-platform-x86-bitland-mifs-wmi-allow-USB-C-supply.patch"))))

@@ -39,68 +39,39 @@
 
 (define %system-home-service
   (list (service guix-home-service-type
-                    (list (list username %home)))))
+                 (list (list username %home)))))
 
 (define %system
   (operating-system
-   (initrd %system-initrd)
-   (firmware %system-firmware)
-   (kernel %system-kernel)
-   (kernel-arguments %system-kernel-arguments)
-   (kernel-loadable-modules %system-kernel-loadable-modules)
-   (timezone %timezone)
-   (host-name %host-name)
-   (locale %locale)
-   (users %system-users)
-   (bootloader %system-bootloader)
-   (mapped-devices %mapped-devices-config)
-   (file-systems %file-systems-config)
-   (swap-devices %swap-devices)
-   (packages %system-packages)
-   (services
-    (append
-     %system-console-services
-     %system-base-daemons
-     %system-nix-ld-service
-     %system-substitute-services
-     %system-udev-services
-     %system-tuned-service
-     %system-ppd-switch-service
-     %system-usb-autosuspend-udev
-     %system-networking-services
-     %system-dnsmasq-service
-     %system-virtualization-services
-     %system-static-networking
-     %system-virtlog-service
-     %system-waydroid-services
-     %system-kernel-modules-services
-     %system-sysctl-services
-     %system-pam-limits
-     %system-machine-id-service
-     %system-fs-services
-     %system-xdg-dirs-service
-     %system-trash-utab-service
-     %system-kanata-service
-     %system-desktop-modifications
-     %system-block-qq-hosts
-     %system-bluetooth-service
-     %system-earlyoom-service
-     %system-fingerprint-pam
-     %system-fingerprint-udev
-     %system-fprintd-service
-     %system-gamemode-service
-     %system-gvfs-service
-     %system-oo7-pam
-     %system-greetd-service
-     %system-hibernate-polkit
-     %system-mysql-service
-     %system-opentabletdriver-service
-     %system-rtkit-service
-     %system-sunshine-service
-     %system-thermald-service
-     %system-udisks-service
-     %system-home-service
-     ))
-   (name-service-switch %name-service-switch)))
+    (initrd %system-initrd)
+    (firmware %system-firmware)
+    (kernel %system-kernel)
+    (kernel-arguments %system-kernel-arguments)
+    (kernel-loadable-modules %system-kernel-loadable-modules)
+    (timezone %timezone)
+    (host-name %host-name)
+    (locale %locale)
+    (users %system-users)
+    (bootloader %system-bootloader)
+    (mapped-devices %mapped-devices-config)
+    (file-systems %file-systems-config)
+    (swap-devices %swap-devices)
+    (packages %system-packages)
+    (services
+     (append %system-console-services
+             %system-base-daemons
+             %system-core-services
+             %system-substitute-services
+             %system-hardware-services
+             %system-ppd-switch-service
+             %system-networking-services
+             %system-virtualization-services
+             %system-sysctl-services
+             %system-user-services
+             %system-fs-services
+             %system-desktop-modifications
+             %system-desktop-services
+             %system-home-service))
+    (name-service-switch %name-service-switch)))
 
 %system

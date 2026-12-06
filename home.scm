@@ -33,24 +33,16 @@
 ;; 装配：包集合顺序即 profile 顺序，服务集合顺序即 home 代际里的顺序。
 (define %home
   (home-environment
-   (packages
-    (append %home-desktop-packages
-            %home-terminal-packages
-            %home-devtools-packages
-            %home-user-packages
-            %home-custom-packages))
-   (services
-    (append %home-default-apps-services
-            %home-desktop-services
-            %home-essential-services
-            %home-tool-services
-            %home-neomacs-service
-            %home-dotfiles-services
-            %home-dotfiles-links
-            %home-file-extras
-            %home-environment-variables
-            %home-telemetry-service
-            %home-font-services
-            %base-home-services))))
+    (packages (append %home-desktop-packages %home-terminal-packages
+                      %home-devtools-packages %home-user-packages
+                      %home-custom-packages))
+    (services
+     (append %home-default-apps-services
+             %home-desktop-services
+             %home-tool-services
+             %home-dotfiles-services
+             %home-file-extras
+             %home-font-services
+             %base-home-services))))
 
 %home
