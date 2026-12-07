@@ -89,7 +89,7 @@ PY
 | mutable/AGENTS.md |          12,088 |                         7,306 |
 | source/AGENTS.md  |           8,873 |                         6,305 |
 
-搬出去的内容落在 `docs/systems/dsh/`、`docs/systems/source-mechanisms.md`、`docs/scripts/agents/new-pnpm-agent.md`、`docs/scripts/repo/stow.md`。
+搬出去的内容落在 `docs/systems/dsh/`、`docs/systems/system-mechanisms.md`、`docs/scripts/agents/new-pnpm-agent.md`、`docs/scripts/repo/stow.md`。
 
 ## 7. 已知边界
 
