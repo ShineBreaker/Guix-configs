@@ -9,9 +9,7 @@
              (blue states)
              (blue types)
              (blue types blueprint)
-             (blue types buildable)
              (blue types command)
-             (blue types testable)
              (blue subprocess)
              (guix utils)
              (guix build utils)
@@ -33,11 +31,9 @@
 
 (define %repo-root    (getcwd))
 (define %home-dir     (getenv "HOME"))
-(define %config-org   (string-append %repo-root "/source/config.org")) ; 唯一 Org 源
-(define %tmp-dir      (string-append %repo-root "/tmp"))           ; tangle 中间产物
-(define %config-scm   (string-append %tmp-dir "/config.scm"))      ; tangle 产物
-(define %channel-scm  (string-append %repo-root "/source/channel.scm"))  ; 频道定义（可变分支）
-(define %channel-lock (string-append %repo-root "/source/channel.lock")) ; 频道锁（固定 commit）
+(define %tmp-dir      (string-append %repo-root "/tmp"))           ; update-channels.scm 等中间产物
+(define %channel-scm  (string-append %repo-root "/channels.scm"))        ; 频道定义（可变分支）
+(define %channel-lock (string-append %repo-root "/channel.lock"))        ; 频道锁（固定 commit）
 (define %stow-dir     (string-append %repo-root "/dotfiles/mutable"))
 (define %tools-dir    (string-append %repo-root "/tools"))         ; 外置脚本与 elisp
 
@@ -57,7 +53,7 @@
      (format #t "\t[预演]\t~a ~{~a ~}~%" program args)]))
 
 ;; 唯一允许启动子进程的地方：`blue --dry-run' 时默认只打印不执行；
-;; #:real? #t 是逃生口（tangle、括号检查等 dry-run 下也必须真跑）。
+;; #:real? #t 是逃生口（gen-partial 等 dry-run 下也必须真跑）。
 (define* (%run command #:key real?)
   (if (and (dry-build?) (not real?))
       (begin (%print-preview command) #t)
@@ -94,17 +90,10 @@
   (let ([command (%guix-command args)])
     (%run (if sudo? (cons "sudo" command) command))))
 
-;; 用 emacs-minimal 跑 emacs。unset 五个 EMACS* 变量：blue 可能运行在
-;; 用户 emacs 的环境里，这些变量会干扰新进程的 load-path / data。
-(define (%emacs-command args)
-  `("env"
-    "-u" "EMACSLOADPATH" "-u" "EMACSDATA" "-u" "EMACSDOC"
-    "-u" "EMACSPATH" "-u" "INSIDE_EMACS"
-    ,@(%guix-command `("shell" "emacs-minimal" "--" "emacs" ,@args))))
 
 ;;; --- §2 文件与管道 I/O ---
 
-;; rename 覆盖保证目标绝不停留在"写一半"；config.org / channel.lock 等关键文件用它。
+;; rename 覆盖保证目标绝不停留在"写一半"；structor 重写 AGENTS.md 用它。
 (define (%write-file-atomically file thunk)
   (let* ([template (string-append file ".XXXXXX")]
          [port (mkstemp! template)])
@@ -139,280 +128,9 @@
                          (format #f "命令执行失败 (~a): ~a" status command)))
     lines))
 
-;; 整体读 stdout，退出码非 0 视为失败；失败时把已捕获输出转发到 stderr
-;; （elisp 的 [ERROR] 等诊断会随之可见），再按子进程退出码终止。
-(define (%pipe->string command)
-  (let* ([pipe (open-input-pipe command)]
-         [content (get-string-all pipe)]
-         [status (status:exit-val (close-pipe pipe))])
-    (unless (zero? status)
-      (unless (string-null? content)
-        (format (current-error-port) "~a" content))
-      (%subprocess-fail! status
-                         (format #f "命令执行失败 (~a): ~a" status command)))
-    content))
 
-;;; --- §3 括号平衡检查 ---
-;; 手写词法扫描而非 guix read：config.org 的块含读取器宏（unquote 等），
-;; read 报错定位差。已知限制：字符串未闭合不会单独报错（emergency-blue
-;; 的 awk 移植版额外覆盖，见 docs/operations/emergency-blue.md §关键约束）。
 
-;; 返回 #(paren-open paren-close bracket-open bracket-close mismatch?)；
-;; 栈记录开括号类型，闭括号须与栈顶同类（[ 配 ) 算错）。
-(define (count-parens port)
-  (let loop ([char (read-char port)]
-             [popen 0] [pclose 0]
-             [bopen 0] [bclose 0]
-             [stack '()]               ; 'paren 或 'bracket
-             [mismatch? #f])
-    (cond
-     [mismatch?
-      (vector popen pclose bopen bclose #t)]
-     [(eof-object? char)
-      (vector popen pclose bopen bclose #f)]
-     [(eq? char #\()
-      (loop (read-char port) (+ popen 1) pclose bopen bclose
-            (cons 'paren stack) #f)]
-     [(eq? char #\))
-      (match stack
-        [('paren . rest)
-         (loop (read-char port) popen (+ pclose 1) bopen bclose rest #f)]
-        [_
-         ;; 栈顶不是圆括号（空栈或栈顶是方括号）→ 类型错配
-         (vector popen pclose bopen bclose #t)])]
-     [(eq? char #\[)
-      (loop (read-char port) popen pclose (+ bopen 1) bclose
-            (cons 'bracket stack) #f)]
-     [(eq? char #\])
-      (match stack
-        [('bracket . rest)
-         (loop (read-char port) popen pclose bopen (+ bclose 1) rest #f)]
-        [_
-         (vector popen pclose bopen bclose #t)])]
-     ;; 双引号字符串：读到下一个未转义的 " 为止
-     [(eq? char #\")
-      (let skip-string ([c (read-char port)])
-        (cond
-         [(eof-object? c)
-          (vector popen pclose bopen bclose mismatch?)]
-         [(eq? c #\") (loop (read-char port) popen pclose bopen bclose
-                            stack mismatch?)]
-         [(eq? c #\\) (read-char port) (skip-string (read-char port))]
-         [else (skip-string (read-char port))]))]
-     ;; 分号行注释：读到行尾
-     [(eq? char #\;)
-      (let skip-comment ([c (read-char port)])
-        (cond
-         [(eof-object? c)
-          (vector popen pclose bopen bclose mismatch?)]
-         [(eq? c #\newline) (loop (read-char port) popen pclose bopen bclose
-                                  stack mismatch?)]
-         [else (skip-comment (read-char port))]))]
-     [else (loop (read-char port) popen pclose bopen bclose
-                 stack mismatch?)])))
-
-;; 逐块检查与整文件兜底共用这一报告出口；label 为路径或"块 <名>"。
-(define (%report-parens label port)
-  (match (count-parens port)
-    [#(popen pclose bopen bclose mismatch?)
-     (cond
-      [mismatch?
-       (format (current-error-port)
-               "[ERROR] ~a: 括号类型错配 ([配) 或 (配])~%" label)
-       #f]
-      [(and (= popen pclose) (= bopen bclose))
-       (format #t "[OK] ~a: ( ~a 对 ) + [ ~a 对 ]~%" label popen bopen)
-       #t]
-      [else
-       (format (current-error-port)
-               "[ERROR] ~a: 不平衡 ( open=~a close=~a ) [ open=~a close=~a ]~%"
-               label popen pclose bopen bclose)
-       #f])]))
-
-(define (check-paren-balance file)
-  (call-with-input-file file (cut %report-parens file <>)))
-
-;;; --- §4 存档 Org 的构建与块解析 ---
-;; 两个 blue 类接进内建命令：<org-config> → `blue build` 触发 tangle；
-;; <paren-check> → `blue check` 逐块括号检查（不 tangle，定位到块名）。
-;; 块编辑 elisp 外置在 tools/block-*.el，输出协议见 docs/scripts/repo/org-block-tools.md。
-
-(define-blue-class <org-config>
-  (inherit <buildable>)
-  (constructor org-config)
-  (predicate org-config?))
-
-(define-blue-class <paren-check>
-  (inherit <testable>)
-  (constructor paren-check)
-  (predicate paren-check?))
-
-;; #:real? #t：dry-run 下也必须真跑，否则没法验证括号。
-(define (%tangle-file org-file)
-  (%run (%emacs-command
-         `("--quick" "--batch" "-l" "org"
-           "--eval" "(require 'ob-tangle)"
-           "--eval" ,(format #f "(org-babel-tangle-file ~s)" org-file)))
-        #:real? #t))
-
-;; `blue build` 触发时对每个 buildable 调 ask-build-manifest 拿构建动作。
-(define-blue-method (ask-build-manifest (this <org-config>)
-                                        (inputs <list>)
-                                        (output <string>))
-  (let ([input (first inputs)])
-    (make-build-manifest
-     (string-append "编织\t" output)
-     (lambda ()
-       (mkdir-p (dirname output))
-       (%tangle-file input)))))
-
-(define-blue-method (ask-build-manifest (this <paren-check>)
-                                        (inputs <list>)
-                                        (output <string>))
-  (make-build-manifest
-   (string-append "检查\t" %config-org)
-   (lambda ()
-     (unless (%check-config-blocks)
-       (error "括号平衡检查失败"))
-     (mkdir-p (dirname output))
-     (call-with-output-file output
-       (lambda (port)
-         (format port "已检查 ~a~%" %config-org))))))
-
-(define %config-buildable
-  (org-config
-   (inputs '("source/config.org"))
-   (outputs '("tmp/config.scm"))))
-
-(define %config-check
-  (paren-check
-   (inputs '())                                  ; 不依赖 tangle，直接解析 config.org
-   (outputs '("tmp/config.scm.check"))))         ; 仅作占位标记
-
-;; extra-args 成为脚本的 command-line-args-left，返回脚本 stdout。
-(define (%run-elisp name . extra-args)
-  (%pipe->string
-   (%shell-command
-    (%emacs-command
-     `("--quick" "--batch" "--script"
-       ,(string-append %tools-dir "/" name ".el")
-       ,%config-org ,@extra-args)))))
-
-;; block-list.el 的 >>> / <<< 记录协议见 docs/scripts/repo/org-block-tools.md，勿改。
-(define %block-header-re
-  (make-regexp "^>>>name=([^[:space:]]+)\tlang=([^[:space:]]+)\tnoweb=(.+)$"))
-
-(define (%extract-all-blocks)
-  (let loop ([lines (string-split (%run-elisp "block-list") #\newline)]
-             [current #f]            ; 当前记录的 (name lang noweb)
-             [body '()]              ; body 行累积（逆序）
-             [blocks '()])
-    (match lines
-      [() (reverse blocks)]
-      [(line . rest)
-       (cond
-        [(regexp-exec %block-header-re line)
-         => (lambda (m)
-              (loop rest
-                    (map (cut match:substring m <>) '(1 2 3))
-                    '() blocks))]
-        [(string=? line "<<<")
-         (loop rest #f '()
-               (if current
-                   (cons (append current
-                                 (list (string-join (reverse body) "\n")))
-                         blocks)
-                   blocks))]
-        ;; 记录外的行（分隔符之间不属于任何块）丢弃
-        [else
-         (loop rest current
-               (if current (cons line body) body)
-               blocks)])])))
-
-;; 单块检查：只查 scheme 块（fish/bash 是嵌在 scheme 字符串里的内容）。
-;; main 块也查——<<ref>> 占位本身括号平衡，能抓 main 自身的括号错。
-(define (%check-block-parens block)
-  (match block
-    [(name lang _ body)
-     (if (string=? lang "scheme")
-         (call-with-input-string body
-           (cut %report-parens (format #f "块 ~a" name) <>))
-         (begin
-           (format #t "[SKIP] 块 ~a (~a)~%" name lang)
-           #t))]))
-
-(define %peripheral-scm-files
-  (map (cut string-append %repo-root "/" <>)
-       '("source/channel.scm" "source/information.scm" "source/manifest.scm")))
-
-;;; --- noweb 引用闭合检查 ---
-;; org-babel 对无法解析的 <<ref>> 不报错，而是静默丢弃——配置会“少一块”
-;; 却照样构建成功（dsh-web-service 就是这样丢的，模块包退役后 main 里的
-;; 引用和文档没同步）。这里把每个块里的引用与已定义块名对表，悬空即失败。
-
-;; 引用名只含块名允许的字面字符：字母数字、连字符、下划线与点。
-;; 排除空格既防 shell heredoc（<<EOF >> file 里 EOF >> 被误切出）误报，
-;; 也与 org 实际的引用命名惯例一致。
-(define %noweb-ref-re (make-regexp "<<([-a-zA-Z0-9_.]+)>>"))
-
-(define (%noweb-refs body)
-  (let loop ([start 0] [acc '()])
-    (let ([m (regexp-exec %noweb-ref-re body start)])
-      (if m
-          (loop (match:end m 0) (cons (match:substring m 1) acc))
-          (reverse acc)))))
-
-(define (%check-noweb-refs blocks)
-  (let ([names (map car blocks)])
-    (let loop ([left blocks] [ok? #t])
-      (match left
-        [() ok?]
-        [((name lang noweb body) . rest)
-         ;; noweb 展开对所有语言生效：shell/fish/conf 块写错 <<ref>> 同样
-         ;; 被 org 静默丢弃，不能只查 scheme 块。
-         (let* ([enabled? (not (string=? noweb "no"))]
-                [missing (if enabled?
-                             (delete-duplicates
-                              (filter (lambda (ref) (not (member ref names)))
-                                      (%noweb-refs body)))
-                             '())])
-           (for-each
-            (lambda (ref)
-              (format (current-error-port)
-                      "[ERROR] 块 ~a 引用了未定义的 noweb 引用 <<~a>>~%"
-                      name ref))
-            missing)
-           (loop rest (and ok? (null? missing))))]))))
-
-;; 失败不立即中止——跑完全部块与周边文件，让用户一次看到所有错误。
-(define (%check-config-blocks)
-  (let* ([blocks (%extract-all-blocks)]
-         [results (append (map %check-block-parens blocks)
-                          (list (%check-noweb-refs blocks))
-                          (map (lambda (file)
-                                 (if (file-exists? file)
-                                     (check-paren-balance file)
-                                     (begin
-                                       (format (current-error-port)
-                                               "[ERROR] 文件不存在: ~a~%" file)
-                                       #f)))
-                               %peripheral-scm-files))]
-         [ok? (every identity results)]
-         [scheme-count (length (filter (lambda (b) (string=? (cadr b) "scheme"))
-                                       blocks))])
-    (if ok?
-        (format #t "[OK] 全部通过: ~a 个 scheme 块 + ~a 个周边文件~%"
-                scheme-count (length %peripheral-scm-files))
-        (format (current-error-port) "[FAIL] 括号检查未通过~%"))
-    ok?))
-
-;; 存档编辑命令单独使用 tangle，不参与部署。
-
-(define (tangle-config)
-  (mkdir-p %tmp-dir)
-  (%tangle-file %config-org))
-
-;;; --- §5 密钥扫描（secret-scan 命令） ---
+;;; --- §3 密钥扫描（secret-scan 命令） ---
 ;; grep 命中=疑似，人工判断；默认找到即 error（CI 卡点），
 ;; GUIX_SECRET_SCAN_FAIL_ON_FIND=0 则只警告。
 
@@ -504,7 +222,7 @@
       (format #t "[WARN] 密钥扫描: 发现 ~a 处疑似密钥~%" found)
       #t])))
 
-;;; --- §6 目录树生成器（structor 命令） ---
+;;; --- §4 目录树生成器（structor 命令） ---
 ;; 标记对 `<!-- structor:begin depth=N -->' / `<!-- /structor -->' 之间的
 ;; 内容由本节生成。可见性 = `git ls-files' 驱动（.gitignore 与 submodule
 ;; 自动正确）；规则细节见 docs/scripts/repo/blueprint.md。
@@ -666,7 +384,7 @@
                  (format #t " 跳过 ~a（无 structor 标记）~%" rel-path)))))))
    targets))
 
-;;; --- §7 GNU Stow 包装（stow / stow-all 命令） ---
+;;; --- §5 GNU Stow 包装（stow / stow-all 命令） ---
 ;; dotfiles/mutable/ 用 GNU Stow 直链到仓库源（改源即生效）。
 ;; 包身份与行为由标记文件显式声明：.stow-package 声明"这是一个包"
 ;; （stow-all 枚举依据），.stow-folding 按包 opt-in 整目录折叠；
@@ -770,7 +488,7 @@
       [(pkg . rest)
        (loop rest mode (append packages (list pkg)))])))
 
-;;; --- §8 命令定义 ---
+;;; --- §6 命令定义 ---
 ;; 每条命令：(define-command (xxx-command arguments)
 ;;            ((invoke "xxx") (category 'cat) (synopsis "...") (help "..."))
 ;;            <body>)
@@ -808,15 +526,8 @@
   ((invoke "prebuild")
    (category 'deployment)
    (synopsis "只构建系统，不激活")
-   (help "构建 config.scm；失败最多尝试 5 次，间隔 30 秒。"))
-  (let loop ([attempt 1])
-    (let ([rc (%run/soft (%apply-command "build") #:real? #t)])
-      (cond [(and rc (zero? rc)) #t]
-            [(and rc (< rc 128) (< attempt 5) (not (dry-build?)))
-             (format (current-error-port) "第 ~a 次构建失败（~a），30 秒后重试。~%" attempt rc)
-             (sleep 30)
-             (loop (+ attempt 1))]
-            [else (%subprocess-fail! rc "预构建失败")]))))
+   (help "构建 config.scm；构建重试由 apply.scm 负责（最多 5 次，间隔 30 秒）。"))
+  (%run (%apply-command "build") #:real? #t))
 
 (define-command (home-command arguments)
   ((invoke "home")
@@ -878,74 +589,6 @@
                  ,iso-path ,scm "--image-type=iso9660"))))
     (images-from-arguments arguments))))
 
-;;; ---------- 编辑 ----------
-
-;; 块名允许字母/数字/连字符/下划线/点号：block-show 的 name 拼进输出路径、
-;; block-replace 的 name 交给 elisp。斜杠与空白会构成路径穿越 / 匹配注入面，
-;; 因此仍被拒；单独的 `.` 不含路径分隔符，是安全的（真实块名如
-;; 50-hibernate.rules 需要它）。
-(define (%valid-block-name? name)
-  (and (string? name) (not (string-null? name))
-       (string-every (lambda (c)
-                       (or (char-alphabetic? c) (char-numeric? c)
-                           (memv c '(#\- #\_ #\.))))
-                     name)))
-
-;; 输出文件前两行是 lang/noweb 标记，第三行起是 body（协议见 org-block-tools.md）。
-(define-command (block-show-command arguments)
-  ((invoke "block-show")
-   (category 'editing)
-   (synopsis "提取指定名称的 Org 源代码块")
-   (help "BLOCK
-从 source/config.org 提取 BLOCK 到 tmp/block-BLOCK.scm 并打印路径。"))
-  (match arguments
-    [(name)
-     (unless (%valid-block-name? name)
-       (error "block name 只允许字母/数字/-/_：" name))
-     (mkdir-p %tmp-dir)
-     (let* ([content (%run-elisp "block-extract" name)]
-            [out-file (string-append %tmp-dir "/block-" name ".scm")])
-       (call-with-output-file out-file
-         (lambda (port) (display content port)))
-       (format #t "~a~%" out-file))]
-    [_ (error "usage: blue block-show BLOCK")]))
-
-;; 原子写回 config.org；scheme 块自动跑 tangle+括号检查验证。
-(define-command (block-replace-command arguments)
-  ((invoke "block-replace")
-   (category 'editing)
-   (synopsis "替换指定名称的 Org 源代码块")
-   (help "BLOCK BODY-FILE
-用 BODY-FILE 替换 source/config.org 中的 BLOCK。替换后自动验证 Scheme 代码块。"))
-  (match arguments
-    [(name body-file)
-     (unless (%valid-block-name? name)
-       (error "block name 只允许字母/数字/-/_：" name))
-     ;; 真实写 source/config.org：dry-run 承诺不写入，这里短路而不是
-     ;; 半途留下产物
-     (when (dry-build?)
-       (error "block-replace 会写入 source/config.org，dry-run 模式下禁用"))
-     (mkdir-p %tmp-dir)
-     (let* ([out-org (string-append %tmp-dir "/config.org.new")]
-            [output (%run-elisp "block-replace" name body-file out-org)]
-            [lang (if (string-prefix? "lang=" output)
-                      (string-trim-both (substring output 5))
-                      "")])
-       (%write-file-atomically
-        %config-org
-        (lambda (port)
-          (display (call-with-input-file out-org get-string-all) port)))
-       (if (string=? lang "scheme")
-           (begin
-             (tangle-config)
-             (unless (check-paren-balance %config-scm)
-               (error "block-replace 验证失败；请用 git 检查/还原 source/config.org"))
-             (false-if-exception (delete-file-recursively %tmp-dir))
-             (format #t "[OK] 代码块 ~a 已替换并验证~%" name))
-           (begin
-             (false-if-exception (delete-file-recursively %tmp-dir))
-             (format #t "[OK] 代码块 ~a（~a）已替换~%" name lang))))]
-    [_ (error "usage: blue block-replace BLOCK BODY-FILE")]))
 
 ;;; ---------- Guix 频道 ----------
 
@@ -953,7 +596,7 @@
   ((invoke "pull")
    (category 'guix)
    (synopsis "通过锁定频道执行 guix pull")
-   (help "以 source/channel.lock 为频道清单执行 guix pull，把用户 profile
+   (help "以 channel.lock 为频道清单执行 guix pull，把用户 profile
 （~/.config/guix/current）对齐到仓库锁定的频道 commit。
 显式传 --channels 而不依赖 /etc/guix/channels.scm：后者由系统 reconfigure
 从 lock 生成，blue update 刷新 lock 后到下次 rebuild 之前一直是旧 pin。"))
@@ -1044,56 +687,14 @@
      (format #f "build(channel.lock): pin ~a at ~a"
              name (substring commit 0 (min 8 (string-length commit))))]))
 
-;; 频道刷新要逐个 fetch 频道仓库；单次 git 失败（guix 报 git-cli-error，退出码
-;; 128）会让整次 update 白跑，故失败后按 %update-retry-delay 秒重试。
-(define %update-attempts 3)
-(define %update-retry-delay 30)
-
-;; 跑一次 describe：管道的 stdout 是 `guix describe --format=channels' 的频道
-;; 清单，stderr 直通、进度照常显示。返回 (cons 退出码 清单)，重试由调用方决定。
-(define (%describe-once command)
-  (let* ([pipe (open-input-pipe command)]
-         [content (get-string-all pipe)])
-    (cons (status:exit-val (close-pipe pipe)) content)))
-
-(define (%describe-channels command)
-  (let loop ([attempt 1])
-    (let* ([result (%describe-once command)]
-           [status (car result)])
-      (cond
-       [(zero? status) (cdr result)]
-       [(< attempt %update-attempts)
-        (format (current-error-port)
-                "[warn] 频道刷新第 ~a 次失败（退出码 ~a），~a 秒后重试~%"
-                attempt status %update-retry-delay)
-        (sleep %update-retry-delay)
-        (loop (+ attempt 1))]
-       [else
-        (unless (string-null? (cdr result))
-          (format (current-error-port) "~a" (cdr result)))
-        (%subprocess-fail!
-         status
-         (format #f "频道刷新失败（退出码 ~a，已尝试 ~a 次）：channel.lock 未改动，检查网络或代理后重跑 blue update"
-                 status %update-attempts))]))))
-
-;; guix 侧更新：用可变频道定义跑 guix describe，结果原子写回 channel.lock。
-;; dry-run 仅预演、不写 channel.lock：describe 是捕获 stdout 的管道命令，
-;; 不走 %run 短路，必须在此手动短路。
+;; guix 侧更新：刷新与原子写委派 apply.scm update（重试、原子写在它内部），
+;; 这里只负责挑 channels 输入并在成功后提交锁。
 (define (%update-guix target)
-  (let* ([channels-file (if (eq? target 'all)
+  (let ([channels-file (if (eq? target 'all)
                             %channel-scm
-                            (%partial-channels-file (car target) (cdr target)))]
-         [describe (%guix-command '("describe" "--format=channels")
-                                  #:channels channels-file)])
-    (if (dry-build?)
-        (%print-preview describe)
-        (begin
-          ;; 首次刷新要为最新频道构建 Guix，解析与下载阶段可能数分钟无输出。
-          (format #t "正在刷新频道（最新频道版本的 Guix 需先构建或下载，可能数分钟）~%")
-          (let ([content (%describe-channels (%shell-command describe))])
-            (%write-file-atomically %channel-lock
-                                    (lambda (port) (display content port)))))))
-  (%commit-lock %channel-lock (%lock-commit-message target)))
+                            (%partial-channels-file (car target) (cdr target)))])
+    (%run (%apply-command "update" channels-file) #:real? #t)
+    (%commit-lock %channel-lock (%lock-commit-message target))))
 
 (define-command (update-command arguments)
   ((invoke "update")
@@ -1415,7 +1016,7 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
 子模块与 agent skills）。.org 只跑标点一级，prettier 不认 org。
 
   blue format                处理全部文档
-  blue format source/README  只处理指定文件
+  blue format README.org  只处理指定文件
   blue --dry-run format      仅预演打印，不执行脚本
   blue format --check        只报告待处理项，有改动退出 1"))
   (%run `("bash" ,(string-append %tools-dir "/doc-format.sh") ,@arguments)))
@@ -1618,7 +1219,6 @@ folding 控制:
 (define %command-categories
   `(("部署 (deployment)" ,rebuild-command ,prebuild-command ,home-command
      ,init-command ,build-iso-command)
-    ("编辑 (editing)" ,block-show-command ,block-replace-command)
     ("Guix 频道 (guix)" ,pull-command ,update-command)
     ("子模块 (submodule)" ,sub-update-command ,sub-push-command ,push-command)
     ("维护 (maintenance)" ,clean-artifacts-command
@@ -1640,9 +1240,7 @@ folding 控制:
   (format #t "~%共 ~a 条。详细帮助：blue help <命令名>~%"
           (length (concatenate (map cdr %command-categories)))))
 
-;;; --- §9 入口点：注册给 blue 框架 ---
+;;; --- §7 入口点：注册给 blue 框架 ---
 
 (blueprint
- (buildables (list %config-buildable))
- (testables (list %config-check))
  (commands (concatenate (map cdr %command-categories))))
