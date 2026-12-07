@@ -11,7 +11,7 @@
              (gnu packages guile))
 
 ;; /tmp 清理
-;; /tmp 挂在持久化 Btrfs 子卷上（避免超大临时文件撑爆内存 tmpfs），每次开机主动清空历史残留。清理后在 /run/cleanup-tmp-done 写标记，运行期 reconfigure 不会误删正在使用的临时文件；cleanup-/tmp-prereq 把它注入 user-processes 依赖链，保证任何用户服务启动前 /tmp 已清空并设好 1777 粘滞位。
+;; /tmp 挂在持久化 Btrfs 子卷上（避免超大临时文件撑爆内存 tmpfs），每次开机主动清空历史残留。start 以进程内 lambda 同步执行清理脚本，user-processes 会等它完成，因此任何用户服务启动前 /tmp 已清空并设好 1777；清理后在 /run/cleanup-tmp-done 写标记，运行期 reconfigure 不会重复清理。脚本同时补建 /tmp/.X11-unix，因为 x11-socket-directory 与本服务并行，先建好的目录可能被清掉。
 (define %system-fs-services
   (list (simple-service 'cleanup-/tmp shepherd-root-service-type
                         (list (shepherd-service (provision (list 'cleanup-/tmp))
@@ -21,20 +21,16 @@
                                                 (one-shot? #t)
                                                 (auto-start? #t)
                                                 (respawn? #t)
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$(file-append
-                                                                   guile-3.0
-                                                                   "/bin/guile")
-                                                           "--no-auto-compile"
-                                                           #$(local-file
-                                                              "../../files/scripts/cleanup-tmp")
-                                                           #$(file-append
-                                                              findutils
-                                                              "/bin/find"))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/cleanup-tmp.log"))
+                                                (start #~(lambda _
+                                                          (zero? (system* #$(file-append
+                                                                             guile-3.0
+                                                                             "/bin/guile")
+                                                                          "--no-auto-compile"
+                                                                          #$(local-file
+                                                                             "../../files/scripts/cleanup-tmp")
+                                                                          #$(file-append
+                                                                             findutils
+                                                                             "/bin/find")))))
                                                 (stop #~(const #f)))))
 
         (simple-service 'cleanup-/tmp-prereq user-processes-service-type

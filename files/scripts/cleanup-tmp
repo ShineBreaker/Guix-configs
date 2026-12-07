@@ -1,10 +1,14 @@
 ;;; cleanup-tmp — 每次开机清空 /tmp 并写完成标记。
-;;; find 可执行文件路径由 shepherd 服务的 argv 传入；逻辑与原内嵌 lambda 相同。
+;;; 由 shepherd 在 user-processes 之前同步执行；find 路径由服务的 argv 传入。
 (define find-bin (if (> (length (command-line)) 1) (cadr (command-line)) "find"))
 
 (unless (file-exists? "/run/cleanup-tmp-done")
   (false-if-exception
    (system* find-bin "/tmp" "-mindepth" "1" "-delete"))
+  ;; x11-socket-directory 与本服务都只依赖 file-systems，可能先建好
+  ;; /tmp/.X11-unix 再被上面的删除清掉；补建目录，保证 Xwayland 启动前存在。
+  (false-if-exception (mkdir "/tmp/.X11-unix"))
+  (false-if-exception (chmod "/tmp/.X11-unix" #o1777))
   (chmod "/tmp" #o1777)
   (call-with-output-file "/run/cleanup-tmp-done"
     (lambda (port)
