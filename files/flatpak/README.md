@@ -5,7 +5,7 @@
 
 `apps.list` 记录本机全部用户级 flatpak 应用，`21` 个，全部来自 `flathub`。新机按清单逐条安装即可复刻应用层。本目录不参与部署：未被 `home-files-service-type` 登记，也不含 `$$bin/foo$$` 占位符，它是清单与说明的存档位。
 
-系统侧的 flatpak 本体由 `source/config.org` 的包清单提供（`flatpak`、`flatpak-xdg-utils`），本目录只管应用层。
+系统侧的 flatpak 本体由 `packages/system.scm` 提供（`flatpak`、`flatpak-xdg-utils`），本目录只管应用层。
 
 ## 清单范围
 
@@ -20,7 +20,7 @@
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://mirror.sjtu.edu.cn/flathub/
-grep -vE '^(#|$)' source/files/flatpak/apps.list | xargs flatpak install --user -y flathub
+grep -vE '^(#|$)' files/flatpak/apps.list | xargs flatpak install --user -y flathub
 ```
 
 - remote 必须显式加 `--user`：本机 21 个应用都在 user 安装，系统安装（`/var/lib/flatpak`）是空的。

@@ -11,7 +11,7 @@ tty3-6 由安装器自动登录 root 救援 shell（Ctrl-Alt-F3 切换，Ctrl-Al
 救砖（修复本机已装的 Guix 系统）
 ------------------------------
   # 先接入自己的完整配置仓库，让救援工具读取该机器的拓扑：
-  export INFO_SCM=/你的配置仓库/source/information.scm
+  export INFO_SCM=/你的配置仓库/information.scm
   rescue-chroot.sh status               # 查看解锁/挂载状态（只读）
   rescue-chroot.sh mount /mnt           # 解密 LUKS + 挂全部子卷（默认 dry-run，确认后执行）
   rescue-chroot.sh chroot /mnt          # 进 chroot 修系统

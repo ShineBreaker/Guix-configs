@@ -8,7 +8,7 @@
 #
 # 装机命令（新机先注册 remote 再按清单安装，说明见同目录 README.md）：
 #   flatpak remote-add --user --if-not-exists flathub https://mirror.sjtu.edu.cn/flathub/
-#   grep -vE '^(#|$)' source/files/flatpak/apps.list | xargs flatpak install --user -y flathub
+#   grep -vE '^(#|$)' files/flatpak/apps.list | xargs flatpak install --user -y flathub
 #
 # 分组固定、组内按 app id 字母序，便于 diff。
 
