@@ -11,9 +11,6 @@
 ;;; tools/rescue-chroot.sh、tools/provision-check.sh 与 tools/linux-setup 以
 ;;; 文本正则解析，必须保持字面 define，不得改为函数求值。
 
-;; 单独 load 本文件时（不经 config.org 的 modules 块）补上档案定义。
-(unless (defined? 'machine-ref)
-  (load (string-append (dirname (current-filename)) "/machines.scm")))
 
 (use-modules (guix channels))
 
