@@ -6,7 +6,7 @@
 写在下面的 TITLES 表里，脚本不做机械截断。合并折行时中文之间不补空格（原折行
 不是词边界），西文词际保留一个空格。
 
-扫描范围：lib/**/*.scm、source/**/*.scm 与根的 config.scm / home.scm / apply.scm。
+扫描范围：lib/**/*.scm 与根的 config.scm / home.scm / apply.scm / information.scm。
 blueprint.scm、iso/、machines/、dotfiles/、tools/ 不在范围内。只处理顶格（行首无
 缩进）的块——只有顶格块是顶层 define 的卡片文档；let 体内的缩进注释属于实现说明。
 
@@ -25,8 +25,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHECKLIST = Path("docs/migration/doc-comment-checklist.md")
 
-TARGET_GLOBS = ("lib/**/*.scm", "source/**/*.scm")
-TARGET_FILES = ("config.scm", "home.scm", "apply.scm")
+TARGET_GLOBS = ("lib/**/*.scm",)
+TARGET_FILES = ("config.scm", "home.scm", "apply.scm", "information.scm")
 EXCLUDED_PREFIXES = ("blueprint.scm", "iso/", "machines/", "dotfiles/", "tools/")
 
 DEFINE_RE = re.compile(r"^\(define(?:-public|-syntax)?\s+\(?([^\s()]+)")
@@ -65,7 +65,7 @@ TITLES: dict[tuple[str, str], str] = {
 # 标题，正文只合并横幅之后的行。
 BANNERS: set[tuple[str, str]] = {
     ("lib/shared/linux-cachyos.scm", "linux-cachyos"),
-    ("source/information.scm", "%luks-uuid"),
+    ("information.scm", "%luks-uuid"),
 }
 
 
@@ -283,7 +283,7 @@ def write_checklist(entries: list[dict], untouched: int) -> None:
             "",
             "## 标题待定",
             "",
-            "`source/information.scm` 的横幅按约定保留原文做标题，长度超出 2-8 字的常规范围；如需缩短，改脚本 `TITLES` 表里对应项后重跑。",
+            "`information.scm` 的横幅按约定保留原文做标题，长度超出 2-8 字的常规范围；如需缩短，改脚本 `TITLES` 表里对应项后重跑。",
             "",
         ]
     )
