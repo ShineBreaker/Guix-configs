@@ -67,7 +67,7 @@
              %system-networking-services
              %system-virtualization-services
              %system-sysctl-services
-             %system-user-services
+             %system-security-services
              %system-fs-services
              %system-desktop-modifications
              %system-desktop-services

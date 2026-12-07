@@ -23,7 +23,7 @@
                   (define '%system-virtualization-services)
                   (title (zh-CN "虚拟化")))
         (services (file "lib/system/users.scm")
-                  (define '%system-user-services)
+                  (define '%system-security-services)
                   (title (zh-CN "PAM 与账户服务")))
         (services (file "lib/system/substitutes.scm")
                   (define '%system-substitute-services)

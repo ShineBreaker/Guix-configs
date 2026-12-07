@@ -35,7 +35,9 @@
                                    "wheel"))
            (shell (file-append fish "/bin/fish"))) %base-user-accounts))
 
-(define %system-user-services
+;; 安全服务
+;; 用来放置各种与系统安全相关的服务选项
+(define %system-security-services
   (list
    ;; @audio 组拿 rtprio 90 与无限 memlock 供实时音频；同时把用户单进程 nofile 提到
    ;; 1048576，避免 IDE 索引与大编译耗尽句柄。
@@ -102,4 +104,3 @@
                                                                              (module
                                                                               oo7-module)))))))
                                                            (else pam))))))))))
-
