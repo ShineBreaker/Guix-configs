@@ -18,8 +18,8 @@
 (define out-file (list-ref args 1))
 (define pin-commit (and (= (length args) 3) (list-ref args 2)))
 (define repo-root (getcwd))
-(define channel-scm (string-append repo-root "/source/channel.scm"))
-(define channel-lock (string-append repo-root "/source/channel.lock"))
+(define channel-scm (string-append repo-root "/channels.scm"))
+(define channel-lock (string-append repo-root "/channel.lock"))
 
 (define (%load-channels file)
   (save-module-excursion

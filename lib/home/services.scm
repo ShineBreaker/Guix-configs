@@ -41,7 +41,7 @@
                                                  (one-shot? #f)
                                                  (respawn? #t)))))
    (let ()
-      ;; source/files/flatpak/apps.list 登记用户级 flatpak 应用。本服务
+      ;; files/flatpak/apps.list 登记用户级 flatpak 应用。本服务
      ;; 每次登录做差集，只装尚未存在的条目，幂等；离线或 flathub
      ;; remote 缺失时不阻塞会话，可 herd start flatpak-profile-install
      ;; 重试。应用更新归 auto-update 里的定时器，职责不重叠。
@@ -49,7 +49,7 @@
                            (list (shepherd-service (provision (list 'flatpak-profile-install))
                                                    (requirement '())
                                                    (documentation
-                                                    "按 source/files/flatpak/apps.list 安装缺失的用户级 flatpak 应用（幂等）。")
+                                                    "按 files/flatpak/apps.list 安装缺失的用户级 flatpak 应用（幂等）。")
                                                    (start #~(make-forkexec-constructor
                                                              (list #$@(list (file-append
                                                                              guile-3.0
@@ -61,7 +61,7 @@
                                                                         flatpak
                                                                         "/bin/flatpak")
                                                                        (local-file
-                                                                        "../../source/files/flatpak/apps.list")))
+                                                                        "../../files/flatpak/apps.list")))
                                                              #:environment-variables
                                                              (environ)
                                                              #:log-file

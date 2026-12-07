@@ -5,18 +5,14 @@
 ;; machines/redmibook-laptop.scm：本机档案（纯 Guile，在 (use-modules …) 之前 load）。
 ;; tuned-dir 按仓库根相对书写，hardware.scm 消费时补 ../ 前缀。
 
-;; 本机硬件档案：平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）。
-;; 由 machines.scm 的 %machine-id 选择，换机只改档案与选择器，不动 config.scm；
-;; 平台相关内核参数（kvm_intel.*、snd-intel-dspcfg.dsp_driver、module_blacklist=xe）
-;; 也从这里读。下面的硬件事实是裁剪清单 files/kernel/redmibook-trim.kconfig 的依据。
+;; 本机硬件档案
+;; 平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）。由 machines.scm 的 %machine-id 选择，换机只改档案与选择器，不动 config.scm； 平台相关内核参数（kvm_intel.*、snd-intel-dspcfg.dsp_driver、module_blacklist=xe） 也从这里读。下面的硬件事实是裁剪清单 files/kernel/redmibook-trim.kconfig 的依据。
 (define %machine
   '((id . "redmibook-laptop") (host-name . "BrokenShine-Laptop")
     (cpu-vendor . intel)
     (cpu-cores . 22)
     (guix-max-jobs . 6)
-    ;; microcode：微码种类；none 表示这台机不用微码 initrd。initrd 是求值产物，
-    ;; 选择分支留在 lib/system/kernel.scm 的 %system-initrd（S5 已裁决例外），
-    ;; 换机改这个键时要一并看那段 if。
+    ;; microcode：微码种类；none 表示这台机不用微码 initrd。initrd 是求值产物，选择分支留在 lib/system/kernel.scm 的 %system-initrd，换机改这个键时要一并看那段 if。
     (microcode . intel)
     (kernel-hardware-arguments . ("kvm_intel.nested=1"
             "kvm_intel.emulate_invalid_guest_state=0"
@@ -24,7 +20,7 @@
             "snd-intel-dspcfg.dsp_driver=3"))
     (thermald-adaptive? . #t)
     (thermald-ignore-cpuid? . #t)
-    (tuned-dir . "../source/files/tuned")
+    (tuned-dir . "../files/tuned")
     (tuned-profiles . ("redmibook-ac"
             "redmibook-ac-performance"
             "redmibook-battery"

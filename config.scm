@@ -12,7 +12,7 @@
 ;; 机器层：%machine 档案、machine-ref/machine-required 访问器与身份字面量，
 ;; 必须是纯 Guile（在下面的 use-modules 之前 load）。
 (load "machines.scm")
-(load "source/information.scm")
+(load "information.scm")
 
 (use-modules (gnu services guix))
 

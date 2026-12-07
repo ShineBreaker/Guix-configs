@@ -87,7 +87,7 @@
 
 (define %live-skeletons
   (append (operating-system-skeletons %live-base-os)
-          `(("." ,(local-file "../source/files/livecd" #:recursive? #t))
+          `(("." ,(local-file "../../files/livecd" #:recursive? #t))
             ("rescue-guides" ,%live-guides))))
 
 (define %live-cli-packages

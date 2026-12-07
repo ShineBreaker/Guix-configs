@@ -4,7 +4,7 @@
 
 # provision-check.sh — 装机前/后只读核对（不写盘）
 #
-# 对照 source/information.scm 与机器档案的磁盘拓扑，检查目标挂载点的分区、子卷与 UUID
+# 对照 information.scm 与机器档案的磁盘拓扑，检查目标挂载点的分区、子卷与 UUID
 # 是否对齐。只报告差异，不修复；修复靠 docs/operations/machine-provision.md。
 #
 # 用法：./tools/provision-check.sh [挂载点，默认 /mnt]
@@ -13,7 +13,7 @@ set -uo pipefail
 
 TARGET="${1:-/mnt}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INFO="$REPO_ROOT/source/information.scm"
+INFO="$REPO_ROOT/information.scm"
 MACHINES="$REPO_ROOT/machines.scm"
 # 机器档案：machines.scm 的 %machine-id 选中的 machines/<id>.scm。
 # 分区 UUID 与卷标是机器事实，住在这份档案的 alist 里。

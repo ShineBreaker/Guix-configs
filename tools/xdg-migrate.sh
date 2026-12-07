@@ -34,7 +34,7 @@ usage() {
   -a, --apply   执行迁移：旧目录并入 XDG 目标，被替换或丢弃的条目移入备份目录
   -h, --help    显示本帮助
 
-依赖 source/config.org 的 xdg-basedir-env-vars 已生效（blue home 后重新登录）。
+依赖 xdg-basedir-env-vars 已生效（blue home 后重新登录）。
 EOF
 }
 

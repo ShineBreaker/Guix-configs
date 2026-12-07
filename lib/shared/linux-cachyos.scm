@@ -10,7 +10,7 @@
 ;;; 2026-10 自 6.18 LTS 切至 7.2 稳定线并去 -lts 后缀：Bitland MIFS
 ;;; WMI 风扇驱动（宝龙达 ODM 平台，本机 TM2309）7.2 起 in-tree，
 ;;; LTS 线不 backport。
-;;; config.scm 与 source/config.org 各 load 本文件一行，三条维护路径：
+;;; config.scm 唯一加载本文件，三条维护路径：
 ;;;
 ;;;   升级  只改下方 %cachyos-version 与 origin 里的 base32 两处
 ;;;   换机  新建 files/kernel/<设备>.scm（导出 %machine-configs）+ 改下方 load 一行

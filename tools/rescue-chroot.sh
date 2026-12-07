@@ -141,7 +141,7 @@
 
 (define (machine-archive-text)
   ;; 分区 UUID 与卷标是机器事实：machines.scm 的 %machine-id 选中的档案里。
-  (let* ([base (dirname (dirname (locate-information)))]
+  (let* ([base (dirname (locate-information))]
          [selector (read-text (string-append base "/machines.scm"))]
          [id (and selector (scm-value selector "machine-id"))])
     (and id (read-text (string-append base "/machines/" id ".scm")))))
@@ -167,7 +167,7 @@
     (let* ([script (canonicalize-path (car (command-line)))]
            [script-dir (dirname script)]
            [same-dir (string-append script-dir "/information.scm")]
-           [source-dir (string-append script-dir "/../source/information.scm")])
+           [source-dir (string-append script-dir "/../information.scm")])
       (set! info-scm (cond [(file-exists? same-dir) same-dir]
                            [(file-exists? source-dir) source-dir]
                            [else #f]))))
@@ -448,7 +448,7 @@
     (log "/mnt 已含 /gnu/store，目标根可用，可执行 chroot 子命令。")))
 
 (define (usage)
-  (display "用法: rescue-chroot.sh [--go] [--force] <子命令> [参数]\n\n子命令:\n  status            只读查看当前解锁/挂载状态\n  mount <MNT>       解密 LUKS、挂载 Btrfs 子卷、ESP、rbind 系统目录\n  chroot <MNT>      进入目标根的 store bash\n  umount <MNT>      逆序卸载全部挂载并关闭 LUKS\n  help              本帮助\n\n选项:\n  --go              真实执行（默认 dry-run，确认后执行）\n  --force           允许在运行中的 Guix 主机上继续\n\n拓扑运行时解析自 source/information.scm，可用 INFO_SCM 覆盖路径。\n手册: docs/operations/rescue-chroot.md\n"))
+  (display "用法: rescue-chroot.sh [--go] [--force] <子命令> [参数]\n\n子命令:\n  status            只读查看当前解锁/挂载状态\n  mount <MNT>       解密 LUKS、挂载 Btrfs 子卷、ESP、rbind 系统目录\n  chroot <MNT>      进入目标根的 store bash\n  umount <MNT>      逆序卸载全部挂载并关闭 LUKS\n  help              本帮助\n\n选项:\n  --go              真实执行（默认 dry-run，确认后执行）\n  --force           允许在运行中的 Guix 主机上继续\n\n拓扑运行时解析自 information.scm，可用 INFO_SCM 覆盖路径。\n手册: docs/operations/rescue-chroot.md\n"))
 
 (define (parse-args args)
   (let loop ([rest args] [command #f] [positionals '()])

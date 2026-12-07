@@ -15,8 +15,8 @@ die() {
 # 脚本在 tools/ 下，取其父目录为仓库根，不依赖调用位置
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-CHANNEL_LOCK="$REPO_ROOT/source/channel.lock"
-MANIFEST="$REPO_ROOT/source/manifest.scm"
+CHANNEL_LOCK="$REPO_ROOT/channel.lock"
+MANIFEST="$REPO_ROOT/manifest.scm"
 
 command -v guix >/dev/null 2>&1 || die "找不到 guix——本脚本面向已装好 Guix 的环境（官方 ISO 或已 guix system install 的系统）"
 for f in "$CHANNEL_LOCK" "$MANIFEST"; do
