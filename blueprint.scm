@@ -1044,6 +1044,38 @@
      (format #f "build(channel.lock): pin ~a at ~a"
              name (substring commit 0 (min 8 (string-length commit))))]))
 
+;; 频道刷新要逐个 fetch 频道仓库；单次 git 失败（guix 报 git-cli-error，退出码
+;; 128）会让整次 update 白跑，故失败后按 %update-retry-delay 秒重试。
+(define %update-attempts 3)
+(define %update-retry-delay 30)
+
+;; 跑一次 describe：管道的 stdout 是 `guix describe --format=channels' 的频道
+;; 清单，stderr 直通、进度照常显示。返回 (cons 退出码 清单)，重试由调用方决定。
+(define (%describe-once command)
+  (let* ([pipe (open-input-pipe command)]
+         [content (get-string-all pipe)])
+    (cons (status:exit-val (close-pipe pipe)) content)))
+
+(define (%describe-channels command)
+  (let loop ([attempt 1])
+    (let* ([result (%describe-once command)]
+           [status (car result)])
+      (cond
+       [(zero? status) (cdr result)]
+       [(< attempt %update-attempts)
+        (format (current-error-port)
+                "[warn] 频道刷新第 ~a 次失败（退出码 ~a），~a 秒后重试~%"
+                attempt status %update-retry-delay)
+        (sleep %update-retry-delay)
+        (loop (+ attempt 1))]
+       [else
+        (unless (string-null? (cdr result))
+          (format (current-error-port) "~a" (cdr result)))
+        (%subprocess-fail!
+         status
+         (format #f "频道刷新失败（退出码 ~a，已尝试 ~a 次）：channel.lock 未改动，检查网络或代理后重跑 blue update"
+                 status %update-attempts))]))))
+
 ;; guix 侧更新：用可变频道定义跑 guix describe，结果原子写回 channel.lock。
 ;; dry-run 仅预演、不写 channel.lock：describe 是捕获 stdout 的管道命令，
 ;; 不走 %run 短路，必须在此手动短路。
@@ -1055,9 +1087,12 @@
                                   #:channels channels-file)])
     (if (dry-build?)
         (%print-preview describe)
-        (let ([content (%pipe->string (%shell-command describe))])
-          (%write-file-atomically %channel-lock
-                                  (lambda (port) (display content port))))))
+        (begin
+          ;; 首次刷新要为最新频道构建 Guix，解析与下载阶段可能数分钟无输出。
+          (format #t "正在刷新频道（最新频道版本的 Guix 需先构建或下载，可能数分钟）~%")
+          (let ([content (%describe-channels (%shell-command describe))])
+            (%write-file-atomically %channel-lock
+                                    (lambda (port) (display content port)))))))
   (%commit-lock %channel-lock (%lock-commit-message target)))
 
 (define-command (update-command arguments)
@@ -1068,7 +1103,8 @@
 不带参数：guix 频道与子模块全部刷新。
 --guix：只刷新 guix 频道；-c/--channel NAME 只刷新该频道，其余保持 channel.lock 锁定的 commit。
 -C/--commit COMMIT：搭配 -c 使用，目标频道 pin 到指定 commit 而非刷新到最新。
---sub：只更新子模块（同 blue sub-update）。"))
+--sub：只更新子模块（同 blue sub-update）。
+guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30 秒。"))
   (let ([scope (match (%update-scope arguments)
                  [(#f #f) '(all all)]
                  [scope scope])])

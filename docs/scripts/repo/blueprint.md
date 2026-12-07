@@ -17,7 +17,7 @@
 | §1  | 子进程执行：`%run` 及 guix / emacs 包装（唯一直接子进程出口）      |
 | §2  | 文件与管道 I/O：原子写、shell 拼接、管道读取                       |
 | §3  | 括号平衡检查：手写词法扫描 + 统一报告                              |
-| §4  | 存档 Org 的块读写与检查（不是部署输入）                           |
+| §4  | 存档 Org 的块读写与检查（不是部署输入）                            |
 | §5  | 密钥扫描：`secret-scan` 的实现                                     |
 | §6  | 目录树生成器：`structor` 的实现                                    |
 | §7  | GNU Stow 包装：`stow` / `stow-all` 的实现                          |
@@ -46,13 +46,13 @@
 
 在仓库根执行 blue；不需要 blue 时直接运行 `./apply.scm`。脚本自行定位仓库根，用 Guile 读取 `source/channel.lock`，拒绝无锁、空锁或没有固定提交的频道。不运行配置生成器，不碰仓库的 tmp 目录或未提交文件。
 
-| blue 命令 | 独立命令 | 作用 |
-| --- | --- | --- |
-| `blue rebuild` | `./apply.scm reconfigure` | 读取实际存在的系统世代号；超出最新 20 个才请求修剪，排除当前代与 0。随后部署 config.scm（含内嵌 Home），成功后更新 locate 索引。 |
-| `blue prebuild` | `./apply.scm build` | 只构建，不激活；blue 对非信号失败最多尝试 5 次，间隔 30 秒，直接执行脚本只试一次。 |
-| `blue home` | `./apply.scm home` | 当前用户应用 home.scm，不提权。 |
-| `blue init` | `./apply.scm init /mnt` | 由操作者先核对盘和挂载；/mnt 不是挂载点时拒绝。 |
-| `blue build-iso [变体…]` | 见 [ISO 指南](../../operations/iso-build.md) | 读取 iso/ 下的声明，经锁定的 guix repl 调用 tools/build-image.scm。 |
+| blue 命令                | 独立命令                                     | 作用                                                                                                                             |
+| ------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `blue rebuild`           | `./apply.scm reconfigure`                    | 读取实际存在的系统世代号；超出最新 20 个才请求修剪，排除当前代与 0。随后部署 config.scm（含内嵌 Home），成功后更新 locate 索引。 |
+| `blue prebuild`          | `./apply.scm build`                          | 只构建，不激活；blue 对非信号失败最多尝试 5 次，间隔 30 秒，直接执行脚本只试一次。                                               |
+| `blue home`              | `./apply.scm home`                           | 当前用户应用 home.scm，不提权。                                                                                                  |
+| `blue init`              | `./apply.scm init /mnt`                      | 由操作者先核对盘和挂载；/mnt 不是挂载点时拒绝。                                                                                  |
+| `blue build-iso [变体…]` | 见 [ISO 指南](../../operations/iso-build.md) | 读取 iso/ 下的声明，经锁定的 guix repl 调用 tools/build-image.scm。                                                              |
 
 本机使用 `--allow-downgrades --fallback`，仅 System 另有 `--no-kexec`（避免 elogind 重启挂起）。限制世代数是为了留出 limine 在 ESP 上重建 UKI 的空间。blue 的部署预演传 `--print`，只打印最终 argv；真正的依赖预检用 `./apply.scm dry-run [system|home]`。
 
@@ -69,6 +69,7 @@
 
 - **pull**：`guix time-machine --channels=channel.lock -- pull --channels=<lock绝对路径> --allow-downgrades --fallback`。pull 自身也显式吃 lock——不依赖 `/etc/guix/channels.scm` 的部署时序（它由系统 reconfigure 从 lock 生成，`blue update` 刷新 lock 后到下次 rebuild 前一直是旧 pin），用户 profile 直接对齐仓库锁。
 - **update**：`--guix` / `--sub` 两侧可独立指定，不带参数时两侧全刷（子模块先于锁刷新，bump 提交落在 lock 提交之下）；`-c NAME` 单频道刷新、`-C COMMIT` pin 到 commit，组合约束在 `%update-scope` 的 match 里逐条给出中文报错。guix 侧更新完成后自动链一次 pull（对齐 profile 到新 lock）。
+- 频道刷新会逐个 fetch 频道仓库，单次拉取失败（guix 报 `git-cli-error`，常见退出码 128）就会带走整次 update，因此 describe 由 `%describe-channels` 重试：最多 3 次、间隔 30 秒，每次失败在 stderr 告警；三次都失败才退出，`channel.lock` 保持原样（`%subprocess-fail!` 的提示会指明这一点）。刷新前先打一行提示：最新频道版本的 Guix 需先构建或下载，可能数分钟无输出。
 - `%partial-channels-file` 生成「目标频道可变定义 + 其余按 lock pin」的临时 channels 文件（`guix repl` 跑 `tools/gen-partial.scm`，契约见 [blue-helpers.md](blue-helpers.md) §gen-partial.scm）；随后 `guix time-machine --channels=<临时文件> -- describe --format=channels` 的输出原子写回 `channel.lock`。**dry-run 分支不生成临时文件、直接返回 `%channel-scm` 原件**，只打一行 `[预演]`——让后续 dry-run 分支有可用的 channels 参数可传。
 - **`%update-guix` 里的 describe 是捕获 stdout 的管道命令，不走 `%run` 短路**——dry-run 分支在此手动 `%print-preview`，是「管道不短路」不变量的典型用例。
 - `%commit-lock` 只在 `git status --porcelain` 显示锁文件有变化时才 `git commit -S`：单频道刷新常无新版本，空提交的非零退出会让 `%run` 误报失败；dry-run 下直接视作有变化以保留 commit 预演输出。
