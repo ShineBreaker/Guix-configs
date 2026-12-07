@@ -15,7 +15,7 @@ pnpm 安装的 agent（CLI 本体）统一把**安装树**——pnpm 项目（`p
 | agent 形态                             | 去处                                             |
 | -------------------------------------- | ------------------------------------------------ |
 | npm 包、要版本锁定进 git               | 本配方                                           |
-| Guix 频道已有                          | `source/config.org` 的 home-packages，不走本配方 |
+| Guix 频道已有                          | `packages/home-*.scm` 的包集合，不走本配方 |
 | 非 node 生态（git checkout + venv 等） | 不走本配方，agent home 自持                      |
 
 **1. 建包与安装清单**

@@ -3,7 +3,7 @@
 
 # 零散脚本速查 — niri 桌面、系统与 GPU、凭据与 Live ISO
 
-`dotfiles/immutable/{desktop,utilities,system}/` 与 `source/files/livecd/` · 前三者 immutable → `~/.local/bin/` / WirePlumber scripts（改后须 `blue home`），livecd 经 `local-file` 进 ISO · niri 键位绑定、手动调用或服务加载
+`dotfiles/immutable/{desktop,utilities,system}/` 与 `files/livecd/` · 前三者 immutable → `~/.local/bin/` / WirePlumber scripts（改后须 `blue home`），livecd 经 `local-file` 进 ISO · niri 键位绑定、手动调用或服务加载
 
 本篇收纳互不相关但都很小的脚本：niri 桌面的两个入口、非 NixOS 主机的 GPU 链接、git 凭据配置管理、WirePlumber 兜底脚本与 Live ISO 的 fish 函数。
 
@@ -107,7 +107,7 @@ home-health
 
 ### livecd fish 函数
 
-`source/files/livecd/.config/fish/functions/{fish_greeting,fish_prompt}.fish`，经 `source/config.org` 的 `local-file` 进 store，**文件名与路径不可改**；改内容需 `blue build-iso` 重出镜像，运行中改源码不影响已出的 ISO。
+`files/livecd/.config/fish/functions/{fish_greeting,fish_prompt}.fish`，经 iso/live-iso-*.scm 的 `local-file` 进 store，**文件名与路径不可改**；改内容需 `blue build-iso` 重出镜像，运行中改源码不影响已出的 ISO。
 
 `fish_greeting` 是救援速查表，输出契约固定：
 

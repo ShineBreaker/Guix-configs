@@ -56,7 +56,7 @@
 | denv                                                                        | 同上                                                    | 同上                            | [denv.md](terminal/denv.md)                          |
 | conf.d/*.fish（9 个启动碎片）                                               | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                            | [fish-conf-d.md](terminal/fish-conf-d.md)            |
 | completions/*.fish（17 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                            | [fish-completions.md](terminal/fish-completions.md)  |
-| livecd fish_greeting / fish_prompt                                          | `source/files/livecd/.config/fish/functions/`           | Live ISO 内经 `local-file` 引用 | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
+| livecd fish_greeting / fish_prompt                                          | `files/livecd/.config/fish/functions/`           | Live ISO 内经 `local-file` 引用 | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
 
 ## 主题
 
@@ -69,13 +69,13 @@
 
 niri 窗口切换与面板、非 NixOS GPU 链接、KeePassXC 凭据、ALSA 解静音兜底、只读家目录体检、Live ISO 的 fish 载荷合成一篇：[misc-scripts.md](desktop/misc-scripts.md)。全部在 `dotfiles/immutable/`，改源后须 `blue home`。
 
-`winapps-watchdog` 位于 `dotfiles/immutable/utilities/.local/bin/`，由 `source/config.org` 的 Home Shepherd 服务启动，负责探测 WinApps guest 并在冻结时执行 NMI / `system_reset`；改源后须 `blue home`。
+`winapps-watchdog` 位于 `dotfiles/immutable/utilities/.local/bin/`，由 Home Shepherd 服务启动，负责探测 WinApps guest 并在冻结时执行 NMI / `system_reset`；改源后须 `blue home`。
 
 mutable 侧另有 `hotspot`（WiFi 热点启停，仅 2.4G（AP 与 STA 同信道），客户端流量走 mihomo TUN 代理；`blue stow tools/hotspot`，改源即生效）：[hotspot.md](desktop/hotspot.md)。
 
 ## emacs
 
-Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，mutable stow 包，保存即生效）；插件包由本仓库 `source/config.org` 的 `<<emacs-packages>>` 经 Guix home 提供。配置工作手册见子模块内的 `AGENTS.md`。
+Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，mutable stow 包，保存即生效）；插件包由本仓库 `packages/home-*.scm` 的 emacs 包集合经 Guix home 提供。配置工作手册见子模块内的 `AGENTS.md`。
 
 ## 专题手册（不在本目录）
 
@@ -90,25 +90,3 @@ Emacs 配置为 UniEmacs 子模块（`dotfiles/mutable/emacs/.config/emacs/`，m
 
 `tools/linux-setup/` 为子模块，文档在其自身 `docs/`（保持子模块自包含）：索引见 [`tools/linux-setup/docs/README.md`](../../tools/linux-setup/docs/README.md)（justfile 全 recipe、六个 scripts/ 脚本、AI 容器专题）。其余子模块的文档同理，父仓库索引链接过去，不复制内容。
 
-## config.org 内嵌脚本
-
-内嵌脚本不进 `docs/`：按 CONVENTIONS §5 写在 `source/config.org` 代码块旁的 org 正文里。按 `#+NAME:` 块名检索（`blue block-show <块名>` 可单独提取）：
-
-| 块名                                                | 内容                                                                            |
-| --------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `maint-check` / `maint-dry-rebuild` / `maint-build` | 文件头的维护操作 Babel 块                                                       |
-| `mihomo-run`                                        | 解密订阅、渲染模板并 exec mihomo                                                |
-| `nm-dispatcher-trusted-connection`                  | NetworkManager dispatcher：可信 WiFi 接口进出 nftables 集合                     |
-| `nftables-reconcile`                                | 重载后恢复动态 nftables 接口集合成员                                            |
-| `winapps-watchdog`                                  | WinApps guest 健康探测、NMI 转储与 system_reset 恢复                            |
-| `cpu-dma-latency` / `ac-cpu-dma-policy`             | 低延迟设备持有与外接电源状态策略                                                |
-| `tuned-services`                                    | tuned 服务与 tuned-ppd 档位映射（profile 在 `source/files/tuned/`，无内嵌脚本） |
-| `ppd-profile-switch-services`                       | 电源事件驱动 PPD 档位：udev 规则与开机初始化调 `powerprofilesctl set`           |
-| `usb-power-services`                                | USB autosuspend udev 规则（600s 空闲挂起 + VID:PID 白名单）                     |
-| `root-services`                                     | `beesd-run` 启动包装                                                            |
-| `50-hibernate.rules`                                | polkit 休眠授权规则（JavaScript）                                               |
-| `fish-cfg`                                          | fish 交互 shell 集成模板                                                        |
-| `clipsync`                                          | X11 与 Wayland CLIPBOARD 双向同步守护（Guile）                                  |
-| `logind-lock-bridge`                                | 接住 logind `Session.Lock` / `PrepareForSleep(true)` 信号转调 nosdshell 锁屏    |
-| `timer-services`                                    | 接通外接电源时运行 Flatpak 用户更新                                             |
-| `kb-backup-script`                                  | 每日提交 ~/Documents/Org 知识库                                                 |

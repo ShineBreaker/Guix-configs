@@ -13,7 +13,6 @@ desktop/
 ├── .config/
 │   ├── niri/
 │   ├── rofi/
-│   ├── swappy/
 │   └── xdg-desktop-portal/
 └── .local/
     └── bin/

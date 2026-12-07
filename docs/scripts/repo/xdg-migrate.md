@@ -18,7 +18,7 @@
 
 ## 实现与约束
 
-- **目标表是配置的镜像**：去向写死在脚本里的 `plan_moves` 中，与 `source/config.org` 的 `xdg-basedir-env-vars` 一一对应。脚本不读环境变量决定去向；`check_var` 只比对并报警，避免在 `PI_CODING_AGENT_DIR` 这类被上层会话改写的变量上走错位置。
+- **目标表是配置的镜像**：去向写死在脚本里的 `plan_moves` 中，与 home 环境变量集合的 `xdg-basedir-env-vars` 一一对应。脚本不读环境变量决定去向；`check_var` 只比对并报警，避免在 `PI_CODING_AGENT_DIR` 这类被上层会话改写的变量上走错位置。
 - **合并语义**：目标不存在时整体 `mv`；目标已存在时 `cp -a -u` 按文件名合并，同名文件以修改时间较新的为准，然后把源整份移入备份。绝不删除，备份与源同分区，`mv` 不产生额外占用。
 - **`.cargo` 只并 `registry`**：`~/.cargo/bin` 是 rustup 代理软链，直接并入会顶掉 `$CARGO_HOME/bin` 里的真实 `cargo`；`env`、`env.fish` 指向旧路径，锁文件在目标目录已有。这些一起进备份，只把 `rustup` 可执行文件单独放到 `$CARGO_HOME/bin`。
 - **`.pi` 特例**：旧布局把配置根嵌在 `~/.pi/agent/` 下，直接并入会得到 `~/.config/pi/agent/`，因此先把 `agent/` 的内容并进 `~/.config/pi/`，再把 `~/.pi` 整份移入备份。

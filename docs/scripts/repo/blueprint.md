@@ -16,35 +16,32 @@
 | §0  | 路径常量（`%repo-root` 及其派生绝对路径，集中于此方便整体迁移）    |
 | §1  | 子进程执行：`%run` 及 guix / emacs 包装（唯一直接子进程出口）      |
 | §2  | 文件与管道 I/O：原子写、shell 拼接、管道读取                       |
-| §3  | 括号平衡检查：手写词法扫描 + 统一报告                              |
-| §4  | 存档 Org 的块读写与检查（不是部署输入）                            |
-| §5  | 密钥扫描：`secret-scan` 的实现                                     |
-| §6  | 目录树生成器：`structor` 的实现                                    |
-| §7  | GNU Stow 包装：`stow` / `stow-all` 的实现                          |
-| §8  | 命令定义：每条 `blue <指令>` 的实际逻辑                            |
-| §9  | 入口点：`(blueprint ...)` 把 buildable / testable / 命令注册给框架 |
+| §3  | 密钥扫描：`secret-scan` 的实现                                     |
+| §4  | 目录树生成器：`structor` 的实现                                    |
+| §5  | GNU Stow 包装：`stow` / `stow-all` 的实现                          |
+| §6  | 命令定义：每条 `blue <指令>` 的实际逻辑                            |
+| §7  | 入口点：`(blueprint ...)` 把 buildable / testable / 命令注册给框架 |
 
 ## 与 blue 框架的接口
 
-`blue build` / `blue check` / `blue clean` 是 blue 框架的**内建命令**；本文件用两个类告诉它们「建什么 / 测什么」：`<org-config>`（继承 `<buildable>`）输入 `source/config.org`、输出 `tmp/config.scm`，构建动作是 ob-tangle；`<paren-check>`（继承 `<testable>`）不接 tangle，直接解析 config.org 逐块做括号检查（定位到块名），再兜底检查 `source/channel.scm` / `information.scm` / `manifest.scm`，产物 `tmp/config.scm.check` 仅是占位标记。
+`blue` 框架的内建 buildable/testable 注册已清空：org 文学化工作流冻结归档后，本文件不再向框架注册构建与测试对象，只剩 `commands` 注册。部署不经过 tangle，`apply.scm` 直接读根 `config.scm` / `home.scm`。
 
 §9 的 `(blueprint (buildables …) (testables …) (commands …))` 完成注册；命令清单由 `%command-categories` 单表同时驱动 `blue list` 展示与注册。
 
 ## 关键不变量（改动前必读）
 
 1. 子进程通过 `%run` 或 `%run/soft` 等封装运行。部署命令预演只允许运行 `apply.scm --print …` 的参数检查；ISO 预演也会检查锁。
-2. **管道读取（`%pipe->lines` / `%pipe->string`）不经 `%run`，dry-run 下也真跑**。只读用途（git status / git ls-files / grep / elisp 块导出）可直接用，`%run-elisp` 走的就是这条；有副作用的管道命令必须像 `%update-guix` 那样手动判断 `dry-build?` 并改走 `%print-preview`。
-3. **配置部署必须锁频道**：System 与 Home 调 `apply.scm`，镜像构建由 `%guix-command` 套 `guix time-machine --channels=source/channel.lock --`。
+2. **管道读取（`%pipe->lines`）不经 `%run`，dry-run 下也真跑**。只读用途（git status / git ls-files / grep）可直接用；有副作用的调用必须显式判断 `dry-build?`。
+3. **配置部署必须锁频道**：System 与 Home 调 `apply.scm`，镜像构建由 `%guix-command` 套 `guix time-machine --channels=channel.lock --`。
 4. **tools/_.scm 与 tools/_.el 必须跑在 guix / emacs 子进程环境**：blue 自身的 Guile 进程没有 guix 模块树，直接加载频道文件会因 `openpgp-fingerprint` 宏展开报 unbound variable。`%guix-command`（`guix repl`）与 `%emacs-command`（`emacs-minimal`）是两条既定通道。
 5. **`%emacs-command` 用 `env -u` 清掉五个 `EMACS*` 变量**（`EMACSLOADPATH` / `EMACSDATA` / `EMACSDOC` / `EMACSPATH` / `INSIDE_EMACS`）：blue 可能运行在用户 emacs 的环境中，这些变量会污染子进程的 load-path / data。
 6. **改源 ≠ 生效**：`~/.config/<app>/` 指向 `/gnu/store` 只读副本，改完 `dotfiles/immutable/` 要 `blue home` 才同步；`dotfiles/mutable/` 是 stow 直链，改源即生效。
-7. **块读写协议是跨语言契约**：`tools/block-*.el` 的 stdout 格式（`>>>` / `<<<` 记录分隔、`lang=` / `noweb=` 行、body 纯文本）由 `%extract-all-blocks` / `block-show` / `block-replace` 消费，改格式须与 [org-block-tools.md](org-block-tools.md) 同步。
 
 除 `%run` 与管道之外，Scheme 侧的直接副作用（如 `delete-file-recursively`）也必须显式守 `dry-build?`——`clean-artifacts` 的目录型目标由 Scheme 直接删，漏掉这条守卫会让 `--dry-run` 真删目录。
 
 ## 部署入口
 
-在仓库根执行 blue；不需要 blue 时直接运行 `./apply.scm`。脚本自行定位仓库根，用 Guile 读取 `source/channel.lock`，拒绝无锁、空锁或没有固定提交的频道。不运行配置生成器，不碰仓库的 tmp 目录或未提交文件。
+在仓库根执行 blue；不需要 blue 时直接运行 `./apply.scm`。脚本自行定位仓库根，用 Guile 读取 `channel.lock`，拒绝无锁、空锁或没有固定提交的频道。不运行配置生成器，不碰仓库的 tmp 目录或未提交文件。
 
 | blue 命令                | 独立命令                                     | 作用                                                                                                                             |
 | ------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,21 +53,15 @@
 
 本机使用 `--allow-downgrades --fallback`，仅 System 另有 `--no-kexec`（避免 elogind 重启挂起）。限制世代数是为了留出 limine 在 ESP 上重建 UKI 的空间。blue 的部署预演传 `--print`，只打印最终 argv；真正的依赖预检用 `./apply.scm dry-run [system|home]`。
 
-## 各命令组要点（§8）
+## 各命令组要点（§6）
 
-### 编辑（Org 块级）
-
-- **block-show** 抽取命名块到 `tmp/block-<名>.scm`（前两行 `lang` / `noweb` 标记，第三行起 body）并打印路径。
-- **block-replace** 用 BODY-FILE 替换块并原子写回 config.org；scheme 块自动 tangle + 括号检查验证。**dry-run 直接报错**——写 config.org 与 dry-run「不写入」承诺冲突，故在入口处整体拒绝而非半途留产物。
-- 块名白名单逐字符要求 `char-alphabetic?` / `char-numeric?` 或 `-`、`_`：`../` 与空白因此被拒，因为 name 既拼进输出路径、也交给 elisp 做正则匹配。
-- elisp 子协议与故障排查见 [org-block-tools.md](org-block-tools.md)。
 
 ### Guix 频道（update / pull）
 
 - **pull**：`guix time-machine --channels=channel.lock -- pull --channels=<lock绝对路径> --allow-downgrades --fallback`。pull 自身也显式吃 lock——不依赖 `/etc/guix/channels.scm` 的部署时序（它由系统 reconfigure 从 lock 生成，`blue update` 刷新 lock 后到下次 rebuild 前一直是旧 pin），用户 profile 直接对齐仓库锁。
 - **update**：`--guix` / `--sub` 两侧可独立指定，不带参数时两侧全刷（子模块先于锁刷新，bump 提交落在 lock 提交之下）；`-c NAME` 单频道刷新、`-C COMMIT` pin 到 commit，组合约束在 `%update-scope` 的 match 里逐条给出中文报错。guix 侧更新完成后自动链一次 pull（对齐 profile 到新 lock）。
-- 频道刷新会逐个 fetch 频道仓库，单次拉取失败（guix 报 `git-cli-error`，常见退出码 128）就会带走整次 update，因此 describe 由 `%describe-channels` 重试：最多 3 次、间隔 30 秒，每次失败在 stderr 告警；三次都失败才退出，`channel.lock` 保持原样（`%subprocess-fail!` 的提示会指明这一点）。刷新前先打一行提示：最新频道版本的 Guix 需先构建或下载，可能数分钟无输出。
-- `%partial-channels-file` 生成「目标频道可变定义 + 其余按 lock pin」的临时 channels 文件（`guix repl` 跑 `tools/gen-partial.scm`，契约见 [blue-helpers.md](blue-helpers.md) §gen-partial.scm）；随后 `guix time-machine --channels=<临时文件> -- describe --format=channels` 的输出原子写回 `channel.lock`。**dry-run 分支不生成临时文件、直接返回 `%channel-scm` 原件**，只打一行 `[预演]`——让后续 dry-run 分支有可用的 channels 参数可传。
+- guix 侧刷新委派 `apply.scm update`：describe 重试（最多 3 次、间隔 30 秒）与 channel.lock 原子写都在 apply.scm 内；三次都失败时 `channel.lock` 保持原样。blueprint 只负责挑 channels 输入（`--guix` 用 channels.scm、`-c` 用 gen-partial 生成的临时文件）并在成功后提交锁。
+- `%partial-channels-file` 生成「目标频道可变定义 + 其余按 lock pin」的临时 channels 文件（`guix repl` 跑 `tools/gen-partial.scm`，契约见 [blue-helpers.md](blue-helpers.md) §gen-partial.scm）；随后该临时文件作为 `apply.scm update <file>` 的参数，由 apply.scm 刷新并原子写回 `channel.lock`。**dry-run 分支不生成临时文件、直接返回 `%channel-scm` 原件**，只打一行 `[预演]`——让后续 dry-run 分支有可用的 channels 参数可传。
 - **`%update-guix` 里的 describe 是捕获 stdout 的管道命令，不走 `%run` 短路**——dry-run 分支在此手动 `%print-preview`，是「管道不短路」不变量的典型用例。
 - `%commit-lock` 只在 `git status --porcelain` 显示锁文件有变化时才 `git commit -S`：单频道刷新常无新版本，空提交的非零退出会让 `%run` 误报失败；dry-run 下直接视作有变化以保留 commit 预演输出。
 
@@ -91,7 +82,7 @@
 - **structor**：见下节。
 - **reuse**：`reuse annotate` 批量补 SPDX 头，走 `%run`。
 
-### structor（§6）
+### structor（§4）
 
 每个 AGENTS.md 用标记对圈定自动生成区：
 
@@ -105,7 +96,7 @@
 - 深度优先级：标记内 `depth=N` > `ORG_STRUCTOR_DEPTH` > 默认 4；`ORG_STRUCTOR_DRY=1`（或 dry-run）只打印不写。
 - target 枚举扫全仓库 `AGENTS|README` .md，排除 `.git/`、`disable/`、`tmp/`、`.blue-store/`、`.agents/`；无标记的文件跳过。写回走 `%write-file-atomically`。
 
-### Stow（§7）
+### Stow（§5）
 
 - `dotfiles/mutable/` 用 GNU Stow 直链仓库源（改源即生效，无需 `blue home`），与 `dotfiles/immutable/`（Guix Home stow，store 只读副本）互补，适合频繁手改且需 git 备份的配置。
 - **包身份由标记文件显式声明**：`<PKG>/.stow-package` 存在即该目录是包（`stow-all` 枚举依据）；`<PKG>/.stow-folding` 对该包 opt-in 整目录折叠。启发式判包（「目录内含 dot 条目」）会被分组目录里的 dot 杂物（`.gitignore` 等）误触发、也会漏掉尚未放内容的空包，故用显式声明。
@@ -124,4 +115,3 @@
 - `%shell-quote` / `%shell-command`：POSIX 单引号转义（`'\''` 切断重开），拼进 shell 字符串前逐参数 quote。
 - 括号检查（§3）是手写词法扫描而非 guix `read`：config.org 的块含读取器宏（unquote 等），read 报错定位差。栈式配对要求 `[`/`(` 严格同类（`[` 配 `)` 算错）；跳过字符串字面量与 `;` 注释。**字符串未闭合不会单独报错**（emergency-blue 的 awk 移植版额外覆盖此点，见 [docs/operations/emergency-blue.md](../../operations/emergency-blue.md) §7）。
 - `%check-config-blocks` 只查 `scheme` 块（fish/bash 是嵌在 scheme 字符串里的内容）；`main` 块也查——`<<ref>>` 占位本身括号平衡。失败不立即中止，让用户一次看到所有错误。
-- `%pipe->string` 在非零退出时先把已捕获的 stdout 转发到 stderr 再报错——`blue block-show <不存在的块>` 因此能直接看到 elisp 的 `[ERROR] 未找到代码块`，而不是只有一行「命令执行失败」。

@@ -138,7 +138,7 @@ lambda 形参唯一、体是单条 service/file-system 形式、实例清单是�
 
 手写维护，不做生成器（G7 裁决：装配根极薄，生成器的维护成本高于手写）。两个入口：
 
-1. `config.scm`：机器层（`machines.scm`、`source/information.scm`）→ 内核包定义（`lib/shared/linux-cachyos.scm`）→ 系统层（`lib/system/*.scm`、`packages/system.scm`）→ `(load "home.scm")`，末尾 `%system`。
+1. `config.scm`：机器层（`machines.scm`、`information.scm`）→ 内核包定义（`lib/shared/linux-cachyos.scm`）→ 系统层（`lib/system/*.scm`、`packages/system.scm`）→ `(load "home.scm")`，末尾 `%system`。
 2. `home.scm`：`guix home` 的唯一入口，自带 home 层 load 链（`machines.scm`、`lib/shared/packages.scm`、`packages/home-*.scm`、`lib/home/*.scm`），末尾 `%home`。`guix home build home.scm -d` 与 `guix system build config.scm -d` 求值同一批 define，home profile 在两处是同一个 derivation。
 
 load 顺序按依赖分层，每段用注释标明归属；新增文件放进自己那一层的装配根，`config.scm` 不认识 home 层文件，反之亦然。根记录只出现符号引用，字段值不写字面量。
@@ -175,8 +175,7 @@ lib/
 packages/            包集合（量大高频，独立成目录）
   system.scm home-desktop.scm home-devtools.scm home-terminal.scm home-user.scm
 files/               文件资产，路径即 ABI
-  scripts/ rules/ kernel/
-source/              存量资产（channel.lock、patch、livecd 树），逐步归并
+  scripts/ rules/ kernel/ tuned/ flatpak/ livecd/
 ```
 
 - 字段与服务同城：`lib/system/networking.scm` 同时含该域的字段 define 与服务集合，UI 一个页面对一个文件。
@@ -222,7 +221,7 @@ G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：全部 shepherd start �
 2. **`#$#~(environ)` 处置（2026-12-04 修正，初版错误）**：shepherd 1.0.9 的 make-forkexec-constructor 默认 `(default-environment-variables)` 是**空表参数**，不传关键字等于清空服务环境（worker 按锁定版源码取证推翻初版「不写即继承」的假设）。规则：消除双 gexp 时**保留 `#:environment-variables (environ)`**，直接在构造函数的 gexp 里写 `(environ)` 调用，不嵌套不双 gexp——构造函数的关键字参数是构造函数的合法组成部分，不违背「start 只剩构造函数」。`(environ)` 求值时机与原 load 时刻快照在同一 shepherd 会话内等价。
 3. **日志字面量**：可以写死 `/home/brokenshine/.local/state/shepherd/<名>.log`。多机档案共享同一用户，机器差异走 machines.scm，用户名不在其列。
 4. **路径助手**：G4 不引入 `%repo-file`，沿用现有 `(dirname (current-filename))` 词法相对路径；参数化是 G6 的事。
-5. **org 归档**：`source/config.org` 是历史档案，blue/tangle 工作流已冻结。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
+5. **org 归档**：`docs/archive/guix/config.org` 是历史档案，blue/tangle 工作流已冻结删除。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
 6. **共享脚本**：udev 与 shepherd 共用的（switch-script）保留为 hardware.scm 里的 program-file/computed-file define，脚本内容外置到 files/scripts/ 后 define 只做引用拼装，消费点不动。
 7. **构建期求值**：`spec->pkg` 保留在配置层，解析结果经 gexp 插值进脚本/argv；运行时脚本里禁止出现包名解析。
 

@@ -22,7 +22,7 @@ SSID 与密码存于 secrets 体系的 `wifi-hotspot.age` 条目（`secrets set 
 - **dnsmasq 只绑网关地址**：`127.0.0.1:53` 被 mihomo 的 DNS 占用，dnsmasq 必须用 `listen-address=10.42.0.1` + `except-interface=lo` 限定绑定，否则启动即报端口占用。
 - **nft 放行**：接口加入 `inet filter forward_ifaces` 集合以允许客户端转发，并加入 `hotspot_ifaces` 只放行本机 DNS 入口；`on` 同时创建 root-owned `/run/nftables-dynamic/hotspot-uap0` 标记，`off` 时删除标记并从两个集合移除。规则集开机一次性加载，运行期只做集合增删；reconciler 只有在标记和 `uap0` 同时存在时才恢复成员，不把热点接口的全部主机端口暴露出去。
 - **代理接管转发流量**：客户端流量命中 mihomo 的 `ip rule 9002`（非 lo 入接口 → 表 2022 → `Meta` TUN），无需 tproxy 或 NAT；DNS 由 dnsmasq 转发到 `127.0.0.1:53` 拿到 fake-ip。客户端访问本机服务不是热点默认能力：`hotspot_ifaces` 只放行 DNS/DHCP，其他主机端口仍被 input 链丢弃。
-- **依赖获取**：hostapd / dnsmasq 不在系统 profile，脚本先查 `PATH`，找不到就用仓库 `source/channel.lock` 通过 `guix time-machine ... build` 取 store 路径（一次性使用，不持久安装）。
+- **依赖获取**：hostapd / dnsmasq 不在系统 profile，脚本先查 `PATH`，找不到就用仓库 `channel.lock` 通过 `guix time-machine ... build` 取 store 路径（一次性使用，不持久安装）。
 - **运行时文件**：hostapd 配置（含明文 PSK）、dnsmasq 配置与二者 pid 文件放 `/run/hotspot/`（root 创建，权限 700）。不放 `/tmp`：world-writable 目录下本地用户可预置同名实体文件截获 root 写入的凭据，或预置 pid 诱导 `stop` 误杀进程。
 
 ## 排障

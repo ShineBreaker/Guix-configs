@@ -14,7 +14,7 @@
 
 ## 0. 前提与约定
 
-- 机器档案：硬件平台与行为开关在选择器 `machines.scm` 与每机档案 `machines/<host>.scm`；身份与磁盘拓扑在 `source/information.scm`。**换机改这两个位置，不改 `config.scm`。**
+- 机器档案：硬件平台与行为开关在选择器 `machines.scm` 与每机档案 `machines/<host>.scm`；身份与磁盘拓扑在 `information.scm`。**换机改这两个位置，不改 `config.scm`。**
 - 拓扑字段被 `tools/rescue-chroot.sh` 与 `tools/linux-setup` 以文本正则解析，必须保持 `(define %xxx "字面量")` 形式。
 - 下文用 `<disk>` 表示整块盘（如 `/dev/nvme0n1`），`<esp>`/`<luks>`/`<swap>` 表示分区。每次 `lsblk` 确认后再执行。
 - 目标布局与当前机器一致：GPT + ESP(vfat) + LUKS2(其余) + 明文 swap（休眠镜像）。若新机不需要休眠，可省 swap 分区，但要把内核 `resume=` 与档案的 `swap-uuid` 键一并处理。
@@ -51,7 +51,7 @@ sudo mkswap <swap>
 
 ```sh
 sudo mount /dev/mapper/root /mnt
-grep -A25 '%btrfs-subvolumes' source/information.scm   # 核对完整列表
+grep -A25 '%btrfs-subvolumes' information.scm   # 核对完整列表
 ```
 
 按表中的左列逐个创建（父目录不存在时先 `mkdir -p`）：
@@ -78,11 +78,11 @@ done
 sudo blkid <luks> <esp> <swap> /dev/mapper/root
 ```
 
-`%luks-uuid` 写进 `source/information.scm`；另外三个是机器硬件事实，写进 `machines/<host>.scm` 的档案（消费点走 `(machine-required '<key>)`）：
+`%luks-uuid` 写进 `information.scm`；另外三个是机器硬件事实，写进 `machines/<host>.scm` 的档案（消费点走 `(machine-required '<key>)`）：
 
 | 变量         | 写进哪里                        | 来源                              |
 | ------------ | ------------------------------- | --------------------------------- |
-| `%luks-uuid` | `source/information.scm`        | `<luks>` 的 `UUID=`               |
+| `%luks-uuid` | `information.scm`        | `<luks>` 的 `UUID=`               |
 | `esp-uuid`   | `machines/<host>.scm` 档案      | `<esp>` 的 `UUID=`（vfat 短格式） |
 | `swap-uuid`  | `machines/<host>.scm` 档案      | `<swap>` 的 `UUID=`               |
 | `btrfs-uuid` | `machines/<host>.scm` 档案      | `/dev/mapper/root` 的 `UUID=`（Btrfs 卷 UUID，非分区 UUID） |

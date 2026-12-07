@@ -3,7 +3,7 @@
 
 # 脚本编写与维护规范
 
-本仓库所有自研脚本（`blueprint.scm`、`tools/`、`dotfiles/` 下的入口与钩子、`source/config.org` 内嵌脚本、`tools/linux-setup/`）统一遵循本规范。目标：人类读者打开脚本能直接读懂代码本身，背景知识、历史与设计理由一律进文档。
+本仓库所有自研脚本（`blueprint.scm`、`tools/`、`dotfiles/` 下的入口与钩子、`tools/linux-setup/`）统一遵循本规范。目标：人类读者打开脚本能直接读懂代码本身，背景知识、历史与设计理由一律进文档。
 
 ## 1. 注释与文档的分工
 
@@ -32,7 +32,6 @@
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | 本仓库脚本                     | `docs/scripts/<分组>/<name>.md`；同族合并为一篇，索引见 `docs/scripts/README.md`                           |
 | 已有专题手册的脚本             | 沿用原手册（如 `docs/operations/emergency-blue.md`、`docs/operations/rescue-chroot.md`），索引直接链接过去 |
-| `source/config.org` 内嵌脚本   | 不进 `docs/`，写在代码块旁的 org 正文里（见 §5）                                                           |
 | `tools/linux-setup/`（子模块） | 该仓库自己的 `docs/`，保持子模块自包含；父仓库索引链接过去                                                 |
 
 命名与归并：
@@ -107,7 +106,7 @@
 
 ### Guile Scheme
 
-- 方括号与圆括号语法等价，但**只用于「否则会出现两个连续左括号」的语法位置**（[R6RS 附录 C](https://r6rs.org/final/html/r6rs-app/r6rs-app-Z-H-5.html#node_chap_C)）：`cond` / `case` / `guard` 子句；`let` 体系与 `do` 的变量绑定；`case-lambda` / `syntax-rules` / `syntax-case` 子句；Guile 扩展 `match` / `match-lambda` 子句。示例：`(cond [(eof-object? c) #f] [else ...])`、`(let ([x 1]) ...)`。普通函数调用、lambda 参数表、quote 数据等位置一律用圆括号。`source/config.org` 内嵌块与 `blueprint.scm` 同此规范。
+- 方括号与圆括号语法等价，但**只用于「否则会出现两个连续左括号」的语法位置**（[R6RS 附录 C](https://r6rs.org/final/html/r6rs-app/r6rs-app-Z-H-5.html#node_chap_C)）：`cond` / `case` / `guard` 子句；`let` 体系与 `do` 的变量绑定；`case-lambda` / `syntax-rules` / `syntax-case` 子句；Guile 扩展 `match` / `match-lambda` 子句。示例：`(cond [(eof-object? c) #f] [else ...])`、`(let ([x 1]) ...)`。普通函数调用、lambda 参数表、quote 数据等位置一律用圆括号。`blueprint.scm` 与全部配置 scm 同此规范。
 - 顶层定义按「常量 → 工具函数 → 业务逻辑 → 入口」排列。
 - 由 `operating-system`、`home-environment`、activation、Shepherd、udev、NetworkManager dispatcher 或 Live ISO 直接调用，或直接操作系统服务、内核 `sysfs`、挂载、nftables 的自研脚本必须用 Guile 实现。优先使用 `program-file`、gexp 与 `file-append` 注入依赖，避免在运行时依赖 `PATH`、shell 解析或手工拼接命令行。
 - 这类脚本的迁移必须保留原有调用方的参数、stdout/stderr 约定、退出码和失败语义；需要调用外部程序时使用 `system*`、`open-pipe*` 或 Shepherd/service API，并为新增模块声明 `#:modules`。验证同时覆盖 Scheme 求值、生成的 service 配置和脚本主路径/失败路径。
@@ -115,35 +114,25 @@
 ### Emacs Lisp
 
 - 文件首行 `lexical-binding: t`；`emacs --batch` 字节编译无警告。
-- 验证 `tools/*.el` 时走生产路径（blueprint 的 `%run-elisp`：`guix time-machine -C source/channel.lock -- shell emacs-minimal -- emacs …`）：`~/.guix-home/profile/bin/emacs` 包装器会吞掉子进程的退出码。
+- 验证经 `guix time-machine -C channel.lock -- shell emacs-minimal -- emacs --quick --batch` 走锁定的干净环境：`~/.guix-home/profile/bin/emacs` 包装器会吞掉子进程的退出码。
 - 在 temp buffer 里 `write-region` 时显式绑定 `coding-system-for-write`（如 `'utf-8-unix`），否则会回退到 locale 默认编码。
 
 ### Python
 
 - `python3 -m py_compile` 通过；`uvx ruff check` 零告警。
 
-## 5. `source/config.org` 内嵌脚本
-
-`config.org` 是文学式配置，解释工作交给 org 自身的文档结构：
-
-- 每个内嵌脚本所在的标题下，用 org 正文说明用途、运行时机、依赖与不变量；需要结构化元数据时使用标题的 `:PROPERTIES:` 抽屉（已有 `CUSTOM_ID` 约定）。
-- 代码块用 `#+NAME:` 命名，必要时加 `#+CAPTION:` 一句话说明。
-- 代码块内原则上不写解释性注释，机制说明、不变量与注意事项一律移入块旁正文；仅允许保留极简分节标签、按需启停的 `;; <<ref>>` 开关、目标配置文件头注释与必要的 shebang。
-- 遵循 `source/AGENTS.md` 的 org 写法与 `/unslop` 平实表达规范：`=code=` 与 `~code~` 两侧留 ASCII 空白或标点，全角标点，禁用破折号 `——` 与空洞修辞。
-- 验证：`blue check` 与 `blue --dry-run rebuild`；并把改动前后的 tangle 产物逐文件 diff，确认差异只在注释与预期改动。
-
-## 6. 接口变更
+## 5. 接口变更
 
 允许为可靠性做破坏性改动，但同一次改动内必须同步：
 
-- 所有调用方（`rg --hidden` 全仓搜索脚本名，含 niri / fish 配置、`config.org`、其他脚本）；
+- 所有调用方（`rg --hidden` 全仓搜索脚本名，含 niri / fish 配置、其他脚本）；
 - fish 补全 `dotfiles/immutable/terminal/.config/fish/completions/<name>.fish`；
 - toolbox 清单 `dotfiles/mutable/tools/toolbox/.local/share/toolbox/tools.yaml`（`usage` / `args` / `help_cmd`）；
 - 相关 `AGENTS.md` 与文档里的用法、旗标、行为描述直接改成新状态（不另写变更条目）。
 
 跨语言协议保持稳定：`gate-core.sh` 的 CLI 与 stdout 行协议、`context-select.sh` 的输出格式、`tools/*.el` 与 `blueprint.scm` 之间的输出协议、各 agent 宿主规定的钩子协议。这些协议横跨本次改动不会一起重读的调用方，破坏它们的代价远大于顺手重构的收益。
 
-## 7. 验证方法
+## 6. 验证方法
 
 1. **基线**：改动前把 HEAD 版本（`git show HEAD:<path>`）复制到 `/tmp/<任务名>/head/`，改动后的版本放在 `new/`。
 2. **用例**：覆盖帮助、参数错误、主路径和主要失败路径；安全相关脚本还要覆盖文档「设计决策与不变量」里的每一条，命中和未命中都要有。
@@ -161,7 +150,7 @@
 
 ## 8. `blueprint.scm`（blue 本体）
 
-`blue` 从 cwd 加载仓库根的 `blueprint.scm`，改动立刻对用户的下一次调用生效，因此本节的每次改动都按 §7.8 在副本上先验证。
+`blue` 从 cwd 加载仓库根的 `blueprint.scm`，改动立刻对用户的下一次调用生效，因此本节的每次改动都按 §6.8 在副本上先验证。
 
 dry-run 必须真的无副作用——否则 `blue --dry-run rebuild` 承诺的「不写入系统」就是假的：
 
@@ -169,6 +158,6 @@ dry-run 必须真的无副作用——否则 `blue --dry-run rebuild` 承诺的�
 - 确需在 dry-run 下真跑（tangle、括号检查这类纯读操作）才传 `#:real? #t`，并写明理由。
 - 管道读取 `%pipe->lines` / `%pipe->string` **不经** `%run`，dry-run 下也真跑：只读用途（`git status` / `git ls-files` / `grep` / elisp 块导出）可直接用；有副作用的必须像 `%update-guix` 那样手动判断 `dry-build?` 并改走 `%print-preview`。
 - Scheme 侧的直接副作用（如 `delete-file-recursively`）必须显式守 `dry-build?`：`clean-artifacts` 的目录型目标漏掉守卫时，`--dry-run` 会真删目录。
-- 所有 `guix` 调用走 `%guix`，它内部包一层 `guix time-machine --channels=`（默认 `source/channel.lock`）；直接调 `guix` 会用未锁定频道构建。
+- 所有 `guix` 调用走 `%guix`，它内部包一层 `guix time-machine --channels=`（默认 `channel.lock`）；直接调 `guix` 会用未锁定频道构建。
 
 旗标语义与每条命令的 dry-run 行为见 [blueprint.md](blueprint.md)。

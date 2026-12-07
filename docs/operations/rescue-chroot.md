@@ -3,7 +3,7 @@
 
 # Chroot 救援手册 — tmpfs 根 + LUKS + Btrfs 子卷 + Limine
 
-面向真机故障时的自己：在任意 live 发行版 U 盘里把本机存储解开、挂进 chroot、修完再退出。拓扑数据核对自 `source/information.scm` 与 `machines/<id>.scm` 的机器档案（分区 UUID 与卷标在档案里），配套脚本 `tools/rescue-chroot.sh` 由 Guile 执行，默认 dry-run、只打印将执行的命令。
+面向真机故障时的自己：在任意 live 发行版 U 盘里把本机存储解开、挂进 chroot、修完再退出。拓扑数据核对自 `information.scm` 与 `machines/<id>.scm` 的机器档案（分区 UUID 与卷标在档案里），配套脚本 `tools/rescue-chroot.sh` 由 Guile 执行，默认 dry-run、只打印将执行的命令。
 
 ## 前置
 
@@ -179,7 +179,7 @@ export PATH=/var/guix/profiles/per-user/root/current-guix/bin:$PATH   # guix 命
 
 大多数包走 substitutes 下载，不需要本地构建；断网时本地构建慢但可行。
 
-**拿到配置仓库**：首选无需网络的 `/data/Projects/dotfiles/guix/Guix-configs`（第 3 步挂好 `/data` 后直接用，仓库物理上就住在 `DATA/Share` 上）。blue 入口在 `/home/brokenshine/.guix-home/profile/bin/blue`（blue 本体，依赖都在 store 里）：仓库根目录下 `blue --dry-run rebuild` 验证，然后 `blue rebuild`（救援 chroot 里你已经是 root）。仓库真丢了再走网络 clone 到 `/data/Projects/` 下同路径。store 里的 `configuration.scm` 只能当参考——它开头是 `(load "../source/information.scm")` 这类相对路径引用，脱离仓库布局无法求值，但完整记录了该代的最终源码，对照排查极有用。
+**拿到配置仓库**：首选无需网络的 `/data/Projects/dotfiles/guix/Guix-configs`（第 3 步挂好 `/data` 后直接用，仓库物理上就住在 `DATA/Share` 上）。blue 入口在 `/home/brokenshine/.guix-home/profile/bin/blue`（blue 本体，依赖都在 store 里）：仓库根目录下 `blue --dry-run rebuild` 验证，然后 `blue rebuild`（救援 chroot 里你已经是 root）。仓库真丢了再走网络 clone 到 `/data/Projects/` 下同路径。store 里的 `configuration.scm` 只能当参考——它开头是 `(load "../information.scm")` 这类相对路径引用，脱离仓库布局无法求值，但完整记录了该代的最终源码，对照排查极有用。
 
 **reconfigure（修配置后固化）**：
 
@@ -188,7 +188,7 @@ cd /data/Projects/dotfiles/guix/Guix-configs
 blue rebuild        # tangle config.org → tmp/config.scm 并 reconfigure（系统 + Home 一次完成）
 ```
 
-blue 不可用时，在已挂载的完整配置仓库中运行 `./apply.scm --print reconfigure` 核对命令，确认后由操作者运行 `./apply.scm reconfigure`。入口为 `config.scm`，频道固定在 `source/channel.lock`；重配将更新系统世代与引导项。见 [无图形部署](emergency-blue.md)。
+blue 不可用时，在已挂载的完整配置仓库中运行 `./apply.scm --print reconfigure` 核对命令，确认后由操作者运行 `./apply.scm reconfigure`。入口为 `config.scm`，频道固定在 `channel.lock`；重配将更新系统世代与引导项。见 [无图形部署](emergency-blue.md)。
 
 **回滚旧代**：本次临时启动可在 Limine 菜单里选 `old configurations` 下的条目，标签自带 `#N` 代号；旧代 UKI 的内核 cmdline 内嵌 `gnu.system=/var/guix/profiles/system-N-link`，所以旧代能独立于当前链启动。注意**仅改 `/var/guix/profiles/system` 符号链不会改变默认启动项**——`CURRENT.EFI` 的 cmdline 里烧录的是当时 reconfigure 的 store 路径；永久回滚要在旧代系统里跑 `sudo guix system roll-back`（会重装引导、重写 UKI），或修好配置后直接 reconfigure。手改引导（低层兜底）：`/efi/EFI/BOOT/limine.conf` 是**纯文本**，条目形如 `/GNU system, old configurations...` / `//GNU with Linux-Cachyos-Lts 6.18.48-2 (#698, 2026-09-21 20:09)` / `protocol: efi` / `path: boot():/EFI/Guix/OLD-1.EFI`——想临时从 OLD-1 启动，把这段挪到文件最前（或加 `default_entry:` 指向它）；UKI 文件本身都在 `/efi/EFI/Guix/` 下。
 
@@ -235,7 +235,7 @@ sudo tools/rescue-chroot.sh umount /mnt --go  # 逆序卸载并关 LUKS
 
 **为什么 chroot 时 /etc 是空的**：根目录 `/` 整个是 **tmpfs，关机即清空**；Guix 标准机制下 /etc 不是磁盘上的静态目录，而是每次开机由 activation 服务从 store 里的 `-etc` 模板重建，并顺带生成 `passwd`、`shadow`、`group` 等账户文件。上表里 `@etc/*` 四个子卷叠在 /etc 内部，**它们才真正住在磁盘上**（实测：etc 模板里根本没有 passwd/shadow/group/mtab）。所以磁盘上不存在一份现成的 /etc 等着你挂载，必须在 chroot 前自己重建。
 
-**拓扑解析契约**（改 `information.scm` 或机器档案布局时必看）：live 环境没有 guile，脚本用 sed / grep 做受限文本解析，要求 `information.scm` 的磁盘拓扑段保持「一行一个 `(define %var "...")` 顶格」、机器档案的点对保持 `(键 . "值")` 一行一个、`%btrfs-subvolumes` 的首条目与 `'(` 同行、条目形如 `("子卷" "挂载点")` 二元组。解析失败即中止——宁可拒绝运行也不用陈旧拓扑动磁盘。`information.scm` 定位顺序：`INFO_SCM` 环境变量 > 脚本同目录（U 盘救援时两文件拷在一起即可）> 脚本所在 `tools/` 的 `../source/`。`/home` 子卷被有意排除（家目录持久化靠运行时 bind-mount，救援 chroot 用不到）；`/data` 单独必挂（配置仓库所在）。
+**拓扑解析契约**（改 `information.scm` 或机器档案布局时必看）：live 环境没有 guile，脚本用 sed / grep 做受限文本解析，要求 `information.scm` 的磁盘拓扑段保持「一行一个 `(define %var "...")` 顶格」、机器档案的点对保持 `(键 . "值")` 一行一个、`%btrfs-subvolumes` 的首条目与 `'(` 同行、条目形如 `("子卷" "挂载点")` 二元组。解析失败即中止——宁可拒绝运行也不用陈旧拓扑动磁盘。`information.scm` 定位顺序：`INFO_SCM` 环境变量 > 脚本同目录（U 盘救援时两文件拷在一起即可）> 脚本所在 `tools/` 的 `../`。`/home` 子卷被有意排除（家目录持久化靠运行时 bind-mount，救援 chroot 用不到）；`/data` 单独必挂（配置仓库所在）。
 
 ## 排障
 
@@ -260,7 +260,7 @@ sudo cryptsetup luksHeaderBackup /dev/nvme0n1p2 \
 ## 相关
 
 - `tools/rescue-chroot.sh`——一键脚本本体
-- `source/information.scm`——解锁名、子卷表与挂载参数的来源
+- `information.scm`——解锁名、子卷表与挂载参数的来源
 - `machines/<id>.scm`——分区 UUID、卷标、挂载布局（`data-root`/`data-dirs`/`repo-path`）的来源（`machines.scm` 的 `%machine-id` 选中）
 - [emergency-blue.md](emergency-blue.md)——chroot 里 blue 不可用时的手动部署序列
 - [iso-build.md](iso-build.md)——自建救援 ISO

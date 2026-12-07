@@ -21,7 +21,7 @@
 命中即止，顺序如下：
 
 1. `GIT_HOOK_AGENT` 显式指定：`1/true/yes/on` 视为 agent，`0/false/no/off` 视为人工。
-2. 环境标记：`AI_AGENT`、`PI_CODING_AGENT=true`、`CLAUDECODE`、`CLAUDE_CODE_ENTRYPOINT`、`GEMINI_CLI`、`OPENCODE`、`CURSOR_AGENT`。这些只由 harness 注入给子进程，`source/config.org` 的会话环境变量表里没有它们，人工 shell 不会带。
+2. 环境标记：`AI_AGENT`、`PI_CODING_AGENT=true`、`CLAUDECODE`、`CLAUDE_CODE_ENTRYPOINT`、`GEMINI_CLI`、`OPENCODE`、`CURSOR_AGENT`。这些只由 harness 注入给子进程，home 环境变量集合里没有它们，人工 shell 不会带。
 3. 进程祖先：从 hook 的祖父进程向上最多 32 层，匹配已知 agent 可执行名（`pi`、`claude`、`codex`、`gemini`、`opencode`、`aider` 等）。第一层（git 自身）跳过，因为 git 的命令行里可能带着提交信息原文；node / bun 类 harness 的可执行文件是解释器，另看脚本路径的父目录。
 
 `/proc` 不可读时按人工处理（放行）：这条规则约束的是 agent 的提交习惯，判不出来时宁可放过。

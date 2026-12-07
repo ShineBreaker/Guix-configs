@@ -1,6 +1,6 @@
 # kernel/ — CachyOS 裁剪内核配置
 
-内核包定义在 `lib/shared/linux-cachyos.scm`，裁剪资产在本目录（`files/kernel/`）：`config.scm` 与 `source/config.org` 的 `cachyos-kernel` 块各 load 那一行。内核版本、源码来源、上游 Defconfig 引用、通用桌面档在定义文件内维护，设备档案、trim 清单、defconfig 与设备补丁在本目录维护。2026-10 自 6.18 LTS 切至 7.2 稳定线（Bitland MIFS WMI 驱动动机）并随切线去 `-lts` 后缀更名。
+内核包定义在 `lib/shared/linux-cachyos.scm`，裁剪资产在本目录（`files/kernel/`）：`config.scm` 唯一加载（lib/shared/linux-cachyos.scm 内一行 load 设备档案）。内核版本、源码来源、上游 Defconfig 引用、通用桌面档在定义文件内维护，设备档案、trim 清单、defconfig 与设备补丁在本目录维护。2026-10 自 6.18 LTS 切至 7.2 稳定线（Bitland MIFS WMI 驱动动机）并随切线去 `-lts` 后缀更名。
 
 ## 1. 文件职责
 
@@ -52,7 +52,7 @@ cat > tmp/kernel-probe.scm <<'EOF'
   linux-cachyos)
 EOF
 
-guix time-machine -C source/channel.lock -- build -f tmp/kernel-probe.scm
+guix time-machine -C channel.lock -- build -f tmp/kernel-probe.scm
 ```
 
 **构建失败排查**：`verify-config` 会逐条打印 mismatch 的符号，可进入保留的失败构建目录 `/tmp/guix-build-linux-cachyos-*.drv-0` 执行 `make ARCH=x86_64 guix_defconfig` 快速复现调试，按提示调整 Pin 或 Trim 清单。

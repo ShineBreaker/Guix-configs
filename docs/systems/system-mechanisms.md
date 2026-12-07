@@ -1,9 +1,9 @@
-# source/ 系统机制注记
+# 系统机制注记
 
 ## 系统层机制注记
 
 - **内核与网络协议栈**：加载 `ip_tables` / `iptable_nat` 作为兼容层，供 Libvirt 与 Podman 网络后端使用，与 nftables 主规则集并存。`zswap.compressor=zstd` 在内核 cmdline 阶段早于用户态 modprobe，故启动先用内置算法，待 zstd 模块加载后由 `zswap-zstd` 服务在运行时切换。`sysctl` 侧设 `default_qdisc=fq` 保障 BBR pacing，设 `tcp_rmem` / `tcp_wmem` 缓冲三元组避免高 BDP 链路受限，设 `dirty_writeback_centisecs=1500` 减少空闲时 SSD 唤醒。
-- **启动与清理服务**：`/tmp` 挂载在持久 Btrfs 子卷，用 `/run/cleanup-tmp-done` 标记保证单次开机只清一次；`cleanup-/tmp-prereq` 前置注入 `user-processes`，保证所有用户服务启动前 `/tmp` 已就绪。Udev 动态规则必须用 `file->udev-rule` 包装成标准目录派生结构。电源调优由 `tuned` + `tuned-ppd` 承担（见 config.org「tuned 调优与电源档位」）：本机两个 profile 在 `source/files/tuned/`，AC/电池自动换档由 tuned-ppd 的 battery detection 驱动，`powerprofilesctl` 与桌面电源档 UI 走其 D-Bus 兼容层。
+- **启动与清理服务**：`/tmp` 挂载在持久 Btrfs 子卷，用 `/run/cleanup-tmp-done` 标记保证单次开机只清一次；`cleanup-/tmp-prereq` 前置注入 `user-processes`，保证所有用户服务启动前 `/tmp` 已就绪。Udev 动态规则必须用 `file->udev-rule` 包装成标准目录派生结构。电源调优由 `tuned` + `tuned-ppd` 承担：本机 profile 在 `files/tuned/`，AC/电池自动换档由 tuned-ppd 的 battery detection 驱动，`powerprofilesctl` 与桌面电源档 UI 走其 D-Bus 兼容层。
 - **账户密码（tmpfs 根）**：`/etc/shadow` 每次开机由 activation 重建，`password #f` 落为锁定标记，运行期 `passwd` 的改动不跨重启。主力用户密码由 `user-password` 一次性服务在启动时从 `/var/lib/accounts/<username>.password-hash`（root 600，@data 持久化）经 `chpasswd -e` 原样注入，文件缺失或非法则保持锁定；`root` 由 `lock-root-password` 每次启动锁定。
 - **桌面与会话**：TTY1 留给内核消息，TTY2-6 走 kmscon，TTY7 跑 Greetd 图形登录。Elogind 默认忽略硬件休眠键，由 `50-hibernate.rules` 授权本地活跃用户。
 
@@ -18,6 +18,6 @@
 ## 用户层与自定义包
 
 - **D-Bus 总线**：声明空 `dbus` Home 服务承接依赖，避免与 Niri 启动时的 `dbus-run-session` 会话总线冲突。
-- **Emacs 服务**：以 `emacs --fg-daemon` 常驻，相关包隔离在 Emacs 专属 profile（`emacs-services` 块同时喂 home-emacs 与 neomacs 两个服务）。
-- **自定义包**：`custom-defines` 块的顶层 `define` 经 Noweb 拼入 `main` 顶部；`custom-packages-list` 只放包列表表达式（被 `main` 里 `(append ...)` 引用）。
+- **Emacs 服务**：以 `emacs --fg-daemon` 常驻，相关包隔离在 Emacs 专属 profile（同一包集合同时喂 home-emacs 与 neomacs 两个服务）。
+- **自定义包**：自定义替换包变量在 `lib/shared/packages.scm`，包集合在 `packages/home-custom.scm`。
 - **指纹识别栈**：Goodix `27c6:689a` 需要 libfprint ≥1.94.9 的 `goodixmoc` 驱动，故定制了 libfprint 与 fprintd 变体包；PAM 层面把 `pam_fprintd.so` 作为 sufficient 规则插在 `pam_unix` 之前，实现指纹优先、密码兜底。

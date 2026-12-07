@@ -2,7 +2,7 @@
 
 # 构建 Live 救援镜像
 
-两个变体是独立的 Guix System 声明：[桌面](../../iso/live-iso-desktop.scm)、[最小系统](../../iso/live-iso-minimal.scm)。它们以 `make-installation-os` 为基底，共用 `source/channel.lock`，不参与主机 System 或 Home 的装配。修改这里的文件即可，不需要 Guix Center、Org 或 tangle。
+两个变体是独立的 Guix System 声明：[桌面](../../iso/live-iso-desktop.scm)、[最小系统](../../iso/live-iso-minimal.scm)。它们以 `make-installation-os` 为基底，共用 `channel.lock`，不参与主机 System 或 Home 的装配。修改这里的文件即可，不需要 Guix Center、Org 或 tangle。
 
 | 变体 | 启动后 |
 | --- | --- |
@@ -15,7 +15,7 @@
 blue --dry-run build-iso            # 只列两个变体的输入、输出与锁
 blue build-iso desktop              # 也可指定 minimal；不传参数构建两种
 # 没有 blue 时，从同一份锁调用相同助手，无需 root：
-guix time-machine -C source/channel.lock -- repl -- tools/build-image.scm \
+guix time-machine -C channel.lock -- repl -- tools/build-image.scm \
   dist/rescue-minimal.iso iso/live-iso-minimal.scm --image-type=iso9660
 ```
 
@@ -23,7 +23,7 @@ blue 按 desktop、minimal 顺序去重，未知变体报错。产物为 `dist/j
 
 ## 带什么，不带什么
 
-镜像带 Live 专用骨架（`source/files/livecd/`）、两个救援工具及 `~/rescue-guides/` 的两篇操作说明。**不要把仓库根递归作为 local-file**：Git 忽略规则不会阻止私钥、未提交配置或本地笔记进入共享 store 和 ISO。个人配置由操作者从单独介质或已挂载系统提供；机器拓扑通过 `INFO_SCM` 指向那份仓库的 `source/information.scm`。不要对该目录做未审阅的镜像分发。
+镜像带 Live 专用骨架（`files/livecd/`）、两个救援工具及 `~/rescue-guides/` 的两篇操作说明。**不要把仓库根递归作为 local-file**：Git 忽略规则不会阻止私钥、未提交配置或本地笔记进入共享 store 和 ISO。个人配置由操作者从单独介质或已挂载系统提供；机器拓扑通过 `INFO_SCM` 指向那份仓库的 `information.scm`。不要对该目录做未审阅的镜像分发。
 
 ## 易错点
 

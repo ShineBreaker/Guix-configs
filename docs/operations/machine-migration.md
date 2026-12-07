@@ -100,7 +100,7 @@ rsync -aH --info=progress2 \
 | Minecraft | 整搬 `accounts.json` | 正版 token 与实例绑定 |
 | Tailscale / Syncthing | 重新授权 | 设备身份由协议生成，不能拷贝 |
 
-Flatpak 应用本体不要搬：`source/files/flatpak/apps.list` 会在登录时自动补装，登录态在 `~/.var/app/` 下按需搬。
+Flatpak 应用本体不要搬：`files/flatpak/apps.list` 会在登录时自动补装，登录态在 `~/.var/app/` 下按需搬。
 
 ## 6. 验收
 
