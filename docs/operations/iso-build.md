@@ -23,7 +23,7 @@ blue 按 desktop、minimal 顺序去重，未知变体报错。产物为 `dist/j
 
 ## 带什么，不带什么
 
-镜像带 Live 专用骨架（`files/livecd/`）、两个救援工具及 `~/rescue-guides/` 的两篇操作说明。**不要把仓库根递归作为 local-file**：Git 忽略规则不会阻止私钥、未提交配置或本地笔记进入共享 store 和 ISO。个人配置由操作者从单独介质或已挂载系统提供；机器拓扑通过 `INFO_SCM` 指向那份仓库的 `information.scm`。不要对该目录做未审阅的镜像分发。
+镜像带 Live 专用骨架（`files/livecd/`）；救援工具与手册不进镜像，操作者克隆或接入配置仓库后从仓库运行（`tools/rescue-chroot.sh`、`./apply.scm`、docs/operations/ 手册）。**不要把仓库根递归作为 local-file**：Git 忽略规则不会阻止私钥、未提交配置或本地笔记进入共享 store 和 ISO。个人配置由操作者从单独介质或已挂载系统提供；机器拓扑通过 `INFO_SCM` 指向那份仓库的 `information.scm`。不要对该目录做未审阅的镜像分发。
 
 ## 易错点
 

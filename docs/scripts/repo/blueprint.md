@@ -14,7 +14,7 @@
 | 节  | 内容                                                               |
 | --- | ------------------------------------------------------------------ |
 | §0  | 路径常量（`%repo-root` 及其派生绝对路径，集中于此方便整体迁移）    |
-| §1  | 子进程执行：`%run` 及 guix / emacs 包装（唯一直接子进程出口）      |
+| §1  | 子进程执行：`%run`（唯一直接子进程出口）                        |
 | §2  | 文件与管道 I/O：原子写、shell 拼接、管道读取                       |
 | §3  | 密钥扫描：`secret-scan` 的实现                                     |
 | §4  | 目录树生成器：`structor` 的实现                                    |
@@ -26,7 +26,7 @@
 
 `blue` 框架的内建 buildable/testable 注册已清空：org 文学化工作流冻结归档后，本文件不再向框架注册构建与测试对象，只剩 `commands` 注册。部署不经过 tangle，`apply.scm` 直接读根 `config.scm` / `home.scm`。
 
-§9 的 `(blueprint (buildables …) (testables …) (commands …))` 完成注册；命令清单由 `%command-categories` 单表同时驱动 `blue list` 展示与注册。
+§7 的 `(blueprint (buildables …) (testables …) (commands …))` 完成注册；命令清单由 `%command-categories` 单表同时驱动 `blue list` 展示与注册。
 
 ## 关键不变量（改动前必读）
 
@@ -106,12 +106,10 @@
 ### 校验 / 帮助
 
 - **secret-scan**：对 `dotfiles/immutable`（可改 DIR）跑 18 条凭据正则（PAT、API key、私钥头、通用 `password=` 等），命中打 `[HINT]`；默认找到即 error 供 CI 卡点，`GUIX_SECRET_SCAN_FAIL_ON_FIND=0` 降级为警告。只报 <1 MB 文件避免误报二进制/大文件；裸参数可追加正则。
-- **list / help**：`%command-categories` 是命令分类单一清单，同时驱动 `blue list` 展示与 §9 注册；**必须定义在全部命令之后**——quasiquote 在定义求值时刻就取各命令变量的值。
+- **list / help**：`%command-categories` 是命令分类单一清单，同时驱动 `blue list` 展示与 §7 注册；**必须定义在全部命令之后**——quasiquote 在定义求值时刻就取各命令变量的值。
 
 ## 内部实现注记
 
 - `%subprocess-fail!` 用 `primitive-exit` 而非 `error` / `exit`：blue 框架会给异常打整套 backtrace，而「子进程非零退出」是预期内失败，堆栈无诊断价值。`popen` 返回原始 wait status（退出码在高位），须 `status:exit-val` 解包后再交 `primitive-exit`，否则低 8 位截断后失败也报 0。
-- `%write-file-atomically`：`mkstemp!` 写 `file.XXXXXX` 再 `rename` 覆盖，异常清理临时文件——config.org / channel.lock / AGENTS.md 等关键文件绝不停留在「写一半」。
+- `%write-file-atomically`：`mkstemp!` 写 `file.XXXXXX` 再 `rename` 覆盖，异常清理临时文件——channel.lock / AGENTS.md 等关键文件绝不停留在「写一半」。
 - `%shell-quote` / `%shell-command`：POSIX 单引号转义（`'\''` 切断重开），拼进 shell 字符串前逐参数 quote。
-- 括号检查（§3）是手写词法扫描而非 guix `read`：config.org 的块含读取器宏（unquote 等），read 报错定位差。栈式配对要求 `[`/`(` 严格同类（`[` 配 `)` 算错）；跳过字符串字面量与 `;` 注释。**字符串未闭合不会单独报错**（emergency-blue 的 awk 移植版额外覆盖此点，见 [docs/operations/emergency-blue.md](../../operations/emergency-blue.md) §7）。
-- `%check-config-blocks` 只查 `scheme` 块（fish/bash 是嵌在 scheme 字符串里的内容）；`main` 块也查——`<<ref>>` 占位本身括号平衡。失败不立即中止，让用户一次看到所有错误。

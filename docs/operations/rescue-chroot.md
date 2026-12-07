@@ -185,7 +185,7 @@ export PATH=/var/guix/profiles/per-user/root/current-guix/bin:$PATH   # guix 命
 
 ```sh
 cd /data/Projects/dotfiles/guix/Guix-configs
-blue rebuild        # tangle config.org → tmp/config.scm 并 reconfigure（系统 + Home 一次完成）
+blue rebuild        # 经 apply.scm reconfigure（系统 + Home 一次完成）
 ```
 
 blue 不可用时，在已挂载的完整配置仓库中运行 `./apply.scm --print reconfigure` 核对命令，确认后由操作者运行 `./apply.scm reconfigure`。入口为 `config.scm`，频道固定在 `channel.lock`；重配将更新系统世代与引导项。见 [无图形部署](emergency-blue.md)。

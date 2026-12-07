@@ -10,20 +10,20 @@ tty3-6 由安装器自动登录 root 救援 shell（Ctrl-Alt-F3 切换，Ctrl-Al
 
 救砖（修复本机已装的 Guix 系统）
 ------------------------------
-  # 先接入自己的完整配置仓库，让救援工具读取该机器的拓扑：
-  export INFO_SCM=/你的配置仓库/information.scm
-  rescue-chroot.sh status               # 查看解锁/挂载状态（只读）
-  rescue-chroot.sh mount /mnt           # 解密 LUKS + 挂全部子卷（默认 dry-run，确认后执行）
-  rescue-chroot.sh chroot /mnt          # 进 chroot 修系统
-  rescue-chroot.sh umount /mnt          # 逆序卸载
+  # 先克隆或从介质接入自己的完整配置仓库，救援工具都在仓库里：
+  git clone <你的仓库> ~/repo  && cd ~/repo     # 或挂载备份介质后 cd 进去
+  ./tools/rescue-chroot.sh status               # 查看解锁/挂载状态（只读）
+  ./tools/rescue-chroot.sh mount /mnt           # 解密 LUKS + 挂全部子卷（默认 dry-run，确认后执行）
+  ./tools/rescue-chroot.sh chroot /mnt          # 进 chroot 修系统
+  ./tools/rescue-chroot.sh umount /mnt          # 逆序卸载
   # desktop 的 live 用户不能执行 root 救援动作；请切换到 tty3-6 的 root 救援 shell。
-详细手册：~/rescue-guides/rescue-chroot.md
+详细手册：仓库里 docs/operations/rescue-chroot.md
 
 装机（全新安装本仓库配置）
 ------------------------
   运行安装器，或从单独介质打开自己的完整配置仓库（镜像不带个人配置）。
   已复核 UUID、目标盘并挂载到 /mnt 后，由操作者在仓库中运行 ./apply.scm init /mnt。
-手册：~/rescue-guides/emergency-blue.md
+手册：仓库里 docs/operations/emergency-blue.md
 
 常用排障
 --------

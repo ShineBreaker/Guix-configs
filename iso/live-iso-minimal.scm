@@ -17,8 +17,6 @@
              (guix channels)
              (guix gexp)
              (guix packages)
-             (guix licenses)
-             (guix build-system trivial)
              (ice-9 match)
              (srfi srfi-1)
              (srfi srfi-13)
@@ -41,35 +39,7 @@
            (openpgp-fingerprint
             "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))))
 
-(define live-rescue-tools
-  (package
-   (name "live-rescue-tools")
-   (version "0")
-   (source (file-union "rescue-tools"
-                       `(("rescue-chroot.sh" ,(local-file "../tools/rescue-chroot.sh"))
-                         ("emergency-blue.sh" ,(local-file "../tools/emergency-blue.sh")))))
-   (build-system trivial-build-system)
-   (arguments
-    (list #:builder
-          #~(let ([bin (string-append #$output "/bin")])
-              (mkdir #$output)
-              (mkdir bin)
-              (for-each
-               (lambda (name)
-                 (let ([dst (string-append bin "/" name)])
-                   (copy-file (string-append (assoc-ref %build-inputs "source") "/" name) dst)
-                   (chmod dst #o555)))
-               '("rescue-chroot.sh" "emergency-blue.sh")))))
-   (synopsis "Rescue scripts for the live ISO")
-   (description "rescue-chroot.sh and emergency-blue.sh on PATH.")
-   (home-page "")
-   (license expat)))
 
-;; 镜像和 store 可能被他人读取，只带救援说明，不递归收录个人仓库。
-(define %live-guides
-  (file-union "rescue-guides"
-              `(("rescue-chroot.md" ,(local-file "../docs/operations/rescue-chroot.md"))
-                ("emergency-blue.md" ,(local-file "../docs/operations/emergency-blue.md")))))
 
 (define %live-users
   (cons* (user-account
@@ -87,8 +57,7 @@
 
 (define %live-skeletons
   (append (operating-system-skeletons %live-base-os)
-          `(("." ,(local-file "../../files/livecd" #:recursive? #t))
-            ("rescue-guides" ,%live-guides))))
+          `(("." ,(local-file "../files/livecd" #:recursive? #t)))))
 
 (define %live-cli-packages
   (append (specifications->packages
@@ -122,12 +91,9 @@
              "network-manager"
              "bind:utils"
 
-             ;; tangle 依赖
-             "emacs-minimal"
 
              ;; 字体
              "font-sarasa-gothic"))
-          (list live-rescue-tools)
           (operating-system-packages %live-base-os)))
 
 (define %live-base-services
@@ -168,7 +134,7 @@
    (issue "
 \x1b[1;37mGuix Rescue/Install Live\x1b[0m  live 用户无默认密码；SSH 默认关闭
 tty1 installer · tty2 manual · tty3-6 自动登录 root 救援 shell
-rescue: rescue-chroot.sh · guides: ~/rescue-guides
+rescue: 克隆或接入配置仓库后运行 tools/rescue-chroot.sh
 ")
 
    (services

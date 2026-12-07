@@ -142,7 +142,7 @@
    - 需要 Emacs server 时使用独立的 socket 名。
 4. **比较**：同一组用例分别跑新旧两版，归一化临时路径、时间戳、PID 后 `diff -r`。stdout、stderr、退出码、桩日志、生成的文件都要比。
 5. **完成判据**：差异为空，或每一处差异都能归因到本次改动，并在提交消息里说明。
-6. **静态检查**：§4 里对应语言的检查全部通过；`config.org` 额外对比改动前后的全部 tangle 产物。
+6. **静态检查**：§4 里对应语言的检查全部通过；`config.scm` / `home.scm` 改动前后对比 derivation（`guix time-machine -C channel.lock -- system build config.scm -d` 逐字一致，或差异可归因到本次改动）。
 7. **部署位置陷阱**：
    - `gate-core.sh` 优先加载已部署的 `~/.agents/anchors-lib.sh`：测试源码版本时用临时 `HOME`。
    - `blueprint.scm` 以 cwd 为 `%repo-root`：放在仓库副本里测试。
@@ -155,7 +155,7 @@
 dry-run 必须真的无副作用——否则 `blue --dry-run rebuild` 承诺的「不写入系统」就是假的：
 
 - 新增副作用一律走 `%run`：它是唯一允许直接启动子进程的地方（[blueprint.md](blueprint.md) §1），`blue --dry-run` 下只打印 argv 不执行，不要绕过它自行 `popen` / `system`。
-- 确需在 dry-run 下真跑（tangle、括号检查这类纯读操作）才传 `#:real? #t`，并写明理由。
+- 纯读操作（git 状态查询、锁校验这类）如需在 dry-run 下真跑，写明理由并用只读实现，不经 `%run` 时须自行保证无副作用。
 - 管道读取 `%pipe->lines` / `%pipe->string` **不经** `%run`，dry-run 下也真跑：只读用途（`git status` / `git ls-files` / `grep` / elisp 块导出）可直接用；有副作用的必须像 `%update-guix` 那样手动判断 `dry-build?` 并改走 `%print-preview`。
 - Scheme 侧的直接副作用（如 `delete-file-recursively`）必须显式守 `dry-build?`：`clean-artifacts` 的目录型目标漏掉守卫时，`--dry-run` 会真删目录。
 - 所有 `guix` 调用走 `%guix`，它内部包一层 `guix time-machine --channels=`（默认 `channel.lock`）；直接调 `guix` 会用未锁定频道构建。
