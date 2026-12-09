@@ -54,12 +54,14 @@
 
 ;; 唯一允许启动子进程的地方：`blue --dry-run' 时默认只打印不执行；
 ;; #:real? #t 是逃生口（gen-partial 等 dry-run 下也必须真跑）。
+;; stdin 必须显式转发：blue 的 popen 默认给子进程接空端口，
+;; apply.scm 的 y/N 确认与 sudo 密码提示读不到输入会视为取消。
 (define* (%run command #:key real?)
   (if (and (dry-build?) (not real?))
       (begin (%print-preview command) #t)
       (match command
         [(program . args)
-         (let ([status (popen program args)])
+         (let ([status (popen program args #:input (current-input-port))])
            (unless (zero? status)
              ;; popen 返回原始 wait status（退出码在高位），须解包后再交
              ;; primitive-exit，否则低 8 位截断后失败也报 0
@@ -75,7 +77,7 @@
       (begin (%print-preview command) 0)
       (match command
         [(program . args)
-         (status:exit-val (popen program args))])))
+         (status:exit-val (popen program args #:input (current-input-port)))])))
 
 (define (nonzero? n) (not (zero? n)))
 
