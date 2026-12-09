@@ -72,6 +72,37 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
 
 ;;; --- 容错原语 ---
 
+;; Guile 的 system* 在等待子进程期间把 SIGINT/SIGQUIT 设为忽略（POSIX
+;; 的 system() 语义），但忽略属性跨 exec 继承，而手工 fork+exec 不像
+;; libc 那样在子进程恢复默认——孩子、孙子（sh、sudo、guix 整条链）
+;; 因此永久免疫 Ctrl+C。修复由两部分组成：子进程 fork 后先把两个
+;; 信号恢复为 SIG_DFL 再 exec；父进程安装置位 handler，既解除自身
+;; 阻塞又把中断传到重试循环的判断点。
+(define interrupted? #f)
+(sigaction SIGINT (lambda (sig) (set! interrupted? #t)))
+
+;; 替代 system* 的执行原语：返回与 system* 相同的 waitpid 状态字。
+;; 子进程在 exec 前恢复 SIGINT/SIGQUIT 的默认行为，Ctrl+C 因此能穿过
+;; sh、sudo 到达最里层的 guix。
+(define (run-child argv)
+  (let ((pid (primitive-fork)))
+    (if (= pid 0)
+        (begin
+          (sigaction SIGINT SIG_DFL)
+          (sigaction SIGQUIT SIG_DFL)
+          (catch #t
+            (lambda () (apply execlp (car argv) argv))
+            (lambda args
+              (format (current-error-port) "apply.scm: 无法执行 ~a~%" (car argv))
+              (primitive-exit 127))))
+        (cdr (waitpid pid)))))
+
+;; 中断点：构建或重试睡眠期间按过 Ctrl+C 就在这里终止，按惯例以
+;; 130（128+SIGINT）退出。置位 handler 只记录不退出，是为了让清理
+;; 路径（原子写的临时文件、管道的收尾）正常走完。
+(define (exit-if-interrupted!)
+  (when interrupted? (exit 130)))
+
 ;; rename 覆盖保证目标绝不停留在"写一半"；channel.lock 用它。
 (define (write-file-atomically file thunk)
   (let* ((template (string-append file ".XXXXXX"))
@@ -111,11 +142,17 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
     (force-output)
     (unless print?
       (when root? (confirm-or-die! argv))
+      ;; 确认提示期间按 Ctrl+C 只置位；在这里补一次检查，回答完即终止。
+      (exit-if-interrupted!)
       (let loop ((attempt 1))
-        (let* ((status (apply system* argv))
+        (exit-if-interrupted!)
+        (let* ((status (run-child argv))
                (rc (status:exit-val status)))
+          ;; 子进程死于信号（Ctrl+C 打死的 guix 在此落地）不是可重试的
+          ;; 失败：退出码 #f 直接按 128+信号收尾，循环只在普通非零时走。
           (cond
            ((and rc (zero? rc)) #t)
+           (interrupted? (exit 130))
            ((and rc (< attempt attempts))
             (format (current-error-port)
                     "[warn] 第 ~a 次执行失败（退出码 ~a），~a 秒后重试~%"
@@ -126,6 +163,8 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
             (exit (or rc (+ 128 (or (status:term-sig status) 0)))))))))))
 
 ;; 跑一次 stdout 捕获型命令，返回 (cons 退出码 输出)；重试由调用方决定。
+;; 管道经 shell，shell 对前台命令照常转发 Ctrl+C，这里不继承 system* 的
+;; 忽略掩码问题（open-input-pipe 不走 run-child 的恢复路径）。
 (define (run-capturing command-line)
   (let* ((pipe (open-input-pipe command-line))
          (content (get-string-all pipe)))
@@ -150,11 +189,13 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
                ((and status (zero? status))
                 (write-file-atomically lock-file
                                        (lambda (port) (display (cdr result) port))))
+               (interrupted? (exit 130))
                ((< attempt update-attempts)
                 (format (current-error-port)
                         "[warn] 频道刷新第 ~a 次失败（退出码 ~a），~a 秒后重试~%"
                         attempt status retry-delay)
                 (sleep retry-delay)
+                (exit-if-interrupted!)
                 (loop (+ attempt 1)))
                (else
                 (unless (or (not (cdr result)) (string-null? (cdr result)))
