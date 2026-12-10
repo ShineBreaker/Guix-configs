@@ -7,22 +7,17 @@
 (use-modules (gnu packages))
 
 (define %home-terminal-packages
-  (specifications->packages '( ;; 工具
-                               "atuin"
-                              "btop"
-                              "starship"
-                              "tree"
-
-                              ;; 运行器
-                              "just"
-
-                              ;; 命令行工具
+  (specifications->packages '("atuin"
                               "bat"
+                              "btop"
                               "du-dust"
                               "eza"
                               "fd"
                               "file"
-                              "ripgrep"
                               "fzf"
+                              "just"
                               "lolcat"
+                              "ripgrep"
+                              "starship"
+                              "tree"
                               "zoxide")))

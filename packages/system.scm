@@ -7,50 +7,34 @@
 (use-modules (gnu packages))
 
 (define %system-packages
-  (append (specifications->packages '( ;; 工具
-                                       "7zip"
-                                      ;; 网络与连接
+  (append (specifications->packages '("7zip"
                                       "bluez"
-                                      ;; 桌面服务
                                       "brightnessctl"
-                                      ;; 系统核心组件
                                       "cryptsetup"
                                       "curl"
-
                                       "dialog"
                                       "fastfetch-minimal"
                                       "fish"
-                                      ;; 包管理器
                                       "flatpak"
                                       "flatpak-xdg-utils"
-
-                                      ;; 字体
                                       "font-sarasa-gothic-nerd-sc"
                                       "git"
-
                                       "gzip"
-                                      ;; 命令行
                                       "kitty"
                                       "kitty:terminfo"
                                       "libnotify"
                                       "libsecret"
-
                                       "mihomo"
-
                                       "ncurses"
                                       "netcat-openbsd"
-
-                                      ;; 桌面环境
                                       "niri"
                                       "ntfs-3g"
                                       "ouch"
                                       "pinentry"
                                       "power-profiles-daemon"
                                       "poweralertd"
-
                                       "rtkit"
                                       "smartmontools"
-
                                       "stow"
                                       "trash-cli"
                                       "unrar"

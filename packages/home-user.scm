@@ -7,65 +7,49 @@
 (use-modules (gnu packages))
 
 (define %home-user-packages
-  (specifications->packages '( ;; 浏览器 & 插件
-                               "ungoogled-chromium-wayland"
-                              "zen-browser-bin"
-
-                              ;; 解码器
-                              "gstreamer"
+  (specifications->packages '(                              "age"
+                              "agenote"
+                              "distrobox-se"
+                              "ez2lazer-bin"
+                              "filezilla"
+                              "freerdp@3"
+                              "g0v0-bin"
+                              "gamemode"
+                              "gamescope"
+                              "grim"
+                              "gst-plugins-bad"
                               "gst-plugins-base"
                               "gst-plugins-good"
-                              "gst-plugins-bad"
                               "gst-plugins-ugly"
-
-                              ;; 影音
-                              "nomacs"
-                              "obs"
-                              "vlc"
-
-                              ;; 生产力工具
-                              "filezilla"
-                              "keepassxc"
+                              "gstreamer"
+                              "guix-center"
+                              "hmcl-bin"
                               "kdeconnect"
-                              "officecli-bin"
-                              "rayburst-bin"
-
-                              ;; 虚拟化
-                              "distrobox-se"
-                              "freerdp@3"
+                              "keepassxc"
                               "libguestfs"
                               "libvirt"
+                              "logisim-evolution-bin"
                               "looking-glass-client"
+                              "lzsync"
+                              "mangohud"
+                              "mesa-utils"
+                              "nomacs"
+                              "nss-certs"
+                              "obs"
+                              "officecli-bin"
+                              "osu-lazer-bin"
+                              "pinentry-qt"
                               "podman"
                               "podman-compose"
+                              "prismlauncher-dolly"
                               "qemu"
+                              "rayburst-bin"
                               "spice"
+"ungoogled-chromium-wayland"
                               "virt-manager"
+                              "vlc"
                               "waydroid"
                               "waydroid-helper-se"
                               "winapps"
                               "winetricks"
-
-                              ;; 娱乐
-                              "gamemode"
-                              "gamescope"
-                              "lzsync"
-                              "mangohud"
-
-                              "ez2lazer-bin"
-                              "g0v0-bin"
-                              "osu-lazer-bin"
-
-                              "prismlauncher-dolly"
-
-                              ;; 命令行工具
-                              "age"
-                              "agenote"
-                              "grim"
-                              "mesa-utils"
-                              "pinentry-qt"
-
-                              ;; TLS 证书
-                              "nss-certs"
-                              "logisim-evolution-bin"
-                              "hmcl-bin")))
+                              "zen-browser-bin")))
