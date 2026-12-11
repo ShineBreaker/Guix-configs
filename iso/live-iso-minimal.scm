@@ -22,9 +22,13 @@
              (srfi srfi-13)
              (srfi srfi-19))
 
+;; 基础系统
+;; 沿用官方安装镜像的 operating-system 作为底座
 (define %live-base-os
   (make-installation-os))
 
+;; 频道列表
+;; 默认频道加 nonguix，供镜像内 guix 使用
 (define channels-with-nonguix
   (list (channel
          (inherit (car %default-channels))
@@ -41,6 +45,8 @@
 
 
 
+;; 用户账户
+;; live 与 root 均锁定密码，本地 TTY 由安装器自动登录
 (define %live-users
   (cons* (user-account
           (name "live")
@@ -55,13 +61,18 @@
           (shell (file-append fish "/bin/fish")))
          %base-user-accounts))
 
+;; 用户骨架
+;; 在官方骨架上叠加 files/livecd
 (define %live-skeletons
   (append (operating-system-skeletons %live-base-os)
           `(("." ,(local-file "../files/livecd" #:recursive? #t)))))
 
+;; 命令行包
+;; 救援与硬件排障工具加官方镜像自带包
 (define %live-cli-packages
   (append (specifications->packages
-           '(;; 救援与硬件排障
+           '(
+             ;; 救援与硬件排障
              "smartmontools"
              "nvme-cli"
              "testdisk"
@@ -96,6 +107,8 @@
              "font-sarasa-gothic"))
           (operating-system-packages %live-base-os)))
 
+;; 基础服务
+;; 官方服务集上收紧 sshd、接入 nonguix 频道并补 /usr/bin/env
 (define %live-base-services
   (modify-services (operating-system-user-services %live-base-os)
                    (openssh-service-type
@@ -113,6 +126,8 @@
                                         ,(file-append coreutils
                                                       "/bin/env")))))))
 
+;; 极简镜像
+;; 仅命令行的救援系统
 (define %live-minimal-os
   (operating-system
    (inherit %live-base-os)

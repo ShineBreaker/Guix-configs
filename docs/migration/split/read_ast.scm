@@ -1,6 +1,5 @@
-;; 读入配置文件，按 Guile 读取器语义展开 #~ / #$ 语法，
-;; 每个顶层 form 以 write 规范化后写一行到 ast/<slug>.sexp。
-;; 用法: guile --no-auto-compile reader.scm <repo-root> <outdir> <relpath>...
+;; read_ast.scm — 按 Guile 读取器展开 #~ / #$，顶层 form 规范化写入 ast/<slug>.sexp
+
 (use-modules (ice-9 textual-ports)
              (srfi srfi-1))
 
@@ -15,8 +14,8 @@
                                  (list 'ungexp-splicing (read port)))
                           (list 'ungexp (read port))))))
 
-;; 自定义打印：裸引用/准引用不走缩写，dotted pair 显式写点，
-;; 这样 (k . ,v) 这类 alist 不会在往返中退化成三元素列表。
+;; 自定义打印
+;; 裸引用/准引用不走缩写，dotted pair 显式写点，避免 (k . ,v) 往返退化
 (define (pr x port)
   (cond
    ((pair? x)

@@ -22,6 +22,7 @@
 | gen-partial.scm                 | `tools/gen-partial.scm`                  | 不部署                    | [blue-helpers.md](repo/blue-helpers.md)       |
 | doc-format.sh                   | `tools/doc-format.sh`                    | 不部署（format 编排）     | [doc-format.md](repo/doc-format.md)           |
 | doc-punct.py                    | `tools/doc-punct.py`                     | 不部署（format 标点一级） | [doc-punct.md](repo/doc-punct.md)             |
+| check-scheme-comments.py        | `tools/check-scheme-comments.py`         | 不部署（手动执行）        | [check-scheme-comments.md](repo/check-scheme-comments.md) |
 | block-{list,extract,replace}.el | `tools/`                                 | 不部署（blueprint 调用）  | [org-block-tools.md](repo/org-block-tools.md) |
 | xdg-migrate.sh                  | `tools/xdg-migrate.sh`                   | 不部署（手动执行）        | [xdg-migrate.md](repo/xdg-migrate.md)         |
 | toolbox                         | `dotfiles/mutable/tools/toolbox/.local/` | mutable                   | [toolbox.md](repo/toolbox.md)                 |

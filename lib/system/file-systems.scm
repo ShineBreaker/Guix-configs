@@ -8,11 +8,16 @@
              (gnu system file-systems)
              (gnu system mapped-devices))
 
+;; LUKS 映射设备
+;; 把加密分区映射为 Btrfs 底层设备
 (define %mapped-devices-config
   (list (mapped-device
           (source (uuid %luks-uuid))
           (target %luks-mapper)
           (type luks-device-mapping))))
+
+;; tmpfs 文件系统
+;; 根目录与 /var/lock 使用内存文件系统
 (define %tmpfs
   (list (file-system
           (mount-point "/")
@@ -31,6 +36,9 @@
           (needed-for-boot? #t)
           (create-mount-point? #t)
           (check? #f))))
+
+;; 持久化子卷
+;; 按子卷清单挂载 Btrfs 持久化目录
 (define %persist-filesystem
   (map (match-lambda
          ((subvol mount-point)
@@ -43,6 +51,9 @@
             (create-mount-point? #t)
             (needed-for-boot? (not (string=? mount-point "/tmp")))
             (check? (string=? mount-point "/gnu"))))) %btrfs-subvolumes))
+
+;; 数据子卷
+;; 挂载数据根目录的 Btrfs 子卷
 (define %data-filesystem
   (file-system
     (device (file-system-label (machine-required 'btrfs-label)))
@@ -51,6 +62,9 @@
     (dependencies %mapped-devices-config)
     (options (string-append "subvol=" %btrfs-subvol-data "," %btrfs-mount-opts))
     (create-mount-point? #t)))
+
+;; 数据目录绑定
+;; 把数据目录绑定到用户主目录下
 (define %bind-mounts
   (map (lambda (dirs)
          (file-system
@@ -62,6 +76,9 @@
            (dependencies (list %data-filesystem))
            (create-mount-point? #t)))
        (machine-required 'data-dirs)))
+
+;; EFI 分区
+;; 挂载 ESP 到 /efi
 (define %efi-filesystem
   (file-system
     (device (uuid (machine-required 'esp-uuid)
@@ -69,6 +86,9 @@
     (mount-point "/efi")
     (type "vfat")
     (create-mount-point? #t)))
+
+;; v1 冻结器挂载
+;; 挂载 freezer 控制器，失败不阻塞启动
 (define %v1-freezer-filesystem
   (file-system
     (device "cgroup")
@@ -79,6 +99,9 @@
     (mount-may-fail? #t)
     (shepherd-requirements '(file-system-/sys/fs/cgroup))
     (create-mount-point? #t)))
+
+;; 文件系统总表
+;; 汇总全部挂载点
 (define %file-systems-config
   (append %bind-mounts
           %persist-filesystem
@@ -86,6 +109,9 @@
           (list %data-filesystem %efi-filesystem)
           %base-file-systems
           (list %v1-freezer-filesystem)))
+
+;; 交换设备
+;; 按 UUID 指定交换分区
 (define %swap-devices
   (list (swap-space
           (target (uuid (machine-required 'swap-uuid))))))

@@ -6,6 +6,8 @@
 
 (use-modules (gnu packages))
 
+;; 终端包清单
+;; 命令行日常工具的软件包规格。
 (define %home-terminal-packages
   (specifications->packages '("atuin"
                               "bat"

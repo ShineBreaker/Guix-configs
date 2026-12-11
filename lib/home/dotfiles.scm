@@ -11,6 +11,8 @@
              (rosenthal utils packages)
              (gnu packages shells))
 
+;; 配置文件服务
+;; Home 的 fish 配置与 dotfiles 静态包部署服务。
 (define %home-dotfiles-services
   (list (simple-service 'fish-configs
                         home-xdg-configuration-files-service-type
@@ -42,8 +44,7 @@
                               `("fish/functions/fenv.fish" ,(file-append
                                                              fish-foreign-env
                                                              "/share/fish/functions/fenv.fish"))))
-        ;; 静态配置包
-        ;; 用 Guix Home 的 home-dotfiles-service-type（Stow 布局）部署 dotfiles/immutable/ 下六个静态配置包，软链一律指向 /gnu/store 的只读副本，应用运行期改不动源文件。excluded 覆盖编辑器临时文件、VCS 与构建缓存、锁定文件与 fcitx5 运行期产物。
+        ;; 静态包软链指向 /gnu/store 只读副本，运行期改不动源文件；excluded 滤掉临时、VCS、缓存与 fcitx5 运行期产物
         (service home-dotfiles-service-type
                  (home-dotfiles-configuration (directories '("../../dotfiles/immutable"))
                                               (layout 'stow)

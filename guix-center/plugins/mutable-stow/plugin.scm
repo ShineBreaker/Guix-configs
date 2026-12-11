@@ -1,5 +1,5 @@
-;;; mutable-stow —— dotfiles/mutable 的 GNU Stow 部署支持，从 guix-center 核心拆出。
-;;; scan 汇报每个 stow 包的链接状态，deploy/retract 调 stow 部署或撤出。
+;; 可变配置插件
+;; dotfiles/mutable 的 Stow 部署：scan 汇报链接状态，deploy/retract 部署或撤出
 (guix-center-plugin
  (id 'mutable-stow)
  (version 1)

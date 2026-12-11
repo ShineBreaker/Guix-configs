@@ -6,7 +6,7 @@
 ;; tuned-dir 按仓库根相对书写，hardware.scm 消费时补 ../ 前缀。
 
 ;; 本机硬件档案
-;; 平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）。由 machines.scm 的 %machine-id 选择，换机只改档案与选择器，不动 config.scm； 平台相关内核参数（kvm_intel.*、snd-intel-dspcfg.dsp_driver、module_blacklist=xe） 也从这里读。下面的硬件事实是裁剪清单 files/kernel/redmibook-trim.kconfig 的依据。
+;; 平台与行为开关，由 machines.scm 的 %machine-id 选择；内核参数也从这里读，硬件事实是裁剪清单的依据
 (define %machine
   '((id . "redmibook-laptop") (host-name . "BrokenShine-Laptop")
     (cpu-vendor . intel)
@@ -38,10 +38,7 @@
     (ichip-pid . "31ff")
     (guix-http-proxy . "http://127.0.0.1:7890")
 
-    ;; 磁盘拓扑事实。装机（docs/operations/machine-provision.md）、救急
-    ;; （tools/rescue-chroot.sh）与核对（tools/provision-check.sh）都按这些值
-    ;; 定位设备，改一处即改全部消费点。
-    ;; esp-uuid：ESP 的 vfat 短 UUID，本机 /dev/nvme0n1p1。
+    ;; 磁盘拓扑事实：装机、救急与核对脚本都按这些值定位设备，改一处即改全部消费点；esp-uuid 为 ESP 的 vfat 短 UUID（本机 /dev/nvme0n1p1）
     (esp-uuid . "9699-52A2")
     ;; swap-uuid：明文 swap 分区 UUID，休眠镜像写在这里，禁 mkswap 与格式化。
     (swap-uuid . "169557cc-00a4-448c-9bb6-7bd80fc2b023")
@@ -50,9 +47,7 @@
     ;; btrfs-uuid：LUKS 内 Btrfs 卷 UUID，bees 去重等按 UUID 寻址的消费者共用。
     (btrfs-uuid . "2f6b6499-2a27-4583-847f-dd70b9fcb036")
 
-    ;; 挂载布局：data-root 是本机第二块盘的挂载点（LUKS 内的 DATA/Share 子卷），
-    ;; data-dirs 列的目录从它 bind 到 $HOME 下；repo-path 是配置仓库在 data-root
-    ;; 里的物理位置，救急脚本进 chroot 后靠它找仓库。换机只改这三个键。
+    ;; 挂载布局：data-root 为第二块盘挂载点，data-dirs 从它 bind 到 $HOME，repo-path 是仓库在其中的位置（救急 chroot 靠它找仓库）
     (data-root . "/data")
     (data-dirs . ("Desktop"
                  "Documents"

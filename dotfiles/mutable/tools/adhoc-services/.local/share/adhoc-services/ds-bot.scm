@@ -44,8 +44,7 @@
 
 (register-services
  (list (service '(ds-bot)
-                ;; start 必须包一层 lambda：直接给 make-forkexec-constructor
-                ;; 的求值结果会把环境固化在加载时刻（见 config.org 服务构造函数段）。
+                ;; start 必须包一层 lambda：直接给 make-forkexec-constructor 的求值结果会把环境固化在加载时刻
                 #:start (lambda args
                           ((make-forkexec-constructor
                             (list "/bin/sh" "-c"
@@ -56,8 +55,5 @@
                 #:stop (make-kill-destructor)
                 #:requirement '(my-distrobox)
                 #:respawn? #t
-                ;; DS Bot 崩掉通常是 Electron 启动即退，两次之间只有几百毫秒；
-                ;; shepherd 默认「7 秒内 5 次」的窗口会瞬间用光重启额度并禁用。
-                ;; 放宽到 1 小时内 5 次：单次崩溃能自愈，排障时密集重启也不至于
-                ;; 几分钟就把额度耗光（2026-11-10 调试时正是这样被停摆的）。
+                ;; 放宽到 1 小时内 5 次：Electron 启动即退时默认「7 秒内 5 次」会瞬间耗尽额度并禁用 shepherd 重启
                 #:respawn-limit '(5 . 3600))))

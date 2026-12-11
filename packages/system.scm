@@ -6,6 +6,8 @@
 
 (use-modules (gnu packages))
 
+;; 系统包清单
+;; 系统 profile 的软件包规格及自定义补充包。
 (define %system-packages
   (append (specifications->packages '("7zip"
                                       "bluez"

@@ -39,9 +39,7 @@
   (unless (memq t names)
     (format (current-error-port) "update: 未知频道 ~a（可用：~a）\n" target (string-join (map symbol->string names) " "))
     (exit 1))
-  ;; 按 channel.scm 的频道顺序合并：目标频道用 channel.scm 定义（给了 COMMIT
-  ;; 就 pin 到该 commit）；其余频道用 channel.lock 的锁定版本，lock 里缺席的
-  ;; 回退到 channel.scm 定义。
+  ;; 按 channel.scm 顺序合并：目标频道用其定义（给了 COMMIT 就 pin），其余用 lock 版本，lock 缺席的回退 channel.scm
   (let ([merged
          (map (lambda (n)
                 (let ([c (if (eq? n t) (by-name n) (or (assq-ref lock-by n) (by-name n)))])

@@ -3,7 +3,8 @@
 ;;
 ;; SPDX-License-Identifier: MIT
 
-;; 服务板块：服务集合的分组与“添加”的默认落点。
+;; 服务板块
+;; 服务集合的分组与“添加”的默认落点
 (guix-center-module
  (id 'services)
  (group 'config)

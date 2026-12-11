@@ -44,7 +44,8 @@
 (define podman "/run/current-system/profile/bin/podman")
 (define container "my-distrobox")
 
-;; 等 DNS 配置就绪并把容器拉到 running；返回 #t 由 system* 的成功退出体现。
+;; 拉起容器
+;; 等 DNS 配置就绪并把容器拉到 running；返回 #t 由 system* 的成功退出体现
 (define pull-container
   (string-append
    "i=0; while [ ! -f /etc/resolv.conf ] && [ $i -lt 60 ]; do i=$((i+1)); sleep 1; done; "

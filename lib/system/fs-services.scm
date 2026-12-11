@@ -11,9 +11,11 @@
              (gnu packages guile))
 
 ;; /tmp 清理
-;; /tmp 挂在持久化 Btrfs 子卷上（避免超大临时文件撑爆内存 tmpfs），每次开机主动清空历史残留。start 以进程内 lambda 同步执行清理脚本，user-processes 会等它完成，因此任何用户服务启动前 /tmp 已清空并设好 1777；清理后在 /run/cleanup-tmp-done 写标记，运行期 reconfigure 不会重复清理。脚本同时补建 /tmp/.X11-unix，因为 x11-socket-directory 与本服务并行，先建好的目录可能被清掉。
+;; 持久化 /tmp 每次开机清空并设 1777，同时挂载户用回收站与 ntfs3 参数。
 (define %system-fs-services
-  (list (simple-service 'cleanup-/tmp shepherd-root-service-type
+  (list
+        ;; /tmp 挂在 Btrfs 子卷，start 同步清理并在 /run/cleanup-tmp-done 写标记防 reconfigure 重清；同时补建 /tmp/.X11-unix（与 x11-socket-directory 并行）
+        (simple-service 'cleanup-/tmp shepherd-root-service-type
                         (list (shepherd-service (provision (list 'cleanup-/tmp))
                                                 (requirement '(file-systems))
                                                 (documentation
@@ -35,8 +37,7 @@
 
         (simple-service 'cleanup-/tmp-prereq user-processes-service-type
                         (list 'cleanup-/tmp))
-        ;; 回收站挂载
-        ;; GLib 把 Btrfs 子卷与 bind 挂载判为系统内部挂载并禁用回收站，需要用户态选项 x-gvfs-trash，而 Guix 挂载走 mount(2) 不写 /run/mount/utab。本服务在挂载完成后解析 /proc/self/mountinfo，给 /data 与 $HOME 下的子卷或 bind 挂载点写入 OPTS=x-gvfs-trash（0644），系统子卷保持禁用；read-line 由外部脚本自带模块。
+        ;; GLib 把 Btrfs 子卷与 bind 挂载判为系统挂载并禁用回收站；本服务解析 mountinfo 为 /data 与 $HOME 写 x-gvfs-trash
         (simple-service 'trash-utab shepherd-root-service-type
                         (list (shepherd-service (provision (list 'trash-utab))
                                                 (requirement '(file-systems))
@@ -58,8 +59,7 @@
                                                           #:log-file
                                                           "/home/brokenshine/.local/state/shepherd/trash-utab.log"))
                                                 (stop #~(const #f)))))
-        ;; 补 udisks2 的 ntfs3 挂载参数白名单，NTFS 分区按当前用户 uid/gid 可写挂载；
-        ;; 参数文件是 files/rules/mount_options.conf。
+        ;; 补 udisks2 的 ntfs3 挂载参数白名单，NTFS 分区按当前用户 uid/gid 可写挂载；参数文件为 files/rules/mount_options.conf
         (simple-service 'udisks-ntfs3 etc-service-type
                         (list `("udisks2/mount_options.conf" ,(local-file
                                                                "../../files/rules/mount_options.conf"))))))

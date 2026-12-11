@@ -6,6 +6,8 @@
 
 (use-modules (gnu packages))
 
+;; 用户应用包清单
+;; 用户日常图形与网络应用的软件包规格。
 (define %home-user-packages
   (specifications->packages '(                              "age"
                               "agenote"

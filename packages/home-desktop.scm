@@ -6,6 +6,8 @@
 
 (use-modules (gnu packages))
 
+;; 桌面包清单
+;; 桌面环境、主题、字体与剪贴板等图形会话软件包规格。
 (define %home-desktop-packages
   (specifications->packages '(                              "adw-gtk3-theme"
                               "bibata-cursor-theme"

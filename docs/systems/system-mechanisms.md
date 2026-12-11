@@ -5,6 +5,7 @@
 - **内核与网络协议栈**：加载 `ip_tables` / `iptable_nat` 作为兼容层，供 Libvirt 与 Podman 网络后端使用，与 nftables 主规则集并存。`zswap.compressor=zstd` 在内核 cmdline 阶段早于用户态 modprobe，故启动先用内置算法，待 zstd 模块加载后由 `zswap-zstd` 服务在运行时切换。`sysctl` 侧设 `default_qdisc=fq` 保障 BBR pacing，设 `tcp_rmem` / `tcp_wmem` 缓冲三元组避免高 BDP 链路受限，设 `dirty_writeback_centisecs=1500` 减少空闲时 SSD 唤醒。
 - **启动与清理服务**：`/tmp` 挂载在持久 Btrfs 子卷，用 `/run/cleanup-tmp-done` 标记保证单次开机只清一次；`cleanup-/tmp-prereq` 前置注入 `user-processes`，保证所有用户服务启动前 `/tmp` 已就绪。Udev 动态规则必须用 `file->udev-rule` 包装成标准目录派生结构。电源调优由 `tuned` + `tuned-ppd` 承担：本机 profile 在 `files/tuned/`，AC/电池自动换档由 tuned-ppd 的 battery detection 驱动，`powerprofilesctl` 与桌面电源档 UI 走其 D-Bus 兼容层。
 - **账户密码（tmpfs 根）**：`/etc/shadow` 每次开机由 activation 重建，`password #f` 落为锁定标记，运行期 `passwd` 的改动不跨重启。主力用户密码由 `user-password` 一次性服务在启动时从 `/var/lib/accounts/<username>.password-hash`（root 600，@data 持久化）经 `chpasswd -e` 原样注入，文件缺失或非法则保持锁定；`root` 由 `lock-root-password` 每次启动锁定。
+- **账号 uid 漂移与 MySQL 数据目录**：`/etc/passwd` 同样每次开机重建，服务账号的 uid/gid 按账号清单顺序从 999 往下分配；清单顺序一变，`/var/lib/mysql` 的既有文件就不再属于 `mysql`，mysqld 以 `mysql` 身份启动时对 `aria_log_control`、`ibdata1` 报 `Permission denied`，插件初始化失败后以退出码 1 反复退出，客户端只能看到连接被拒绝（os error 111）。`mysql-datadir-owner` 在激活期把这些文件的属主同步到当前 `mysql` 账号，属主一致时不写，故数据目录跨账号重编号自愈；账号清单变动后若来不及重建，手动等价操作是 `sudo chown -R mysql:mysql /var/lib/mysql` 再 `sudo herd restart mysql`。
 - **桌面与会话**：TTY1 留给内核消息，TTY2-6 走 kmscon，TTY7 跑 Greetd 图形登录。Elogind 默认忽略硬件休眠键，由 `50-hibernate.rules` 授权本地活跃用户。
 
 ## 网络与防火墙

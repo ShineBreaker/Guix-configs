@@ -23,7 +23,7 @@
              (gnu packages guile))
 
 ;; 外设节点权限
-;; 手柄、背光、cpu_dma_latency、Intel VPU、罗技接收器与客制化键盘。外设 VID:PID 取自机器档案（controller-* / sayodevice-vid / ichip-*），换外设只改档案。WebHID 设备用 hidraw 配 ATTRS{idVendor} 一次覆盖键盘下所有分支接口，并靠 uaccess 与 udev-acl 让 elogind 给活跃会话下发 ACL，不用 MODE=0666 全局暴露。
+;; 手柄、背光、cpu_dma_latency、Intel VPU、罗技接收器与客制化键盘的节点权限
 (define %system-hardware-services
   (list (udev-rules-service 'android android-udev-rules
                             #:groups '("adbusers"))
@@ -48,6 +48,7 @@
                             (udev-rule "60-intel-vpu.rules"
                              "SUBSYSTEM==\"accel\", MODE=\"0660\", GROUP=\"video\""))
 
+        ;; WebHID 设备用 hidraw 配 idVendor 覆盖全部分支接口，uaccess 经 udev-acl 给活跃会话下发 ACL，不用 MODE=0666
         (udev-rules-service 'sayodevice
                             (udev-rule "60-sayodevice.rules"
                                        (string-append
@@ -68,16 +69,13 @@
                             (spec->pkg "solaar"))
 
         (udev-rules-service 'steam-devices steam-devices-udev-rules)
-        ;; tuned 服务
-        ;; tuned 来自 jeans 频道（读 /etc/tuned 下的 activation 产物），profile 名单与目录取自机器档案的 tuned-profiles 与 tuned-dir。tuned-ppd 提供 net.hadess.PowerProfiles 承接 powerprofilesctl，与 power-profiles-daemon 的 Shepherd provision 同名，二者不可同时启用。电池侧三个 PPD 档位必须各配不同 profile，否则 tuned-ppd 启动即抛 Duplicate profile mapping；sysfs-acpi-monitor 关闭，它监听的 platform_profile 正是本机 profile 的写入目标，会自反馈。
+        ;; tuned 来自 jeans 频道，tuned-ppd 承接 powerprofilesctl，与 power-profiles-daemon 同名不可共存
         (service tuned-service-type
                  (tuned-configuration (tuned tuned)
                                       (power-profiles-daemon-support? #t)
                                       (profiles (map (lambda (name)
                                                        (list name
-                                                             ;; 动态拼接路径必须标记源目录基准，否则 local-file
-                                                             ;; 退化为按 cwd 解析（仓库根运行时拼出 ../source 的
-                                                             ;; 上一级，canonicalize-path 失败）。
+                                                             ;; 动态拼接路径须标记源目录基准，否则 local-file 按 cwd 解析而失败
                                                              (local-file (assume-source-relative-file-name
                                                                           (string-append
                                                                            "../"
@@ -86,14 +84,15 @@
                                                                            name))
                                                               #:recursive? #t)))
                                                      (machine-required 'tuned-profiles)))
+                                      ;; 电池侧三个档位须各配不同 profile，否则 tuned-ppd 抛 Duplicate profile mapping
                                       (ppd-settings (tuned-ppd-settings (profiles
                                                                          (machine-required 'ppd-ac))
                                                                         (battery
                                                                          (machine-required 'ppd-battery))
+                                                                        ;; 关闭：监听的 platform_profile 正是 profile 写入目标，会自反馈
                                                                         (sysfs-acpi-monitor?
                                                                          #f)))))
-        ;; USB 自动挂起
-        ;; USB runtime PM：空闲 600 秒自动挂起，有输入或流量时唤醒；白名单按 VID:PID（查 /sys/bus/usb/devices/*/idVendor 与 idProduct）设 control=on 并跳到 usb_pm_end。规则文本用 string-append 逐行拼接，避免 noweb 缩进混进规则文件。
+        ;; USB 空闲 600 秒自动挂起；白名单按 VID:PID 设 control=on，规则用 string-append 逐行拼接避免 noweb 缩进
         (udev-rules-service 'usb-autosuspend
                             (file->udev-rule "96-usb-autosuspend.rules"
                                              (plain-file
@@ -175,9 +174,10 @@
                                          (ignore-cpuid-check? (machine-required 'thermald-ignore-cpuid?))))))
 
 ;; 插拔电源的档位联动
-;; 走 udev：插电写 balanced、电池写 power-saver，开机由一次性服务初始化（档案给了电源节点名就按名读，为 #f 时扫 /sys/class/power_supply里 type 为 Mains 的节点，换机不必改名）。performance 不随电源切换，它对应 EC 的FULL_SPEED、风扇持续全速，需要时用 powerprofilesctl set performance 手动触发。
+;; udev 插拔电源时插电写 balanced、电池写 power-saver，开机由一次性服务初始化
 (define %system-ppd-switch-service
   (let* ([ppdctl (file-append power-profiles-daemon "/bin/powerprofilesctl")]
+         ;; performance 不随电源切换（对应 EC FULL_SPEED 风扇全速），需要时手动 powerprofilesctl set performance
          [switch-script (program-file "ppd-profile-switch"
                                       #~(begin
                                           (setenv "PPDCTL"
@@ -206,6 +206,7 @@
                                   "RUN+=\""
                                   switch-script
                                   " off\"\n"))])
+    ;; 档案给了电源节点名就按名读，为 #f 时扫 /sys/class/power_supply 里 type 为 Mains 的节点
     (list (simple-service 'ppd-profile-init shepherd-root-service-type
                           (list (shepherd-service (provision (list 'ppd-profile-init))
                                                   (requirement '(tuned-ppd

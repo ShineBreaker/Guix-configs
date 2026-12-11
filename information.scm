@@ -14,27 +14,38 @@
 
 (use-modules (guix channels))
 
+;; 用户名
+;; 主用户账户名
 (define username
   "brokenshine")
 
+;; 频道锁
+;; 内联 channel.lock 的频道列表
 (define guix-channels
   (include "./channel.lock"))
 
-;; 磁盘拓扑（解锁名 / 子卷表 / 挂载参数）
-;; 分区 UUID 与卷标是这台机器的硬件事实，在 machines/<id>.scm 的档案里（esp-uuid / swap-uuid / btrfs-label / btrfs-uuid），消费点走 (machine-required '<key>)。这里只留与机器无关的拓扑：解锁名、子卷表、挂载参数与仓库路径。
+;; LUKS 分区
+;; LUKS2 分区 UUID，本机为 /dev/nvme0n1p2；分区与卷标等硬件事实在 machines/<id>.scm
 (define %luks-uuid
   "327f2e02-1e4f-48b2-87f0-797c481850c9")
- ; LUKS2 分区（本机: /dev/nvme0n1p2）
+
+;; 解锁名
+;; 解锁后 Btrfs 位于 /dev/mapper/<解锁名>
 (define %luks-mapper
   "root")
- ; 解锁名，解锁后 Btrfs 位于 /dev/mapper/<解锁名>
 
+;; Btrfs 挂载选项
+;; 与系统日常挂载一致
 (define %btrfs-mount-opts
   "compress=zstd:3")
- ; 与系统日常挂载一致的 Btrfs 选项
+
+;; 数据子卷
+;; 本机第二块盘上的共享数据子卷
 (define %btrfs-subvol-data
   "DATA/Share")
 
+;; 子卷表
+;; 与机器无关的 Btrfs 子卷到挂载点映射
 (define %btrfs-subvolumes
   '(("SYSTEM/Guix/@boot" "/boot")
     ("SYSTEM/Guix/@data" "/var/lib")

@@ -28,10 +28,11 @@
              (gnu services base)
              (gnu packages guile))
 
-;; 虚拟终端分区：TTY1 留给内核启动日志，TTY2 至 TTY6 跑 kmscon（Pango 字体引擎、
-;; 24 号字，中日韩字符可读），TTY7 交给 greetd 起图形会话。
+;; 虚拟终端
+;; TTY1 留给内核日志，TTY2–6 跑 kmscon，TTY7 交给 greetd 起图形会话。
 (define %system-console-services
   (map (lambda (tty)
+         ;; Pango 字体引擎加 24 号字，保证中日韩字符可读
          (service kmscon-service-type
                   (kmscon-configuration (virtual-terminal tty)
                                         (font-engine "pango")
@@ -39,10 +40,12 @@
        '("tty2" "tty3" "tty4" "tty5" "tty6")))
 
 ;; 存储守护
-;; 需要 root 的系统级存储维护守护：user-password 从 /var/lib/accounts 的哈希注入密码（tmpfs 根下 /etc/shadow 每次开机重建）；beesd 做 Btrfs 在线去重，启动包装补齐 /dev/disk/by-uuid 软链，UUID 与启动包装共用 information.scm 的 %btrfs-uuid；smartd 每日 02:00 短自检、每周六 03:00 长自检，磁盘休眠时跳过。
+;; 需要 root 的系统级存储维护守护。
 (define %system-base-daemons
   (let ([bees-uuid (machine-required 'btrfs-uuid)])
-    (list (simple-service 'lock-root-password shepherd-root-service-type
+    (list
+          ;; 保持 root 密码登录锁定
+          (simple-service 'lock-root-password shepherd-root-service-type
                           (list (shepherd-service (provision (list 'lock-root-password))
                                                   (requirement '(user-processes))
                                                   (documentation
@@ -66,6 +69,7 @@
                                                             "/home/brokenshine/.local/state/shepherd/lock-root-password.log"))
                                                   (stop #~(const #f)))))
 
+          ;; 从 /var/lib/accounts 的哈希注入密码，tmpfs 根下 /etc/shadow 每次开机重建
           (simple-service 'user-password shepherd-root-service-type
                           (list (shepherd-service (provision (list 'user-password))
                                                   (requirement '(user-processes))
@@ -91,6 +95,7 @@
                                                             "/home/brokenshine/.local/state/shepherd/user-password.log"))
                                                   (stop #~(const #f)))))
 
+          ;; Btrfs 在线去重，启动包装补齐 /dev/disk/by-uuid 软链
           (simple-service 'beesd shepherd-root-service-type
                           (list (shepherd-service (provision (list 'beesd))
                                                   (requirement '(file-systems
@@ -119,6 +124,7 @@
                                                             "/var/log/beesd.log"))
                                                   (stop #~(make-kill-destructor)))))
 
+          ;; UUID 与启动包装共用 information.scm 的 %btrfs-uuid
           (simple-service 'beesd-conf etc-service-type
                           (list `(,(string-append "bees/" bees-uuid ".conf") ,
                                   (plain-file "bees.conf"
@@ -148,6 +154,7 @@
                                                 #:requirement '(user-processes
                                                                 guix-daemon))))
 
+          ;; 磁盘休眠时跳过自检
           (simple-service 'smartd shepherd-root-service-type
                           (list (shepherd-service (provision (list 'smartd))
                                                   (requirement '(file-systems))
@@ -166,14 +173,20 @@
                                                             "/var/log/smartd.log"))
                                                   (stop #~(make-kill-destructor)))))
 
+          ;; 每日 02:00 短自检，每周六 03:00 长自检
           (simple-service 'smartd-conf etc-service-type
                           (list `("smartd.conf" ,(local-file
                                                   "../../files/rules/smartd.conf")))))))
 
+;; MySQL 数据目录
+;; 目录位置声明一次，服务与激活期属主同步脚本共用。
+(define %system-mysql-datadir "/var/lib/mysql")
+
+;; 核心服务
+;; 系统核心服务清单。
 (define %system-core-services
   (list
-   ;; nix-ld 暴露系统级动态链接器与共享库集合，让第三方预编译二进制（闭源 CLI、
-   ;; AppImage、Python 轮子）在 Guix 的非 FHS 布局下直接运行。
+   ;; nix-ld 暴露动态链接器与共享库集合，让第三方预编译二进制在非 FHS 布局下运行
    (service nix-ld-service-type
             (nix-ld-configuration (libraries (append %default-nix-ld-libraries
                                               (list
@@ -206,8 +219,7 @@
                                                webkitgtk
                                                webkitgtk-for-gtk3
                                                webkitgtk-with-libsoup2)))))
-   ;; 机器标识
-   ;; 根在 tmpfs 上每次重启清空，/etc/machine-id 不能烘焙进不可变 store。激活阶段在 /var/lib/dbus/machine-id 首次生成 32 位十六进制标识并把 /etc/machine-id 链过去，此后只复用已有标识，避免克隆配置让多台机器共享同一身份。
+   ;; 激活期在 /var/lib/dbus/machine-id 首次生成标识并链到 /etc/machine-id，之后只复用，避免克隆配置共享身份
    (simple-service 'persistent-machine-id activation-service-type
                    (with-imported-modules (source-module-closure '((guix build
                                                                     utils)))
@@ -220,8 +232,7 @@
                                                                  dbus
                                                                  "/bin/dbus-uuidgen")])
                                                 (define (valid-id? file)
-                                                  ;; 只依赖核心字符端口：恰好 32 个十六进制字符，
-                                                  ;; 允许末尾一个换行。
+                                                  ;; 只依赖核心字符端口：恰好 32 个十六进制字符，允许末尾一个换行
                                                   (false-if-exception (call-with-input-file file
                                                                         (lambda 
                                                                                 (port)
@@ -288,8 +299,7 @@
                                                 (false-if-exception (delete-file
                                                                      etc))
                                                 (symlink persistent etc)))))
-   ;; XDG 目录
-   ;; 激活阶段把档案的 data-root 设为 0755，并按 data-dirs 在 <data-root>/<dir> 与 $HOME/<dir> 两侧建目录、修正属主。activation 早于 data-root 与 bind 挂载，开机路径会被后续挂载覆盖，真正补齐源目录的是 blue rebuild；gexp 里机器查询必须写成 #$(machine-required '…)（配置期取值），'#$… 的外层单引号不可省，否则构建期展开的列表会被当成函数调用。
+   ;; 激活期按 data-dirs 在 <data-root> 与 $HOME 两侧建目录并修正属主；开机路径会被后续 bind 挂载覆盖，补齐源目录靠 blue rebuild；gexp 里机器查询须写 '#$(machine-required '…)，外层单引号不可省
    (simple-service 'create-xdg-dirs activation-service-type
                    (with-imported-modules (source-module-closure '((guix build
                                                                     utils)))
@@ -325,5 +335,17 @@
                                                               (chmod home-path
                                                                #o755)))
                                                           '#$(machine-required 'data-dirs))))))
-   (service mysql-service-type)))
+   (service mysql-service-type
+            (mysql-configuration (datadir %system-mysql-datadir)))
+   ;; 属主同步必须先于 mysqld，故放激活期：shepherd 的 forkexec 不等子进程，清单顺序保证不了 chown 在前
+   (simple-service 'mysql-datadir-owner activation-service-type
+                   #~(unless (zero? (system* #$(file-append guile-3.0
+                                                            "/bin/guile")
+                                             "--no-auto-compile"
+                                             #$(local-file
+                                                "../../files/scripts/mysql-datadir-owner")
+                                             #$%system-mysql-datadir))
+                       (format (current-error-port)
+                               "mysql 数据目录属主同步失败: ~a~%"
+                               #$%system-mysql-datadir)))))
 

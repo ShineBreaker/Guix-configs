@@ -6,6 +6,8 @@
 
 (use-modules (gnu packages))
 
+;; 开发工具包清单
+;; 开发、构建与调试工具及语言运行时的软件包规格。
 (define %home-devtools-packages
   (specifications->packages '(                              "adb"
                               "antigravity-cli"

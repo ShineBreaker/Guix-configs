@@ -11,7 +11,7 @@
              (gnu services base))
 
 ;; 系统账户
-;; 主机名、时区与 locale 之外是系统账户：root 与主力用户都用 fish。/etc 在 tmpfs 上每次开机重建，password 一律写 #f 即锁定标记，哈希不进仓库与 store；真正的哈希由 user-password 服务从 /var/lib/accounts/<user>.password-hash 经 chpasswd -e 原样注入，文件缺失或格式非法时账户保持锁定（fail-closed）。
+;; root 与主力用户均使用 fish；密码以 #f 锁定，真实哈希启动时注入。
 (define %system-users
   (cons* (user-account
            (inherit %root-account)
@@ -20,9 +20,7 @@
          (user-account
            (name username)
            (group "users")
-           ;; /etc 在 tmpfs 根上，shadow 每次开机重建，#f 即锁定标记；
-           ;; 实际密码由 root-services 的 user-password 服务在每次启动时
-           ;; 从 /var/lib/accounts/<username>.password-hash 注入（fail-closed）。
+           ;; /etc 在 tmpfs 根上，#f 即锁定标记；真实密码开机时从 /var/lib/accounts/<user>.password-hash 经 chpasswd -e 注入（fail-closed）
            (password #f)
            (supplementary-groups '("adbusers" "audio"
                                    "cgroup"
@@ -39,8 +37,7 @@
 ;; 用来放置各种与系统安全相关的服务选项
 (define %system-security-services
   (list
-   ;; @audio 组拿 rtprio 90 与无限 memlock 供实时音频；同时把用户单进程 nofile 提到
-   ;; 1048576，避免 IDE 索引与大编译耗尽句柄。
+   ;; @audio 组拿 rtprio 90 与无限 memlock 供实时音频；单进程 nofile 提到 1048576 防耗尽句柄
    (service pam-limits-service-type
             (list (pam-limits-entry "@audio"
                                     'both
@@ -52,8 +49,7 @@
                   (pam-limits-entry "*"
                                     'both
                                     'nofile 1048576)))
-   ;; oo7 服务
-   ;; oo7 的 pam_oo7.so 以 optional 挂进 greetd 与 login 的 auth/session 链（session 带 auto_start，daemon 未起时由 helper 持密码等 120 秒），并挂进 passwd 的 password 链，改密码时同步重加密钥匙串。自动登录不走 PAM auth，钥匙环由 niri 启动脚本用 secrets 保管的密码经 stdin 解锁 login 集合。
+   ;; pam_oo7.so 挂进 greetd/login 的 auth/session 链（带 auto_start 等 120s）与 passwd 链同步重加密；自动登录由 niri 脚本解锁
    (simple-service 'oo7-pam pam-root-service-type
                    (list (pam-extension (transformer (lambda (pam)
                                                        (let ([oo7-module (file-append

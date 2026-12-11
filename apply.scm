@@ -2,24 +2,24 @@
 exec guile --no-auto-compile -e main -s "$0" "$@"
 !#
 
-;; 系统和 Home 的兜底入口；本机 limine 策略见 docs/scripts/repo/blueprint.md。
-;; 容错原语（构建重试、原子写、sudo 确认）集中在顶层原语区，
-;; blue 的部署与频道刷新一律委派本脚本，不自建第二套执行逻辑。
+;; 部署入口
+;; 系统和 Home 的兜底入口，blue 的部署与频道刷新一律委派本脚本；容错原语集中在下方原语区
 (use-modules (ice-9 ftw) (ice-9 match) (ice-9 popen) (ice-9 rdelim) (ice-9 regex) (ice-9 textual-ports) (srfi srfi-1))
 
-;; 此机器不走 kexec，以免 elogind 重启时挂住。
+;; 系统标志
+;; 此机器不走 kexec，以免 elogind 重启时挂住
 (define system-flags '("--allow-downgrades" "--fallback" "--no-kexec"))
 (define home-flags '("--allow-downgrades" "--fallback"))
 (define build-flags '("--fallback"))
 
-;; 构建型命令的重试预算与频道刷新的重试预算分离：构建失败多为非零但非
-;; 信号的子过程错误（替代服务器抽风等），频道刷新（describe）逐个 fetch
-;; 频道仓库，guix 报 git-cli-error 就是退出码 128，不能按信号分支丢弃。
+;; 重试预算
+;; 构建与刷新的预算分开：刷新时 git-cli-error 是退出码 128，不能按信号分支丢弃
 (define build-attempts 5)
 (define update-attempts 3)
 (define retry-delay 30)
 
-;; 提权命令执行前要求人工确认；-y/--yes 或 --print 跳过。
+;; 确认开关
+;; 提权命令执行前要求人工确认；-y/--yes 或 --print 跳过
 (define assume-yes? (make-parameter #f))
 
 (define (fail message . args)
@@ -44,8 +44,8 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
 (define (regular? path)
   (and (file-exists? path) (eq? 'regular (stat:type (stat path)))))
 
-;; 只读 describe -f channels 的数据形状。空锁、仅锁分支或截断的重定向产物
-;; 都不是可复现输入，不能回退到当前 guix 或可变的 channels.scm。
+;; 锁形状校验
+;; 只读 describe -f channels 的数据形状；空锁、仅锁分支或截断产物不可复现，不得回退
 (define (pinned-channel? entry)
   (match entry
     (('channel fields ...)
@@ -70,20 +70,13 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
       (fail "~a 不是固定每个频道提交的锁；请核对 guix describe 的输出。" path))
     path))
 
-;;; --- 容错原语 ---
-
-;; Guile 的 system* 在等待子进程期间把 SIGINT/SIGQUIT 设为忽略（POSIX
-;; 的 system() 语义），但忽略属性跨 exec 继承，而手工 fork+exec 不像
-;; libc 那样在子进程恢复默认——孩子、孙子（sh、sudo、guix 整条链）
-;; 因此永久免疫 Ctrl+C。修复由两部分组成：子进程 fork 后先把两个
-;; 信号恢复为 SIG_DFL 再 exec；父进程安装置位 handler，既解除自身
-;; 阻塞又把中断传到重试循环的判断点。
+;; 中断标志
+;; 置位 handler 兼解除阻塞；子进程另行恢复 SIG_DFL，否则忽略属性跨 exec 继承，整条链免疫 Ctrl+C
 (define interrupted? #f)
 (sigaction SIGINT (lambda (sig) (set! interrupted? #t)))
 
-;; 替代 system* 的执行原语：返回与 system* 相同的 waitpid 状态字。
-;; 子进程在 exec 前恢复 SIGINT/SIGQUIT 的默认行为，Ctrl+C 因此能穿过
-;; sh、sudo 到达最里层的 guix。
+;; 子进程执行
+;; 替代 system*，返回 waitpid 状态字；exec 前恢复 SIGINT/SIGQUIT 默认行为，Ctrl+C 才能穿到 guix
 (define (run-child argv)
   (let ((pid (primitive-fork)))
     (if (= pid 0)
@@ -97,13 +90,13 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
               (primitive-exit 127))))
         (cdr (waitpid pid)))))
 
-;; 中断点：构建或重试睡眠期间按过 Ctrl+C 就在这里终止，按惯例以
-;; 130（128+SIGINT）退出。置位 handler 只记录不退出，是为了让清理
-;; 路径（原子写的临时文件、管道的收尾）正常走完。
+;; 中断检查
+;; 按过 Ctrl+C 就以 130 退出；handler 只置位，好让原子写与管道收尾走完
 (define (exit-if-interrupted!)
   (when interrupted? (exit 130)))
 
-;; rename 覆盖保证目标绝不停留在"写一半"；channel.lock 用它。
+;; 原子写文件
+;; rename 覆盖保证目标绝不停留在写一半，channel.lock 用它
 (define (write-file-atomically file thunk)
   (let* ((template (string-append file ".XXXXXX"))
          (port (mkstemp! template)))
@@ -123,7 +116,8 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
 (define (shell-command-line command)
   (string-join (map shell-quote command) " "))
 
-;; 提权命令执行前的人工确认：stdin 不可读视为取消，绝不默认放行。
+;; 人工确认
+;; 提权命令执行前确认：stdin 不可读视为取消，绝不默认放行
 (define (confirm-or-die! argv)
   (unless (or (assume-yes?))
     (format #t "将以 root 执行:~%  ~s~%确认执行？[y/N] " argv)
@@ -132,9 +126,8 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
       (unless (and (string? reply) (member (string-downcase reply) '("y" "yes")))
         (fail "已取消")))))
 
-;; 统一执行点：root? 时补 sudo 并要求确认；attempts > 1 时对任何非零退出
-;; 按 retry-delay 秒重试（构建与频道刷新的失败模式都不该一次白跑）。
-;; 退出码为 #f（进程死于信号）不循环，直接按 128+信号退出。
+;; 统一执行
+;; root? 时补 sudo 并确认；attempts>1 时非零退出按 retry-delay 重试，死于信号（#f）直接按 128+信号退出
 (define* (run print? lock root? args #:key (attempts 1))
   (let ((argv (append (if (and root? (not (zero? (geteuid)))) '("sudo" "--") '())
                       (list "guix" "time-machine" "-C" lock "--") args)))
@@ -148,8 +141,7 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
         (exit-if-interrupted!)
         (let* ((status (run-child argv))
                (rc (status:exit-val status)))
-          ;; 子进程死于信号（Ctrl+C 打死的 guix 在此落地）不是可重试的
-          ;; 失败：退出码 #f 直接按 128+信号收尾，循环只在普通非零时走。
+          ;; 死于信号不可重试：退出码 #f 直接按 128+信号收尾，循环只在普通非零时走
           (cond
            ((and rc (zero? rc)) #t)
            (interrupted? (exit 130))
@@ -162,16 +154,15 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
            (else
             (exit (or rc (+ 128 (or (status:term-sig status) 0)))))))))))
 
-;; 跑一次 stdout 捕获型命令，返回 (cons 退出码 输出)；重试由调用方决定。
-;; 管道经 shell，shell 对前台命令照常转发 Ctrl+C，这里不继承 system* 的
-;; 忽略掩码问题（open-input-pipe 不走 run-child 的恢复路径）。
+;; 捕获型命令
+;; 返回 (cons 退出码 输出)，重试由调用方决定；管道经 shell，Ctrl+C 照常转发
 (define (run-capturing command-line)
   (let* ((pipe (open-input-pipe command-line))
          (content (get-string-all pipe)))
     (cons (status:exit-val (close-pipe pipe)) content)))
 
-;; 用可变频道定义刷新频道锁：describe 的输出原子写回 channel.lock。
-;; 三次都失败时锁保持原样，提示检查网络或代理后重跑。
+;; 刷新频道锁
+;; 用可变频道定义刷新，describe 输出原子写回 channel.lock；三次都失败则锁保持原样
 (define (refresh-channels channels-file lock-file print?)
   (let ((command (shell-command-line
                   (list "guix" "time-machine"
@@ -203,14 +194,13 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
                 (fail "频道刷新失败（退出码 ~a，已尝试 ~a 次）：channel.lock 未改动，检查网络或代理后重跑 apply.scm update"
                       status update-attempts)))))))))
 
-;;; --- 部署辅助 ---
-
 (define (entry subsystem)
   (let ((path (if (string=? subsystem "home") "home.scm" "config.scm")))
     (unless (regular? path) (fail "找不到 ~a。请先准备该层的配置。" path))
     path))
 
-;; 世代号并不连续；保留最新 20 个，并始终排除 0 与当前系统。
+;; 世代修剪
+;; 世代号不连续；保留最新 20 个，并始终排除 0 与当前系统
 (define (stale-generations directory keep)
   (define (number-of name)
     (and=> (string-match "^system-([0-9]+)-link$" name)
@@ -239,8 +229,7 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
                             ((file) file)
                             (_ (fail "update 最多接受一个 channels 文件参数。")))))
        (unless (regular? channels-file) (fail "找不到频道定义 ~a。" channels-file))
-       ;; update 是生成锁的命令，不要求锁已存在；refresh-channels 原子写回
-       ;; channel.lock，首次运行即创建。
+       ;; update 生成锁，不要求锁已存在；refresh-channels 原子写回，首次运行即创建
        (refresh-channels channels-file "channel.lock" print?)))
     (((or "build" "dry-run") . target)
      (let ((subsystem (match target
@@ -270,7 +259,8 @@ reconfigure 与 init 需要 root，执行前逐条打印完整 argv 并要求 y/
           #:attempts build-attempts))
     (_ (usage (current-error-port)) (exit 2))))
 
-;; 分离前置选项与命令行；--print 与 -y/--yes 可任意次序出现在命令之前。
+;; 选项分离
+;; --print 与 -y/--yes 可任意次序出现在命令之前
 (define (split-options args)
   (let loop ((rest args) (print? #f))
     (match rest

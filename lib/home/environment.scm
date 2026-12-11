@@ -9,8 +9,8 @@
              (guix packages)
              (jeans packages java))
 
-;; 把多版本 OpenJDK（17/21/25）链到 PrismLauncher 的 java 运行时目录，再用
-;; home-files-service-type 投放 .guile 与 .Xdefaults 两个基础点文件。
+;; 家目录附加文件
+;; 链入多版本 OpenJDK 到 PrismLauncher，投放 .guile 与 .Xdefaults，并设置 XDG 环境变量。
 (define %home-file-extras
   (append (list (simple-service 'prism-jdks home-files-service-type
                                 (map (lambda (jdk)
@@ -22,10 +22,10 @@
           (list (service home-files-service-type
                          `((".guile" ,%default-dotguile)
                            (".Xdefaults" ,%default-xdefaults)))
-                ;; XDG 变量
-                ;; XDG 变量把配置与数据收进规范目录，持久化边界由 %data-dirs 控制。能接管的上游目录一律改道（PUB_CACHE、RUSTUP_HOME、IPYTHONDIR、JUPYTER_*、WGETRC 等），把路径写死 $HOME 且不读环境变量的只能留在原位（.var、.pki、.android 等），迁移与清理用 tools/xdg-migrate.sh。值里的 $HOME 与 $XDG_* 是 Shell 字面量，Guix 生成 setup-environment 时原样保留、登录时再展开；反引号里的 ,(string-append …) 在 Guile 求值期拼装，需要 store 路径时改用 gexp 与 file-append。CHROMIUM_FLAGS 当前没有消费者，Chromium 的 Ozone 参数由包自带 wrapper 传入。
+                ;; 能改道的上游目录一律收进 XDG，写死 $HOME 的留在原位；迁移用 tools/xdg-migrate.sh
                 (simple-service 'environment-variables
                                 home-environment-variables-service-type
+                                ;; 值里 $HOME 与 $XDG_* 是 Shell 字面量，登录时再展开
                                 (append '(("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
                                           ("BROWSER" . "zen")
                                           ("EDITOR" . "emacsclient")
@@ -84,6 +84,7 @@
                                                          "$HOME/.guix-home/profile/lib/qt6/plugins:"
                                                          "/run/current-system/profile/lib/qt5/plugins:"
                                                          "/run/current-system/profile/lib/qt6/plugins"))
+                                          ;; 当前无消费者，Ozone 参数由包自带 wrapper 传入
                                           ("CHROMIUM_FLAGS" . ,(string-append
                                                          "--enable-features=UseOzonePlatform,WaylandWindowDecorations "
                                                          "--enable-wayland-ime "

@@ -22,6 +22,8 @@
              (gnu packages kde-internet)
              (gnu packages linux))
 
+;; 桌面服务
+;; Home 桌面会话服务集合：dbus、音频、输入法与同步等。
 (define %home-desktop-services
   (list (simple-service 'dbus home-shepherd-service-type
                         (list (shepherd-service (provision '(dbus))

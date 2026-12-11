@@ -16,11 +16,12 @@
              (gnu services xorg)
              (gnu services base))
 
-;; 在 %desktop-services 上裁剪与扩展
-;; 删 GDM 与 mingetty，改由 greetd 在 TTY7 拉起 dbus-run-session niri --session，登出回落 tuigreet；elogind 把单击电源键与外接电源合盖设为 lock，长按沿用默认ignore；guix 守护进程绑本地代理 127.0.0.1:7890，--gc-keep-outputs 设 no 、--gc-keep-derivations 沿用默认 yes。
+;; 桌面服务裁剪
+;; 在 %desktop-services 上删 GDM 与 mingetty，调整 elogind、guix 与 ntp
 (define %system-desktop-modifications
   (modify-services %desktop-services
     (delete console-font-service-type)
+    ;; 单击电源键与外接电源合盖设为 lock，长按沿用默认 ignore
     (elogind-service-type config =>
                           (elogind-configuration (inherit config)
                                                  (hibernate-mode '(shutdown))
@@ -30,6 +31,7 @@
                                                  (handle-suspend-key 'ignore)
                                                  (handle-hibernate-key 'ignore)))
     (delete gdm-service-type)
+    ;; guix 守护进程绑本地代理 127.0.0.1:7890，gc-keep-outputs 设 no，gc-keep-derivations 沿用默认 yes
     (guix-service-type config =>
                        (%system-guix-configuration config))
     (delete mingetty-service-type)
@@ -52,6 +54,8 @@
                                                                              ("iburst")))))))
     (delete screen-locker-service-type)))
 
+;; 桌面附加服务
+;; 指纹 PAM、greetd 登录、休眠 polkit 规则与游戏串流等
 (define %system-desktop-services
   (list (simple-service 'block-qq-update hosts-service-type
                         (list (host "127.0.0.1" "qqpatch.gtimg.cn")))
@@ -80,6 +84,7 @@
                                                                   pam)))))))
         (service gamemode-service-type)
         (service gvfs-service-type)
+        ;; greetd 在 TTY7 拉起 dbus-run-session niri --session，登出回落 tuigreet
         (service greetd-service-type
                  (greetd-configuration (greeter-supplementary-groups '("video"
                                                                        "audio"))
@@ -92,8 +97,7 @@
                                                           username)
                                                          (initial-session-command
                                                           "dbus-run-session niri --session"))))))
-        ;; logind 的挂起与休眠请求要 polkit 鉴权，本规则让本地活跃会话用户免密执行
-        ;; suspend、hibernate 与 hybrid-sleep；规则文件是 files/rules/50-hibernate.rules。
+        ;; 本地活跃会话用户免密执行 suspend、hibernate 与 hybrid-sleep，规则见 files/rules/50-hibernate.rules
         (simple-service 'hibernate-polkit polkit-service-type
                         (list (file-union "polkit-hibernate-rules"
                                           `(("share/polkit-1/rules.d/50-hibernate.rules" ,

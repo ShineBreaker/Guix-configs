@@ -9,25 +9,31 @@
              (gnu services base))
 
 ;; 二进制缓存源
-;; 给 guix-daemon 增补二进制缓存源并授信对应 Ed25519 公钥：guix.moe 与 nonguix 代理各带自己的公钥；sjtug 只是官方源的国内反代，复用官方签名，authorized-keys 传空表。Live ISO 复用同一段。
+;; 给 guix-daemon 增补二进制缓存源并授信对应 Ed25519 公钥（Live ISO 共用）。
 (define %system-substitute-services
-  (list (simple-service 'guix-moe-substitutes guix-service-type
+  (list
+        ;; guix.moe 缓存源及公钥
+        (simple-service 'guix-moe-substitutes guix-service-type
                         (guix-extension (substitute-urls '("https://cache-cdn.guix.moe"))
                                         (authorized-keys (list (plain-file
                                                                 "guix-moe.pub"
                                                                 "(public-key (ecc (curve Ed25519) (q #552F670D5005D7EB6ACF05284A1066E52156B51D75DE3EBD3030CD046675D543#)))")))))
 
+        ;; nonguix 代理及公钥
         (simple-service 'nonguix-substitutes guix-service-type
                         (guix-extension (substitute-urls '("https://nonguix-proxy.ditigal.xyz"))
                                         (authorized-keys (list (plain-file
                                                                 "nonguix.pub"
                                                                 "(public-key (ecc (curve Ed25519) (q #C1FD53E5D4CE971933EC50C9F307AE2171A2D3B52C804642A7A35F84F3A4EA98#)))")))))
 
+        ;; sjtug 为官方源国内反代，复用官方签名故 authorized-keys 传空表
         (simple-service 'sjtug-substitutes guix-service-type
                         (guix-extension (substitute-urls '("https://mirror.sjtu.edu.cn/guix"
                                                            "https://mirrors.sjtug.sjtu.edu.cn/guix-bordeaux"))
                                         (authorized-keys '())))))
 
+;; 守护进程配置
+;; 基于默认配置注入频道、并发与代理等机密相关选项。
 (define (%system-guix-configuration config)
   (guix-configuration (inherit config)
                       (channels guix-channels)
@@ -37,8 +43,7 @@
                                            (string-append "--max-jobs="
                                                           (number->string (machine-required 'guix-max-jobs)))
                                            "--gc-keep-outputs=no"))
-                      ;; 首次装机（age 私钥未就位、mihomo 未起）
-                      ;; 时档案里置 #f，否则 substitute 全部下载失败。
+                      ;; 首次装机 age 私钥未就位且 mihomo 未起时档案置 #f，否则 substitute 全部失败
                       (http-proxy (machine-ref 'guix-http-proxy))
                       (discover? #f)
                       (tmpdir "/var/tmp")))

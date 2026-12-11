@@ -3,8 +3,8 @@
 ;;
 ;; SPDX-License-Identifier: MIT
 
-;; 内核板块：attach-to section。固件与内核可加载模块由机器硬件决定，
-;; 不是可安装的应用包，不进在线目录，因此与软件页分开。
+;; 内核板块
+;; attach-to section；固件与内核模块由硬件决定，不进在线目录，与软件页分开
 (guix-center-module
  (id 'kernel)
  (group 'config)

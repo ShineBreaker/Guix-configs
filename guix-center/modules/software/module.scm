@@ -3,7 +3,8 @@
 ;;
 ;; SPDX-License-Identifier: MIT
 
-;; 软件板块：包集合的分组与“添加”的默认落点。固件与内核模块在内核板块。
+;; 软件板块
+;; 包集合的分组与“添加”的默认落点；固件与内核模块在内核板块
 (guix-center-module
  (id 'software)
  (group 'config)

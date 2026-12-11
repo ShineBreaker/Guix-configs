@@ -27,8 +27,8 @@
       (list-ref per-module idx))))
  (iota (length specs)))
 
-;; 每条绑定输出 idx|symbol|gid；gid 是同变量（eq?）在模块序里首次出现的下标，
-;; 重导出（#:re-export）与 module-use! 的绑定因此与原始模块同 gid。
+;; 绑定输出
+;; 每条输出 idx|symbol|gid；gid 为同变量（eq?）在模块序首次出现的下标，重导出与 module-use! 绑定因此同 gid
 (for-each
  (lambda (idx)
    (let ((seen '()))

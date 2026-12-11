@@ -14,8 +14,8 @@
              (guix utils)
              (guix build utils)
              (ice-9 ftw)
-             (ice-9 format)             ; ~{ ~} 迭代指令需要完整版 format，
-                                        ;  core 的 simple-format 不支持
+             ;; ~{ ~} 迭代指令需要完整版 format，core 的 simple-format 不支持
+             (ice-9 format)
              (ice-9 match)
              (ice-9 popen)
              (ice-9 rdelim)
@@ -26,9 +26,10 @@
              (srfi srfi-19)
              (srfi srfi-26))
 
-;;; --- §0 路径常量 ---
-;; %repo-root 取决于运行 blue 时的工作目录（须在仓库根运行 blue）。
+;; --- 路径常量 ---
 
+;; 仓库根目录
+;; 取决于运行 blue 时的工作目录，须在仓库根运行 blue
 (define %repo-root    (getcwd))
 (define %home-dir     (getenv "HOME"))
 (define %tmp-dir      (string-append %repo-root "/tmp"))           ; update-channels.scm 等中间产物
@@ -37,41 +38,38 @@
 (define %stow-dir     (string-append %repo-root "/dotfiles/mutable"))
 (define %tools-dir    (string-append %repo-root "/tools"))         ; 外置脚本与 elisp
 
-;;; --- §1 子进程执行 ---
+;; --- 子进程执行 ---
 
-;; 子进程失败的统一出口：用 primitive-exit 而非 error/exit——blue 框架会
-;; 给异常打整套 backtrace，而"子进程非零退出"是预期内失败，堆栈无诊断价值。
+;; 子进程失败出口
+;; 用 primitive-exit 而非 error：失败属预期内，backtrace 无诊断价值
 (define (%subprocess-fail! status message)
   (format (current-error-port) "~a~%" message)
   (primitive-exit (or status 1)))
 
-;; dry-run 预演打印；需要手动短路管道命令的调用方（如 update 的
-;; describe）也用同一格式。
+;; 预演打印
+;; dry-run 预演格式；需手动短路管道命令的调用方（如 update）共用
 (define (%print-preview command)
   (match command
     [(program . args)
      (format #t "\t[预演]\t~a ~{~a ~}~%" program args)]))
 
-;; 唯一允许启动子进程的地方：`blue --dry-run' 时默认只打印不执行；
-;; #:real? #t 是逃生口（gen-partial 等 dry-run 下也必须真跑）。
-;; stdin 必须显式转发：blue 的 popen 默认给子进程接空端口，
-;; apply.scm 的 y/N 确认与 sudo 密码提示读不到输入会视为取消。
+;; 子进程启动
+;; 唯一启动子进程处；--dry-run 只打印，#:real? #t 强制真跑
 (define* (%run command #:key real?)
   (if (and (dry-build?) (not real?))
       (begin (%print-preview command) #t)
       (match command
         [(program . args)
+         ;; stdin 须显式转发，否则 apply.scm 的 y/N 确认与 sudo 密码提示读不到输入
          (let ([status (popen program args #:input (current-input-port))])
            (unless (zero? status)
-             ;; popen 返回原始 wait status（退出码在高位），须解包后再交
-             ;; primitive-exit，否则低 8 位截断后失败也报 0
+             ;; popen 返回原始 wait status，须先解包，否则低 8 位截断后失败也报 0
              (%subprocess-fail! (status:exit-val status)
                                 (format #f "命令执行失败 (~a): ~s" status command)))
            #t)])))
 
-;; %run 的软失败变体：返回子进程退出码而不终止 blue。供逐子模块的容错
-;; 循环用——单个 submodule 的 fetch/push 失败只告警跳过，不中断其余
-;; 子模块与外层流程（离线时不能因此挡住 update 的其余步骤）。
+;; 软失败运行
+;; 返回退出码而不终止 blue，供子模块容错循环用（离线不挡 update）
 (define* (%run/soft command #:key real?)
   (if (and (dry-build?) (not real?))
       (begin (%print-preview command) 0)
@@ -81,8 +79,8 @@
 
 (define (nonzero? n) (not (zero? n)))
 
-;; 所有 guix 调用都必须经 `guix time-machine --channels=...'，否则频道
-;; 版本与 channel.lock 不一致，构建结果不可复现。
+;; guix 命令
+;; 须经 time-machine 固定到 channel.lock，否则构建不可复现
 (define* (%guix-command args #:key (channels %channel-lock))
   `("guix" "time-machine"
     ,(string-append "--channels=" channels) "--"
@@ -93,9 +91,10 @@
     (%run (if sudo? (cons "sudo" command) command))))
 
 
-;;; --- §2 文件与管道 I/O ---
+;; --- 文件与管道 I/O ---
 
-;; rename 覆盖保证目标绝不停留在"写一半"；structor 重写 AGENTS.md 用它。
+;; 原子写文件
+;; rename 覆盖保证目标不停在写一半；structor 重写 AGENTS.md 用
 (define (%write-file-atomically file thunk)
   (let* ([template (string-append file ".XXXXXX")]
          [port (mkstemp! template)])
@@ -115,8 +114,8 @@
 (define (%shell-command command)
   (string-join (map %shell-quote command) " "))
 
-;; 管道读取（不经 %run）：dry-run 下也真跑，调用方须自行确认只读。
-;; 默认不检查退出码（grep 等非 0 语义）；#:check? #t 时非 0 视为失败。
+;; 管道读取行
+;; 不经 %run，dry-run 也真跑须只读；默认忽略退出码，#:check? #t 时非 0 即失败
 (define* (%pipe->lines command #:key check?)
   (let* ([pipe (open-input-pipe command)]
          [lines (let loop ([acc '()])
@@ -132,9 +131,7 @@
 
 
 
-;;; --- §3 密钥扫描（secret-scan 命令） ---
-;; grep 命中=疑似，人工判断；默认找到即 error（CI 卡点），
-;; GUIX_SECRET_SCAN_FAIL_ON_FIND=0 则只警告。
+;; --- 密钥扫描 ---
 
 (define %secret-exts
   '("*.conf" "*.toml" "*.yaml" "*.yml" "*.json" "*.ini" "*.cfg"
@@ -143,7 +140,8 @@
 (define %secret-exclude-dirs
   '(".git" ".agents" "node_modules" "tmp" ".blue-store"))
 
-;; (显示名 . 正则) 表；secret-scan 的额外参数以 "user-pattern" 名追加。
+;; 密钥模式表
+;; (显示名 . 正则)；secret-scan 额外参数以 user-pattern 名追加
 (define %secret-patterns
   '(("github-pat" . "ghp_[A-Za-z0-9]{36}")
     ("github-oauth" . "gho_[A-Za-z0-9]{36}")
@@ -175,7 +173,8 @@
           %secret-exclude-dirs))
     " ")))
 
-;; 文件数只用于扫描结束后的提示信息。
+;; 统计文件数
+;; 仅用于扫描结束后的提示信息
 (define (%secret-count-files dir)
   (let ([lines (%pipe->lines
                 (string-append (%secret-grep-options "grep -rIl")
@@ -185,7 +184,8 @@
         0
         (or (string->number (string-trim-both (first lines))) 0))))
 
-;; fail?=真 且有命中时 error；否则打 [HINT]/[WARN] 并返回 #t。
+;; 扫描密钥
+;; grep 命中即疑似；fail? 为真且有命中时 error（CI 卡点），否则打 [HINT]/[WARN] 并返回 #t
 (define (scan-secrets dir fail? extra-patterns)
   (let ([patterns (append %secret-patterns
                           (map (cut cons "user-pattern" <>)
@@ -224,14 +224,14 @@
       (format #t "[WARN] 密钥扫描: 发现 ~a 处疑似密钥~%" found)
       #t])))
 
-;;; --- §4 目录树生成器（structor 命令） ---
-;; 标记对 `<!-- structor:begin depth=N -->' / `<!-- /structor -->' 之间的
-;; 内容由本节生成。可见性 = `git ls-files' 驱动（.gitignore 与 submodule
-;; 自动正确）；规则细节见 docs/scripts/repo/blueprint.md。
+;; --- 目录树生成器 ---
 
+;; 目录树标记
+;; 标记对之间内容由本节生成；可见性由 git ls-files 驱动，细节见 docs/scripts/repo/blueprint.md
 (define %structor-marker-end "<!-- /structor -->")
 
-;; Guile ERE：`('、`)' 是分组符号（不是字面括号），故无需 `\\' 转义。
+;; 深度标记正则
+;; Guile ERE 中 ( ) 是分组符号而非字面括号，无需反斜杠转义
 (define %structor-depth-regex
   (make-regexp
    "<!--[[:space:]]*structor:begin([[:space:]]+depth[[:space:]]*=[[:space:]]*([0-9]+))?[[:space:]]*-->"))
@@ -248,13 +248,14 @@
           (substring path (string-length %repo-root))))
    (find-files %repo-root "(^|/)(AGENTS|README)\\.md$")))
 
-;; git 管不到的硬跳：AGENTS.md（树所在文件不能列自己）与可能被 git
-;; 跟踪的 *.swp。
+;; 硬跳文件
+;; git 管不到的跳过项：AGENTS.md（树所在文件不能列自己）与可能被跟踪的 *.swp
 (define (%structor-skip? name)
   (or (member name '("." ".." "AGENTS.md"))
       (string-suffix? ".swp" name)))
 
-;; git 可见路径列表（相对 scope）；非 0 退出（非 git 仓库）→ error。
+;; git 可见路径
+;; 相对 scope 的 git 可见路径列表；非 0 退出（非 git 仓库）即 error
 (define (%structor-git-visible-paths scope)
   (%pipe->lines
    (%shell-command
@@ -265,8 +266,8 @@
   (let ([prefix (string-append rel "/")])
     (any (lambda (p) (or (string=? p rel) (string-prefix? prefix p))) visible)))
 
-;; 返回 ((is-dir? . name) ...)，目录在前各自字母序；rel-of 把 dir 内
-;; name 翻译成相对 scope 的路径（每层下钻由调用方套前缀）。
+;; 列目录子项
+;; 返回 ((is-dir? . name) ...)，目录在前各自字母序；rel-of 把 name 译成相对 scope 的路径
 (define (%structor-children dir visible rel-of)
   (let* ([entries
           (map (lambda (name)
@@ -303,7 +304,8 @@
             (loop (+ index 1)
                   (append (reverse children) (cons line lines))))))))
 
-;; scope 为仓库根时 dir 形如 `<repo>/.'，basename 返回 "."——退一阶取仓库名。
+;; 仓库根名称
+;; scope 为仓库根时 dir 形如 <repo>/.，basename 得 "."，须退一阶取仓库名
 (define (%structor-root-label dir)
   (let ([base (basename dir)])
     (if (string=? base ".")
@@ -314,7 +316,8 @@
   (cons (string-append (%structor-root-label dir) "/")
         (%structor-render dir visible depth 0 "" identity)))
 
-;; 返回第一个 begin 标记的 depth；无标记/无参数返回 #f。
+;; 解析标记深度
+;; 返回第一个 begin 标记的 depth；无标记或无参数返回 #f
 (define (%structor-parse-depth content)
   (let loop ([lines (string-split content #\newline)])
     (match lines
@@ -326,8 +329,8 @@
                (and d (string->number d)))
              (loop rest)))])))
 
-;; 没找到标记返回 #f（无需改动）。begin 行 regex 匹配（兼容 depth=N），
-;; end 行精确匹配。
+;; 替换标记段
+;; 没找到标记返回 #f；begin 行用 regex（兼容 depth=N），end 行精确匹配
 (define (%replace-structor-block content replacement)
   (let loop ([lines (string-split content #\newline)]
              [out '()]
@@ -351,7 +354,8 @@
         [else
          (loop rest out state changed?)])])))
 
-;; depth 是全局回退；标记内 `depth=N'（%structor-parse-depth）优先。
+;; 刷新目录树
+;; depth 是全局回退；标记内 depth=N（%structor-parse-depth）优先
 (define* (run-structor targets #:key (depth 4) dry?)
   (for-each
    (lambda (rel-path)
@@ -386,14 +390,10 @@
                  (format #t " 跳过 ~a（无 structor 标记）~%" rel-path)))))))
    targets))
 
-;;; --- §5 GNU Stow 包装（stow / stow-all 命令） ---
-;; dotfiles/mutable/ 用 GNU Stow 直链到仓库源（改源即生效）。
-;; 包身份与行为由标记文件显式声明：.stow-package 声明"这是一个包"
-;; （stow-all 枚举依据），.stow-folding 按包 opt-in 整目录折叠；
-;; 无标记目录只可能是分组容器，下钻一层找带标记的子包。
+;; --- GNU Stow 包装 ---
 
-;; 枚举包时跳过的元目录。包身份由 .stow-package 声明，无标记目录只会
-;; 作为分组下钻、天然产不出包，名单只剩 .git（避免 scandir 巨大对象库）。
+;; 枚举跳过名
+;; 枚举包时跳过的元目录；无标记目录只作分组下钻，故只剩 .git（避免 scandir 巨大对象库）
 (define %stow-meta-names '("." ".." ".git"))
 
 (define (%stow-flag mode)
@@ -410,27 +410,27 @@
     [(delete) "撤销"]
     [else "部署"]))
 
-;; 标记文件：放在 dotfiles/mutable/<PKG>/.stow-folding 即整目录折叠；
-;; 无标记走默认 --no-folding（真实目录 + 逐文件软链，保护运行时产物）。
+;; 折叠标记
+;; 包目录下放 .stow-folding 即整目录折叠；默认 --no-folding 保护运行时产物
 (define %stow-folding-marker ".stow-folding")
 
 (define (%stow-folding? pkg)
   (file-exists? (string-append %stow-dir "/" pkg "/" %stow-folding-marker)))
 
-;; 标记文件：放在 dotfiles/mutable/<PKG>/.stow-package 即声明是 stow 包
-;; （stow-all 的枚举依据；blue stow 显式包名不受此限）。
+;; 包声明标记
+;; 包目录下放 .stow-package 即声明为包（stow-all 枚举依据，显式包名不受限）
 (define %stow-package-marker ".stow-package")
 
-;; 把 "group/pkg" 拆成 (stow-dir . 一级包名)：分组前缀并入 --dir，
-;; stow 永远只收一级包名（GNU Stow 不保证接受带斜杠的包名）。
+;; 拆分包名
+;; "group/pkg" 拆成 (stow-dir . 一级包名)；stow 只收一级包名，不保证接受斜杠
 (define (%stow-split-pkg pkg)
   (match (string-rindex pkg #\/)
     [#f (cons %stow-dir pkg)]
     [i (cons (string-append %stow-dir "/" (substring pkg 0 i))
              (substring pkg (+ i 1) (string-length pkg)))]))
 
-;; --ignore=\.stow-(folding|package)$ 始终带上：标记文件本身永不部署到
-;; $HOME（多个包的同名标记会冲突）。
+;; 部署单个包
+;; --ignore 始终带上，标记文件本身永不部署到 $HOME（同名标记会冲突）
 (define (%stow-package pkg mode home)
   (let ([pkg-dir (string-append %stow-dir "/" pkg)])
     (unless (file-exists? pkg-dir)
@@ -449,11 +449,13 @@
               ,@(if (string=? flag "") '() (list flag))
               ,(cdr split))))))
 
-;; 包身份唯一判据（显式声明，不启发式——启发式会被 dot 杂物误触发）。
+;; 包身份判据
+;; 唯一判据是显式标记，不启发式（启发式会被 dot 杂物误触发）
 (define (%stow-package-dir? path)
   (file-exists? (string-append path "/" %stow-package-marker)))
 
-;; 含一层分组目录内的包（分组是无标记目录，下钻找带标记子包）。
+;; 枚举全部包
+;; 含一层分组目录内的包（分组是无标记目录，下钻找带标记子包）
 (define (%stow-list-packages)
   (sort
    (append-map
@@ -475,6 +477,7 @@
     (or (scandir %stow-dir) '()))
    string<?))
 
+;; 解析 stow 参数
 ;; 返回 ((mode . "adopt"|"restow"|"delete"|"stow") (packages . (...)))
 (define (parse-stow-args args)
   (let loop ([rest args] [mode "stow"] [packages '()])
@@ -490,14 +493,10 @@
       [(pkg . rest)
        (loop rest mode (append packages (list pkg)))])))
 
-;;; --- §6 命令定义 ---
-;; 每条命令：(define-command (xxx-command arguments)
-;;            ((invoke "xxx") (category 'cat) (synopsis "...") (help "..."))
-;;            <body>)
+;; --- 命令定义 ---
 
-;; 调用另一条命令的命令体。blue 0.0.0-20 用 command-procedure getter（命令
-;; 对象不可应用）；0.0.0-21 把 procedure 槽上移到 <blue-callable>，getter 沦为
-;; #:export 里无绑定的悬空名、对象本身可应用。加载时探测一次，两版共用。
+;; 命令过程探测
+;; blue 0.0.0-20 用 command-procedure getter，0.0.0-21 起命令对象可直接应用，加载时探测一次
 (define %command-procedure
   (catch #t
     (lambda ()
@@ -510,9 +509,10 @@
       ((%command-procedure command) arguments)
       (command arguments)))
 
-;;; ---------- 部署 ----------
+;; --- 部署 ---
 
-;; --print 进入与实际部署相同的参数检查，只打印最终 argv，不构建或提权。
+;; 应用命令参数
+;; --print 进入与实际部署相同的参数检查，只打印最终 argv，不构建或提权
 (define (%apply-command . args)
   (append (list (string-append %repo-root "/apply.scm"))
           (if (dry-build?) '("--print") '()) args))
@@ -545,15 +545,15 @@
    (help "仅当 /mnt 是目标盘挂载点时执行。--dry-run 只打印参数。"))
   (%run (%apply-command "init" "/mnt") #:real? #t))
 
-;; ISO 完全属于本仓库。两个独立的操作系统声明不与主机装配链混用。
+;; ISO 变体表
+;; ISO 完全属于本仓库，两个独立的操作系统声明不与主机装配链混用
 (define %images '("desktop" "minimal"))
 
 (define (images-from-arguments arguments)
   (if (null? arguments)
       %images
       (begin
-        ;; 打错变体名时 filter 会得到空表、every 在空表上返回 #t，
-        ;; 命令零构建、不报错、退出 0。显式校验并给出可选值。
+        ;; 打错变体名会使 filter 得空表而零构建、不报错、退出 0，故显式校验并给出可选值
         (for-each (lambda (arg)
                     (unless (member arg %images)
                       (error "未知的 ISO 变体（可选：desktop minimal）" arg)))
@@ -561,14 +561,16 @@
         ;; 按 %images 的顺序取交集，重复参数只构建一次。
         (filter (lambda (image) (member image arguments)) %images))))
 
-;; 拼合 ISO 文件名（不含路径）：<prefix>-<variant>-<YYYYMMDD>.<arch>.iso。
+;; ISO 文件名
+;; 不含路径：<prefix>-<variant>-<YYYYMMDD>.<arch>.iso
 (define (%live-iso-filename variant)
   (format #f "~a-~a-~a.~a.iso"
           "jeans" variant
           (date->string (current-date) "~Y~m~d")
           (%current-system)))
 
-;; 输出目录由 build-image.scm 在成功构建后创建，预演不创建产物。
+;; 构建 ISO
+;; 输出目录由 build-image.scm 在成功构建后创建，预演不创建产物
 (define-command (build-iso-command arguments)
   ((invoke "build-iso")
    (category 'deployment)
@@ -592,7 +594,7 @@
     (images-from-arguments arguments))))
 
 
-;;; ---------- Guix 频道 ----------
+;; --- Guix 频道 ---
 
 (define-command (pull-command arguments)
   ((invoke "pull")
@@ -606,13 +608,10 @@
   (%guix `("pull" ,(string-append "--channels=" %channel-lock)
            "--allow-downgrades" "--fallback")))
 
-;; ---- 单频道刷新辅助（blue update --channel 用） ----
+;; --- 单频道刷新 ---
 
-;; 生成"单频道刷新"的临时 channels 文件：目标频道用 channel.scm 定义
-;; （commit 非 #f 时 pin 到该 commit），其余用 channel.lock 的锁定版本。
-;; 必须走 guix repl 子进程：blue 的 Guile 环境缺 (guix openpgp) 等模块，
-;; 展开 openpgp-fingerprint 宏会报 unbound variable（契约见
-;; docs/scripts/repo/blue-helpers.md §gen-partial.scm）。
+;; 单频道临时文件
+;; 目标频道用 channel.scm 定义（commit 非 #f 时 pin），其余取 channel.lock 锁定版本
 (define (%partial-channels-file target commit)
   (let ([out (string-append %tmp-dir "/update-channels.scm")])
     (if (dry-build?)
@@ -623,6 +622,7 @@
           %channel-scm)
         (begin
           (mkdir-p %tmp-dir)
+          ;; blue 的 Guile 缺 (guix openpgp) 等模块，宏展开会 unbound variable，故走 guix repl 子进程
           (%run `("guix" "repl"
                   ,(string-append %tools-dir "/gen-partial.scm")
                   ,target ,out
@@ -630,12 +630,11 @@
                 #:real? #t)
           out))))
 
-;; 解析 blue update 的参数 → (guix sub)。每侧为 #f（不更新）、'all（全量）
-;; 或单目标：guix 侧为 (频道名 . commit) 对——commit 为 #f 表示刷新到
-;; branch 最新，字符串表示 pin 到该 commit；sub 侧只有 'all（子模块无单目标语法）。
-;; -c/--channel 需搭配 --guix、-C/--commit 需搭配 -c。
+;; 解析更新参数
+;; 参数 → (guix sub)：各侧 #f 不更新、'all 全量，guix 侧可为 (频道名 . commit)
 (define (%update-scope arguments)
   (let loop ([rest arguments] [guix #f] [sub #f])
+    ;; commit 为 #f 刷新到 branch 最新，字符串则 pin；sub 侧无单目标语法
     (match rest
       [() (list guix sub)]
       [("--guix" . more)
@@ -662,19 +661,16 @@
          [_ (error "-C/--commit 需搭配 -c/--channel（用法: blue update --guix -c NAME -C COMMIT）")])]
       [_ (error "usage: blue update [--guix [-c NAME [-C COMMIT]]] [--sub]")])))
 
-;; 锁文件有实际变化才提交：单频道刷新常无新版本，git commit 的
-;; 空提交以非零退出会让 %run 当失败报错。git status 只读，真跑无害；
-;; dry-run 下锁文件不会被写，直接视作有变化以保留 commit 预演输出。
-;; 签名失败（无人值守会话无 TTY，pinentry-qt 无 DISPLAY 回退 curses 后
-;; 无法交互）降级为无签名提交并告警：lock bump 属可审计的低风险提交，
-;; 卡死整个 update 流程代价更高。见 2026-10-29 GPG 巡检事故。
+;; 提交锁文件
+;; 锁文件有变化才提交（空提交会令 %run 报错）；签名失败降级无签名提交并告警
 (define (%commit-lock file message)
+  ;; dry-run 下锁不会被写，视作有变化以保留预演输出；git status 只读，真跑无害
   (when (or (dry-build?)
             (pair? (%pipe->lines (%shell-command
                                   `("git" "status" "--porcelain" "--" ,file)))))
-    ;; 用 %run/soft 探测签名：%run 失败走 primitive-exit，不做栈展开，
-    ;; catch #t 拦不住，降级分支会变成死代码。
+    ;; 用 %run/soft 探测签名：%run 失败走 primitive-exit，catch #t 拦不住，降级会变死代码
     (if (nonzero? (%run/soft `("git" "commit" "-S" "-m" ,message ,file)))
+        ;; 无人值守会话无 TTY，签名会卡死整个 update；lock bump 低风险，故降级
         (begin
           (format (current-error-port)
                   "[warn] 签名提交失败（pinentry 不可用？），降级无签名提交~%")
@@ -689,8 +685,8 @@
      (format #f "build(channel.lock): pin ~a at ~a"
              name (substring commit 0 (min 8 (string-length commit))))]))
 
-;; guix 侧更新：刷新与原子写委派 apply.scm update（重试、原子写在它内部），
-;; 这里只负责挑 channels 输入并在成功后提交锁。
+;; 更新 guix 侧
+;; 刷新与原子写委派 apply.scm update，此处只挑 channels 输入并在成功后提交锁
 (define (%update-guix target)
   (let ([channels-file (if (eq? target 'all)
                             %channel-scm
@@ -718,20 +714,17 @@ guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30
          (format #t "~%--- 子模块更新 ---~%")
          (%submodules-update))
        (when guix (%update-guix guix))
-       ;; lock 刷新后自动拉平用户 profile（频道侧无更新时 pull 也近乎零
-       ;; 成本，profile 已对齐则直接跳过构建）。仅 guix 侧更新时需要。
+       ;; lock 刷新后自动对齐用户 profile；已对齐则 pull 直接跳过构建，仅 guix 侧更新时需要
        (when guix
          (format #t "~%--- 自动执行 blue pull（对齐用户 profile 到新 lock）---~%")
          (%call-command pull-command '()))])))
 
-;; ---- 子模块辅助（sub-update / sub-push 用） ----
+;; --- 子模块辅助 ---
 
-;; 从 .gitmodules 枚举 (path . url) 对，按 path 排序保证输出稳定。
-;; path 与 url 分两条查询再按 submodule 名拼对：名字可含 '.'（如
-;; ".agents/skills/guix-skills"），单条 url 正则捕名字会漏这类条目、
-;; 且名字 ≠ path（"rime" 的 path 在 dotfiles/ 深处）。只读管道。
+;; 枚举子模块
+;; 从 .gitmodules 得 (path . url)，按 path 排序；path 与 url 分查再按名拼对
 (define (%gitmodules-key-values key)
-  ;; 返回 ((name . value) ...)；name 取 submodule.<name>.<key> 的中段。
+  ;; 返回 ((name . value) ...)，name 取 submodule.<name>.<key> 中段；名字可含 '.' 且 ≠ path，故分查
   (filter-map
    (lambda (line)
      (and=> (string-match
@@ -748,23 +741,26 @@ guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30
          [urls (%gitmodules-key-values "url")])
     (sort
      (filter-map
-      (lambda (p)                       ; p = (name . path)
+      ;; p = (name . path)
+      (lambda (p)
         (and=> (assoc-ref urls (car p))
                (lambda (url) (cons (cdr p) url))))
       paths)
      (lambda (a b) (string<? (car a) (car b))))))
 
-;; 工作区是否有未提交改动（含 staged）。git status 只读。
+;; 子模块是否脏
+;; 工作区有未提交改动（含 staged）；git status 只读
 (define (%submodule-dirty? path)
   (pair? (%pipe->lines
           (%shell-command `("git" "-C" ,path "status" "--porcelain")))))
 
-;; 仓库 URL 是否指向自己的命名空间（ShineBreaker）——sub-push 只推自己的。
+;; 是否自有仓库
+;; URL 指向自己的命名空间（ShineBreaker）；sub-push 只推自己的
 (define (%own-repository? url)
   (string-contains url "/ShineBreaker/"))
 
-;; 单个子模块的 fetch + ff-only 更新；返回 #t 表示 gitlink 有变化（父仓库
-;; 需要提交 bump）。脏 / ff 失败 / 网络失败都只告警跳过，返回 #f。
+;; 更新单个子模块
+;; fetch + ff-only；返回 #t 表示 gitlink 有变化，脏、非快进或网络失败只告警并返回 #f
 (define (%submodule-update-one path url)
   (format #t "--- ~a (~a)~%" path url)
   (cond
@@ -782,9 +778,7 @@ guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30
                 (string-join
                  (%pipe->lines
                    (%shell-command `("git" "-C" ,path "rev-parse" "HEAD"))) ""))])
-      ;; detached HEAD（submodule 日常工作形态）直接 checkout 远端跟踪分支；
-      ;; 在分支上则 ff-only：本地领先/分叉立即跳过，保住 linux-setup 这类
-      ;; "本地有提交还没推"的现场。
+       ;; detached HEAD 直接 checkout 远端分支，在分支上则 ff-only，本地领先或分叉即跳过
       (let ([rc (%run/soft
                  (if (string=? (string-trim-both
                                 (string-join
@@ -803,9 +797,9 @@ guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30
                             (string-join
                              (%pipe->lines
                               (%shell-command `("git" "-C" ,path "rev-parse" "HEAD"))) "")))))))]))
-;; 变化非空时以一条 bump 提交收口（复用 %commit-lock 的签名降级范式）。
-;; 用 %commit-paths 而非整暂存区提交：blue update 默认会走到这里，
-;; 只提交子模块路径才不会吞掉用户已暂存的其他内容。
+
+;; 提交子模块 bump
+;; 变化非空时以 %commit-paths 提交，只提交子模块路径，不吞用户已暂存内容
 (define (%submodules-update)
   (let ([changed
          (filter-map (lambda (entry)
@@ -818,9 +812,8 @@ guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30
           (%run `("git" "add" ,@changed))
           (%commit-paths "chore(submodules): bump 子模块" changed)))))
 
-;; 只推自己的仓库（URL 含 /ShineBreaker/）；脏的跳过（避免把半成品推
-;; 上去），无 upstream 的补 -u。别人的仓库（如 rime-ice）没有推送权限，
-;; 也不该推。
+;; 推送自有子模块
+;; 只推 URL 含 /ShineBreaker/ 的仓库；脏的跳过，避免推上半成品
 (define (%submodules-push)
   (for-each
    (lambda (entry)
@@ -839,10 +832,10 @@ guix 侧刷新失败（频道仓库拉取出错）自动重试 3 次，间隔 30
              (format (current-error-port) "[失败] ~a push 退出码 ~a，继续其余~%" path rc)))])))
    (%submodule-list)))
 
-;;; ---------- 子模块 ----------
+;; --- 子模块 ---
 
-;; blue update 默认会调用它，也可单独跑。全部走 %run/soft 与只读管道，
-;; 离线/单模块失败只告警，不阻塞外层流程。
+;; 更新子模块命令
+;; blue update 默认调用，也可单跑；走 %run/soft 与只读管道，失败只告警不阻塞
 (define-command (sub-update-command arguments)
   ((invoke "sub-update")
    (category 'submodule)
@@ -853,7 +846,8 @@ gitlink 有变化时自动在父仓库提交一条 bump（chore(submodules): bum
 在 stderr 告警，绝不覆盖现场。blue update 默认执行本命令（--sub 可单独指定）。"))
   (%submodules-update))
 
-;; 推送时机由人触发（blue sub-push 不会自动跑）；只推自己的仓库。
+;; 推送子模块命令
+;; 由人触发，blue sub-push 不会自动跑；只推自己的仓库
 (define-command (sub-push-command arguments)
   ((invoke "sub-push")
    (category 'submodule)
@@ -863,8 +857,8 @@ gitlink 有变化时自动在父仓库提交一条 bump（chore(submodules): bum
 注意：只推子模块自身，不动父仓库（父仓库推送仍由人工决定）。"))
   (%submodules-push))
 
-;; 只提交指定路径：bump 时不能吞掉用户已暂存的其他内容（整暂存区提交
-;; 会一并带走）。dry-run 下同 %commit-lock 打印预演。
+;; 提交指定路径
+;; 只提交指定路径，不吞用户已暂存的其他内容；dry-run 同 %commit-lock 打印预演
 (define (%commit-paths message paths)
   (when (or (dry-build?)
             (pair? (%pipe->lines
@@ -877,15 +871,14 @@ gitlink 有变化时自动在父仓库提交一条 bump（chore(submodules): bum
           (%run `("git" "commit" "-m" ,message "--" ,@paths)))
         #t)))
 
-;; git 命令的 stdout 单行结果；只读管道。args 含程序名之后的全部实参，
-;; 需要 -C 时必须放在子命令前（git -C <path> rev-parse HEAD）。
+;; 取 git 单行结果
+;; 只读管道；args 是程序名之后的实参，-C 须放在子命令前
 (define (%git-rev args)
   (string-trim-both
    (string-join (%pipe->lines (%shell-command `("git" ,@args))) "")))
 
-;; 一键收尾：推自有子模块 → 父仓库 bump gitlink → 推父仓库。
-;; 主仓库未提交改动一律不碰（用户明确要求只推已有 commit）；子模块脏的
-;; 跳过；推送失败的子模块保留旧 gitlink，避免父仓库指向远端不存在的提交。
+;; 推送并 bump
+;; 先推自有子模块，再提交 gitlink bump，最后推父仓库；推送失败的子模块保留旧 gitlink
 (define (%submodules-push-and-bump)
   (let ([failed '()] [bumped '()])
     (for-each
@@ -910,6 +903,7 @@ gitlink 有变化时自动在父仓库提交一条 bump（chore(submodules): bum
                  (unless (string=? head link)
                    (set! bumped (cons path bumped)))))])))
      (%submodule-list))
+    ;; 主仓库未提交改动一律不碰，只推已有 commit
     (unless (null? bumped)
       (format #t "--- 主仓库 bump: ~a~%" (string-join (reverse bumped) ", "))
       (%commit-paths "chore(submodules): bump 子模块" (reverse bumped)))
@@ -923,7 +917,8 @@ gitlink 有变化时自动在父仓库提交一条 bump（chore(submodules): bum
          1 (format #f "[汇总] ~a 项失败: ~a"
                    (length failed) (string-join (reverse failed) ", "))))))
 
-;; 主仓库未提交改动不参与也不阻止；有未提交改动的子模块跳过。
+;; 推送命令
+;; 主仓库未提交改动不参与也不阻止；有未提交改动的子模块跳过
 (define-command (push-command arguments)
   ((invoke "push")
    (category 'submodule)
@@ -935,14 +930,16 @@ bump（只提交这些路径，不吞其它暂存内容）→ 推送父仓库。
 推送失败的子模块保留旧 gitlink，最后以非零退出码汇总失败项。"))
   (%submodules-push-and-bump))
 
-;;; ---------- 维护 ----------
+;; --- 维护 ---
 
-;; system 删世代需 sudo；仅作为 gc 的内部过程。
+;; 清理世代
+;; system 删世代需 sudo；仅作为 gc 的内部过程
 (define (%clean-generations)
   (%run '("sh" "-c" "sudo guix system delete-generations > /dev/null"))
   (%run '("sh" "-c" "guix home delete-generations > /dev/null")))
 
-;; 独立维护命令。目录删除不走 %run，因此也要显式检查 dry-build?。
+;; 清理产物命令
+;; 独立维护命令；目录删除不走 %run，故显式检查 dry-build?
 (define-command (clean-artifacts-command arguments)
   ((invoke "clean-artifacts")
    (category 'maintenance)
@@ -969,7 +966,8 @@ bump（只提交这些路径，不吞其它暂存内容）→ 推送父仓库。
      ("main.el" file)
      ("org-roam.db" file))))
 
-;; 删旧世代 → guix gc → 删旧 EFI（均需人工触发）。
+;; 回收命令
+;; 删旧世代 → guix gc → 删旧 EFI，均需人工触发
 (define-command (gc-command arguments)
   ((invoke "gc")
    (category 'maintenance)
@@ -977,9 +975,7 @@ bump（只提交这些路径，不吞其它暂存内容）→ 推送父仓库。
    (help "依次删除旧 system/home 世代、执行 guix gc 并删除 /efi/EFI/Guix/OLD-*.EFI。删除 system 世代与 EFI 文件需要 sudo。"))
   (%clean-generations)
   (%run '("guix" "gc"))
-  ;; %run 经 popen 直 exec、无 shell 展开，OLD-*.EFI 须在 Guile 侧收集后
-  ;; 逐个删除。ESP 挂载点是 /efi（limine-efi-removable-bootloader 的
-  ;; targets），旧命令的 /boot/EFI/Guix 路径在这台机器上并不存在。
+  ;; %run 无 shell 展开，OLD-*.EFI 须在 Guile 侧收集后逐个删除；ESP 挂载点是 /efi
   (let ([stale (or (false-if-exception
                     (scandir "/efi/EFI/Guix" (cut string-prefix? "OLD-" <>)))
                    '())])
@@ -1000,8 +996,8 @@ bump（只提交这些路径，不吞其它暂存内容）→ 推送父仓库。
           "--year" ,(strftime "%Y" (localtime (time-second (current-time))))
           ".")))
 
-;; 委派 tools/doc-format.sh（编排规则见 docs/scripts/repo/doc-format.md）：
-;; 先 doc-punct.py 规范标点，再 prettier 统一 Markdown 结构。
+;; 格式化命令
+;; 委派 tools/doc-format.sh：先 doc-punct.py 规范标点，再 prettier 统一 Markdown
 (define-command (format-command arguments)
   ((invoke "format")
    (category 'maintenance)
@@ -1023,8 +1019,8 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
   blue format --check        只报告待处理项，有改动退出 1"))
   (%run `("bash" ,(string-append %tools-dir "/doc-format.sh") ,@arguments)))
 
-;; 深度优先级：标记内 `depth=N' > ORG_STRUCTOR_DEPTH > 默认 4；
-;; ORG_STRUCTOR_DRY=1 预览。
+;; 目录树命令
+;; 深度优先级：标记内 depth=N > ORG_STRUCTOR_DEPTH > 默认 4；ORG_STRUCTOR_DRY=1 预览
 (define-command (structor-command arguments)
   ((invoke "structor")
    (category 'maintenance)
@@ -1039,20 +1035,18 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
                    (dry-build?))])
     (run-structor targets #:depth depth #:dry? dry?)))
 
-;;; ---------- 校验 ----------
+;; --- 签名补齐 ---
 
-;; ---- 签名补齐（resign 用） ----
-
-;; origin/main..HEAD 中「未签名且作者是自己」的提交，按新到旧返回
-;; ((hash message) ...)。%G? 取值：U=好签名、N=无签名、E=签名但失效、
-;; B/G/Y/X/Bad=坏签名。E 只报告不重签（重签会连别人的提交一起改写）。
-;; 邮箱过滤防误伤：范围里可能混有 cherry-pick 的上游提交（作者邮箱不同），
-;; 对它们 amend 等于篡改他人签名。git log 只读。
+;; 本人邮箱
+;; 补签只处理作者为此邮箱的提交
 (define %signature-email "brokenshine@noreply.codeberg.org")
 
+;; 待补签提交
+;; origin/main..HEAD 中未签名且作者是自己的 (hash message)，新到旧；git log 只读
 (define (%unsigned-commits range)
   (filter-map
    (lambda (line)
+     ;; 邮箱过滤防误伤：cherry-pick 的上游提交作者不同，amend 等于篡改他人签名
      (and=> (string-match "^([0-9a-f]+) (N) \\[([^]]*)\\] (.*)$" line)
             (lambda (m)
               (and (string=? (match:substring m 3) %signature-email)
@@ -1061,17 +1055,16 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
     (%shell-command
      `("git" "log" "--pretty=format:%H %G? [%ae] %s" ,range)))))
 
-;; range 里的过期/坏签名提交（E/B 等），只报告。
+;; 异常签名提交
+;; range 内 E/B 等过期或坏签名提交，只报告不重签（重签会连别人的提交一起改写）
 (define (%abnormal-signatures range)
   (filter (cut string-match "^[0-9a-f]+ [EB]" <>)
           (%pipe->lines
            (%shell-command
             `("git" "log" "--pretty=format:%H %G? [%ae] %s" ,range)))))
 
-;; base 之后的历史全部重写（rebase --exec 逐个 amend -S），只允许在
-;; 未推送区间执行——push 过的历史改写会让远端与本地分叉。resign 的
-;; 默认 range 就是 origin/main..HEAD，天然满足；显式传 BASE 时由
-;; 调用者自担风险（命令 help 里注明）。
+;; 补签提交
+;; rebase --exec 逐个 amend -S，只许在未推送区间执行；显式传 BASE 的风险由调用者自担
 (define (%resign-commits range)
   (let* ([unsigned (%unsigned-commits range)]
          [abnormal (%abnormal-signatures range)])
@@ -1089,23 +1082,17 @@ proseWrap=preserve 即为此设；文档内嵌的代码块也不重排，示例�
       (for-each (lambda (line)
                   (format (current-error-port) "  [E/B] ~a~%" line))
                 abnormal)
-      ;; range 形如 origin/main..HEAD；rebase 需要的是排除端（base）。
-      ;; base 上的提交不重写，rebase --exec 只对 base 之后的提交逐个
-      ;; 跑 git commit --amend --no-edit -S。
-      ;; 签名中途失败时 rebase 停在半途等人工处置——%run 非零退出即中止
-      ;; blue 并保留现场，提示用 git rebase --abort 回退。
+      ;; range 形如 origin/main..HEAD，rebase 需要排除端 base；--exec 对 base 之后的提交逐个 amend -S
       (let ([base (car (string-split range #\.))])
         (format #t "rebase 补签中（失败时可用 git rebase --abort 回退）…~%")
+        ;; 签名中途失败时 rebase 停在半途；%run 非零退出即中止 blue 并保留现场
         (%run `("git" "rebase" "--exec"
                 "git commit --amend --no-edit -S"
                 "--onto" ,base ,base "HEAD"))
         (format #t "[OK] 补签完成~%"))])))
 
-;; 额外裸参数作为正则扩展；GUIX_SECRET_SCAN_FAIL_ON_FIND=0 把报错降为警告。
-
-;; 给未推送且未签名（作者邮箱 = 本人）的提交批量补 GPG 签名。
-;; rebase 重写历史，故只允许在未推送区间执行；历史须线性（本仓库无
-;; merge 提交）。签名过期（E）或坏签名（B）的提交只报告，不自动重签。
+;; 补签命令
+;; 为未推送且未签名（作者为本人）的提交补 GPG 签名；rebase 重写历史，须线性，E/B 只报告
 (define-command (resign-command arguments)
   ((invoke "resign")
    (category 'maintenance)
@@ -1119,7 +1106,8 @@ git rebase --exec 'git commit --amend --no-edit -S' 逐个补签。
   (%resign-commits
    (if (null? arguments) "origin/main..HEAD" (string-append (car arguments) "..HEAD"))))
 
-;; 额外裸参数作为正则扩展；GUIX_SECRET_SCAN_FAIL_ON_FIND=0 把报错降为警告。
+;; 扫描命令
+;; 额外裸参数作为正则扩展；GUIX_SECRET_SCAN_FAIL_ON_FIND=0 把报错降为警告
 (define-command (secret-scan-command arguments)
   ((invoke "secret-scan")
    (category 'validation)
@@ -1132,9 +1120,10 @@ git rebase --exec 'git commit --amend --no-edit -S' 逐个补签。
          [fail? (not (string=? (or (getenv "GUIX_SECRET_SCAN_FAIL_ON_FIND") "1") "0"))])
     (scan-secrets dir fail? extra)))
 
-;;; ---------- Stow ----------
+;; --- Stow ---
 
-;; 用法细节见命令 help 文本。
+;; stow 命令
+;; 用法细节见命令 help 文本
 (define-command (stow-command arguments)
   ((invoke "stow")
    (category 'stow)
@@ -1177,7 +1166,8 @@ folding 控制:
       (error (format #f "stow 源目录不存在: ~a" %stow-dir)))
     (for-each (cut %stow-package <> mode home) packages)))
 
-;; 裸参数作为包名过滤（为空取全部）；逐一执行，遇错即停。
+;; 批量 stow
+;; 裸参数作包名过滤（为空取全部）；逐一执行，遇错即停
 (define-command (stow-all-command arguments)
   ((invoke "stow-all")
    (category 'stow)
@@ -1207,7 +1197,7 @@ folding 控制:
       (format #t "stow-all: 共 ~a 个包，模式=~a~%" (length packages) mode)
       (for-each (cut %stow-package <> mode home) packages))))
 
-;;; ---------- 帮助 ----------
+;; --- 帮助 ---
 
 (define-command (list-command arguments)
   ((invoke "list")
@@ -1216,8 +1206,8 @@ folding 控制:
    (help "列出本项目可用指令及其用途。"))
   (print-command-list))
 
-;; 命令分类表：单一清单，同时驱动 blue list 的展示与 §9 的注册。
-;; 必须定义在全部命令之后——quasi-quote 在定义求值时刻就取各命令变量的值。
+;; 命令分类表
+;; 单一清单，驱动 blue list 展示与注册；须定义在全部命令之后，quasi-quote 定义时取值
 (define %command-categories
   `(("部署 (deployment)" ,rebuild-command ,prebuild-command ,home-command
      ,init-command ,build-iso-command)
@@ -1242,7 +1232,7 @@ folding 控制:
   (format #t "~%共 ~a 条。详细帮助：blue help <命令名>~%"
           (length (concatenate (map cdr %command-categories)))))
 
-;;; --- §7 入口点：注册给 blue 框架 ---
+;; --- 入口点 ---
 
 (blueprint
  (commands (concatenate (map cdr %command-categories))))
