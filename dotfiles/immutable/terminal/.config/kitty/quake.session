@@ -1,8 +1,8 @@
-# quick-access-terminal 初始会话：单标签页，shell 直接起普通交互会话
+# quick-access-terminal 初始会话：单标签页，shell 由 99-herdr-entry.fish 接管为 herdr
 # 由 quick-access-terminal.conf 的 kitty_override startup_session 引用
 # （quake.session 相对 ~/.config/kitty/）
 #
-# 面板是隐藏而非销毁，shell 随面板存活，关掉再唤回仍在原处。
+# 面板是隐藏而非销毁；herdr 的会话由常驻 server 持有，面板只负责显示。
 
 new_tab Quake
 launch

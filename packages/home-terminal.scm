@@ -15,6 +15,7 @@
                               "fd"
                               "file"
                               "fzf"
+                              "herdr-bin"
                               "just"
                               "lolcat"
                               "ripgrep"

@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+
+# Herdr TUI 配置。quick-access 下拉面板进入的就是这套默认会话。
+#
+# 键位按 tmux 肌肉记忆映射：
+#   tmux session ≈ herdr workspace，window ≈ tab，pane ≈ pane。
+# 热加载：prefix+r，或 `herdr server reload-config`。
+
+# 已完成首次引导，不重复弹 onboarding 设置。
+onboarding = false
+
+# ===== 主题：跟随外层 kitty 的 ANSI 色 =====
+[theme]
+name = "terminal"
+
+# ===== 终端 =====
+[terminal]
+# 新 pane/tab/workspace 继承源 pane 的 cwd（对应 tmux split-window -c pane_current_path）
+new_cwd = "follow"
+
+# ===== 键位：tmux 习惯优先 =====
+[keys]
+# 前缀键：短键程，覆盖 herdr 默认的 ctrl+b
+prefix = "ctrl+x"
+
+# 分屏：\ 竖直分隔（pane 左右排列），- 水平分隔（pane 上下排列）
+split_vertical = "prefix+\\"
+split_horizontal = "prefix+minus"
+
+# 窗格导航 Vi 风格（herdr 默认即 prefix+hjkl，显式声明便于查阅）
+focus_pane_left = "prefix+h"
+focus_pane_down = "prefix+j"
+focus_pane_up = "prefix+k"
+focus_pane_right = "prefix+l"
+
+# 标签
+new_tab = "prefix+c"
+close_pane = "prefix+x"
+close_tab = "prefix+shift+x"
+
+# 工作区
+new_workspace = "prefix+shift+c"
+close_workspace = "prefix+shift+k"
+
+# 侧栏 / 导航
+toggle_sidebar = "prefix+b"
+goto = "prefix+f"
+help = "prefix+?"
+
+# 配置 / 模式
+reload_config = "prefix+r"
+resize_mode = "prefix+ctrl+r"
+edit_scrollback = "prefix+["
+zoom = "prefix+z"
+
+# 无前缀直接切标签
+[keys.indexed]
+tabs = "alt"
+
+# ===== UI =====
+[ui]
+sidebar_width = 32
+
+[ui.toast]
+delivery = "system"

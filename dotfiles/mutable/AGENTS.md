@@ -36,6 +36,9 @@ mutable/
 │   ├── .local/
 │   ├── .stow-local-ignore
 │   └── .stow-package
+├── herdr/
+│   ├── .config/
+│   └── .stow-package
 ├── nosdshell/
 │   ├── .config/
 │   ├── .stow-folding
@@ -62,6 +65,7 @@ mutable/
 | `emacs`                | `~/.config/emacs/`                                 | UniEmacs 子模块（上游独立仓库），插件包由 `source/config.org` 的 `<<emacs-packages>>` 提供，详见子模块内的 [AGENTS.md](emacs/.config/emacs/AGENTS.md)                |
 | `wu`                   | `~/.config/wu/`                                    | Zed fork 编辑器配置（settings/tasks/themes；`.stow-folding` 整目录折叠，UI 原子写直接落仓库）                                                                        |
 | `nosdshell`            | `~/.config/nosdshell/`                             | 壳层用户偏好（settings.json、user-templates.toml；`.stow-folding` 整目录折叠，壳层原子写直接落仓库），详见 [nosdshell/AGENTS.md](nosdshell/AGENTS.md)                |
+| `herdr`                | `~/.config/herdr/`                                 | Herdr TUI 配置（前缀键、分屏与工作区键位对齐 tmux；quick-access 面板自动进入），Stow 直链即生效                                                                 |
 | `agents/pi`            | `~/.config/pi/`                                    | Pi 编码 Agent 配置层（本体由系统提供），详见 [pi/AGENTS.md](agents/pi/AGENTS.md)                                                                                     |
 | `agents/skills`        | `~/.agents/skills/` + `~/.local/bin/askill`        | 第三方技能锁（`skills-lock.json`）、自建技能与 `askill` 管理器（手册 [askill.md](../../docs/scripts/agents/askill.md)）                                              |
 | `agenote`              | `~/.config/agenote/`                               | 知识库同步锁与同步脚本（插件由 ZCode 应用自管，不在仓库内）                                                                                                          |
