@@ -160,6 +160,22 @@ env XCURSOR_PATH=$HOME/.local/share/icons ./probe
 env -u XCURSOR_PATH ./probe
 ```
 
+### Flatpak 应用的字体缓存会陈旧
+
+宿主机没有 `/usr/share/fonts`，flatpak 用 `font-dirs.xml` 的 `remap-dir` 把 `/run/current-system/profile/share/fonts` 挂成沙箱内的 `/run/host/fonts`。该挂载点的目录 mtime 恒为 1970，fontconfig 只按“目录 mtime + 条目数”判定应用私有缓存是否有效，因此宿主机换字体包后，`~/.var/app/<id>/cache/fontconfig` 里指向旧 store 路径的条目一直有效。
+
+症状：单个 flatpak 应用内中文全是豆腐块、拉丁文正常；沙箱内 `fc-list` 列出的 CJK 字体全是宿主机上已不存在的旧路径（旧 `Sarasa-*.ttc`）。
+
+```bash
+# 取证：列出缓存里指向已消失文件的字体
+flatpak run --command=sh com.tencent.WeChat -c 'fc-list | cut -d: -f1 | sort -u | while read f; do [ -e "$f" ] || echo "MISSING $f"; done'
+# 修复：停应用，删私有字体缓存，再启动（对其他 flatpak 应用可一次全清）
+flatpak kill com.tencent.WeChat
+rm -rf ~/.var/app/com.tencent.WeChat/cache/fontconfig
+```
+
+下次启动时按当前 profile 重建缓存。清空 `~/.var/app/*/cache/fontconfig` 只会让应用多花一次扫描时间，不影响任何配置或数据。
+
 ## 4. XDG 与环境变量的注入分层
 
 不同层次的进程用不同机制。没有单一手段覆盖全部。

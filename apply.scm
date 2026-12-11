@@ -5,7 +5,7 @@ exec guile --no-auto-compile -e main -s "$0" "$@"
 ;; 系统和 Home 的兜底入口；本机 limine 策略见 docs/scripts/repo/blueprint.md。
 ;; 容错原语（构建重试、原子写、sudo 确认）集中在顶层原语区，
 ;; blue 的部署与频道刷新一律委派本脚本，不自建第二套执行逻辑。
-(use-modules (ice-9 ftw) (ice-9 match) (ice-9 popen) (ice-9 rdelim) (ice-9 regex) (srfi srfi-1))
+(use-modules (ice-9 ftw) (ice-9 match) (ice-9 popen) (ice-9 rdelim) (ice-9 regex) (ice-9 textual-ports) (srfi srfi-1))
 
 ;; 此机器不走 kexec，以免 elogind 重启时挂住。
 (define system-flags '("--allow-downgrades" "--fallback" "--no-kexec"))
