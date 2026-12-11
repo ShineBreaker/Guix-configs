@@ -28,7 +28,7 @@
                                 home-environment-variables-service-type
                                 (append '(("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
                                           ("BROWSER" . "zen")
-                                          ("EDITOR" . "neomacsclient")
+                                          ("EDITOR" . "emacsclient")
                                           ("FREERDP_ASKPASS" . "1")
                                           ("GUIX_PROFILE" . "$HOME/.guix-profile")
                                           ("GUIX_SANDBOX_HOME" . "$XDG_DATA_HOME/Sandbox")

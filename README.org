@@ -35,7 +35,7 @@
 | 窗口合成器 | =Niri= （Wayland）                          |
 | 登录管理器 | =Greetd= + =tuigreet=                       |
 | 终端环境   | =Kitty= + =Fish=                            |
-| 编辑器     | =Emacs= （ =emacs-next-pgtk= / =neomacs= ） |
+| 编辑器     | =Emacs= （ =emacs-next-pgtk= ）             |
 | 输入法     | =Fcitx5= + =msime=                          |
 | 主力字体   | =Sarasa Gothic= / =Maple Mono=              |
 

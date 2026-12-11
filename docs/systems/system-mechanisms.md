@@ -18,6 +18,6 @@
 ## 用户层与自定义包
 
 - **D-Bus 总线**：声明空 `dbus` Home 服务承接依赖，避免与 Niri 启动时的 `dbus-run-session` 会话总线冲突。
-- **Emacs 服务**：以 `emacs --fg-daemon` 常驻，相关包隔离在 Emacs 专属 profile（同一包集合同时喂 home-emacs 与 neomacs 两个服务）。
+- **Emacs 服务**：以 `emacs --fg-daemon` 常驻，相关包隔离在 Emacs 专属 profile。
 - **自定义包**：自定义替换包变量在 `lib/shared/packages.scm`，包集合在 `packages/home-custom.scm`。
 - **指纹识别栈**：Goodix `27c6:689a` 需要 libfprint ≥1.94.9 的 `goodixmoc` 驱动，故定制了 libfprint 与 fprintd 变体包；PAM 层面把 `pam_fprintd.so` 作为 sufficient 规则插在 `pam_unix` 之前，实现指纹优先、密码兜底。

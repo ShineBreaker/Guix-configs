@@ -6,15 +6,16 @@
 
 (use-modules (gnu home services shepherd)
              (gnu packages admin)
+             (gnu packages emacs)
              (gnu packages guile)
              (gnu packages package-management)
              (gnu packages version-control)
              (gnu services shepherd)
              (guix gexp)
-             (jeans home services emacs-xyz)
              (jeans home services telemetry)
              (jeans packages emacs-xyz)
-             (gnu packages))
+             (gnu packages)
+             (rosenthal home services emacs))
 
 (define %home-tool-services
   (append
@@ -201,10 +202,12 @@
                                                        "../../files/scripts/kb-backup")
                                                     #$(file-append git
                                                                    "/bin/git")))))))
-   (list (service home-neomacs-service-type
-                  (home-neomacs-configuration (shepherd-requirement '(graphical-session))
-                                              (neomacs neomacs-next)
-                                              (packages (specifications->manifest '
+   ;; Emacs daemon：--fg-daemon 常驻，插件与辅助 CLI 收进 home-emacs profile；
+   ;; 排到 graphical-session 之后启动，daemon 才能继承 WAYLAND_DISPLAY 开 GUI frame。
+   (list (service home-emacs-service-type
+                  (home-emacs-configuration (emacs emacs-next-pgtk)
+                                            (shepherd-requirement '(graphical-session))
+                                            (packages (specifications->manifest '
                                                          ("emacs-expreg"
                                                           "emacs-dashboard"
                                                           "emacs-nerd-icons"

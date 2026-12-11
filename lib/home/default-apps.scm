@@ -65,7 +65,7 @@
                                  "audio/x-m4a"
                                  "audio/x-mpegurl"
                                  "application/vnd.apple.mpegurl")
-                                ("neomacs.desktop" "text/plain"
+                                ("emacsclient.desktop" "text/plain"
                                  "text/org"
                                  "text/markdown"
                                  "text/javascript"
@@ -113,6 +113,8 @@
                                  "application/x-7z-compressed"
                                  "application/vnd.rar"
                                  "application/x-java-archive")
+                                ("emacsclient-mail.desktop"
+                                 "x-scheme-handler/mailto")
                                 ("org.telegram.desktop.desktop"
                                  "x-scheme-handler/tg"
                                  "x-scheme-handler/tonsite")
