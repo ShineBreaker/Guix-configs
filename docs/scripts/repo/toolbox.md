@@ -30,7 +30,7 @@ toolbox help         # 本帮助
 - **SIGINT 被捕获而非忽略**：顶层 `trap ':' INT`，让 `read` / `fzf` / 被 `eval` 的工具各自收到信号后落回循环，而不是非交互 bash 默认的整体杀死；子进程不继承「已捕获」，不受影响。
 - **`usage()` 不得回读自身注释**：历史实现用 `sed` 从文件头注释提取帮助，精简注释即自毁帮助；现为独立 heredoc，文本与历史输出一致。
 - **`run` 分支不用 `&&` / `||` 链**：`run_entry` 未来返回非零会让 `|| die` 误报用法错（SC2015），故写成 `if-then-else`。
-- **`check` 两级**：阻断级 ① `check_catalog`——清单每条 `name` 必须能被 `command -v` 解析（`PATH` 首位即 `~/.local/bin`），捕获工具改名/删除后的残留条目；阻断级 ② `check_one_entry_per_package`——以 `dotfiles/mutable/**/.stow-package` 定界包（判据与 `blue stow` 一致），每个包的 `.local/bin` 直下 `-perm -u+x` 的常规可执行文件只允许 1 个（子目录会整目录链接，不算入口），额外入口须在包根 `.bin-entries-allow` 声明「入口名 # 理由」且**理由不可省略**（缺理由的声明行同样算违规），`*-acp` 协议入口自动豁免（外部 ACP host 按命令名寻址 agent，无法子命令化）；信息级 `check_unregistered`——仓库 `.local/bin` 里未登记的脚本（`comm -23` 差集，wrapper 类预期不登记），恒不致失败。
+- **`check` 两级**：阻断级 ① `check_catalog`——清单每条 `name` 必须能被 `command -v` 解析（`PATH` 首位即 `~/.local/bin`），捕获工具改名/删除后的残留条目；阻断级 ② `check_one_entry_per_package`——以 `dotfiles/mutable/**/.stow-package` 定界包（判据与 `guix-center mutable-stow deploy` 一致），每个包的 `.local/bin` 直下 `-perm -u+x` 的常规可执行文件只允许 1 个（子目录会整目录链接，不算入口），额外入口须在包根 `.bin-entries-allow` 声明「入口名 # 理由」且**理由不可省略**（缺理由的声明行同样算违规），`*-acp` 协议入口自动豁免（外部 ACP host 按命令名寻址 agent，无法子命令化）；信息级 `check_unregistered`——仓库 `.local/bin` 里未登记的脚本（`comm -23` 差集，wrapper 类预期不登记），恒不致失败。
 
 ## 排障
 

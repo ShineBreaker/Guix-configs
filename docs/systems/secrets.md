@@ -31,7 +31,7 @@
 ```bash
 cd <仓库根目录>  # Guix-configs 位置任意，脚本经软链自定位
 secrets init                          # 生成密钥对到 .local/share/keys/（age + age.pub）
-blue stow tools/secrets               # 建软链 ~/.local/share/keys/age + ~/.local/bin/secrets
+guix-center mutable-stow deploy package=tools/secrets   # 建软链 ~/.local/share/keys/age + ~/.local/bin/secrets
 secrets list                          # 验证一切就绪
 ```
 
@@ -84,7 +84,7 @@ source "$XDG_RUNTIME_DIR/secrets-decrypted/dotenv"
 
 ```bash
 cd <仓库根目录>  # Guix-configs 位置任意，脚本经软链自定位
-blue stow tools/secrets             # 建 ~/.local/share/keys/age 软链 + secrets 命令
+guix-center mutable-stow deploy package=tools/secrets   # 建 ~/.local/share/keys/age 软链 + secrets 命令
 secrets import-keyring <密钥包.tar.age>   # 见下节；或手工放好 keys/age
 secrets list                        # 验证公钥已就位
 secrets decrypt example             # 应能解密回明文
@@ -137,7 +137,7 @@ chmod 600 /tmp/age.old
 # 2. trash 旧私钥，生成新密钥对（init 检测到旧 age 会拒绝，必须先 trash）
 trash dotfiles/mutable/tools/secrets/.local/share/keys/age
 secrets init                        # 生成新 age + 覆盖 age.pub
-blue stow tools/secrets --restow    # 重建 ~/.local/share/keys/age 软链指向新私钥
+guix-center mutable-stow restow package=tools/secrets   # 重建 ~/.local/share/keys/age 软链指向新私钥
 
 # 3. 用旧私钥解密所有旧密文 + 新公钥重加密
 secrets re-encrypt --with /tmp/age.old
@@ -166,17 +166,17 @@ trash /tmp/age.old
 
 ## 排障
 
-| 症状                                     | 原因                                      | 处理                                                             |
-| ---------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
-| `secrets decrypt` 报找不到私钥           | stow 没部署或软链失效                     | `cd <仓库根目录> && blue stow tools/secrets --restow`            |
-| `secrets` 命令未找到                     | stow 未部署 `.local/bin/secrets`          | `blue stow tools/secrets`                                        |
-| `age: error: no identity`                | 私钥权限被改了                            | `chmod 600 dotfiles/mutable/tools/secrets/.local/share/keys/age` |
-| `init` 拒绝生成密钥                      | `keys/age` 不在 git 忽略范围内            | 先在 `.gitignore` 加规则，或确认 `keys/.gitignore` 未被删改      |
-| `init` 报「已存在」                      | 旧私钥还在                                | 按轮换流程先 `trash` 旧私钥                                      |
-| `init` 后 `.age.pub` 是空的              | 私钥不是用本脚本 init 生成                | trash 旧私钥重跑 init，或手动从私钥首行注释 `awk` 提取           |
-| `~/.local/share/secrets-encrypted/` 出现 | `.stow-local-ignore` 未排除密文目录       | 修复 ignore 后 `blue stow tools/secrets --restow`                |
-| `re-encrypt` 报 `failed to decrypt`      | `--with` 指定的私钥不是加密这些密文的那个 | 确认备份的旧私钥正确（轮换前先 `cp` 备份）                       |
-| `list` 报 `DECREPT_DIR: 未绑定的变量`    | 脚本 typo 触发 `set -euo pipefail`        | 修脚本；`bash -n` 不查变量绑定，必须真跑                         |
+| 症状                                     | 原因                                      | 处理                                                                       |
+| ---------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
+| `secrets decrypt` 报找不到私钥           | stow 没部署或软链失效                     | `cd <仓库根目录> && guix-center mutable-stow restow package=tools/secrets` |
+| `secrets` 命令未找到                     | stow 未部署 `.local/bin/secrets`          | `guix-center mutable-stow deploy package=tools/secrets`                    |
+| `age: error: no identity`                | 私钥权限被改了                            | `chmod 600 dotfiles/mutable/tools/secrets/.local/share/keys/age`           |
+| `init` 拒绝生成密钥                      | `keys/age` 不在 git 忽略范围内            | 先在 `.gitignore` 加规则，或确认 `keys/.gitignore` 未被删改                |
+| `init` 报「已存在」                      | 旧私钥还在                                | 按轮换流程先 `trash` 旧私钥                                                |
+| `init` 后 `.age.pub` 是空的              | 私钥不是用本脚本 init 生成                | trash 旧私钥重跑 init，或手动从私钥首行注释 `awk` 提取                     |
+| `~/.local/share/secrets-encrypted/` 出现 | `.stow-local-ignore` 未排除密文目录       | 修复 ignore 后 `guix-center mutable-stow restow package=tools/secrets`     |
+| `re-encrypt` 报 `failed to decrypt`      | `--with` 指定的私钥不是加密这些密文的那个 | 确认备份的旧私钥正确（轮换前先 `cp` 备份）                                 |
+| `list` 报 `DECREPT_DIR: 未绑定的变量`    | 脚本 typo 触发 `set -euo pipefail`        | 修脚本；`bash -n` 不查变量绑定，必须真跑                                   |
 
 ## 相关
 

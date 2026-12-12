@@ -40,7 +40,7 @@ nosdshell/
 
 ## 修改与生效
 
-- 改源后须 `blue home` 重建，部署进 Store 只读副本再软链到 `$HOME`。
+- 改源后须 `guix-center home` 重建，部署进 Store 只读副本再软链到 `$HOME`。
 - `special.kdl` 可 `niri msg action load-config-file` 热重载；主题模板改动触发一次明暗切换（或直接跑 `set-theme.sh dark`）即重新渲染；门户与脚本改动须重启对应进程或重新登录。
 
 ## 明确排除：`~/.config/nosdshell/` 本体

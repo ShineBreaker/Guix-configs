@@ -69,7 +69,7 @@
   (unless (zero? (system* mkdir-bin "-p" data-dir))
     (die (format #f "无法创建数据目录: ~a" data-dir))))
 (or (file-exists? template)
-    (die (format #f "模板不存在: ~a (immutable 部署, 需 blue home)" template)))
+    (die (format #f "模板不存在: ~a (immutable 部署, 需 ./apply.scm home)" template)))
 
 (let* ([subscriptions (read-command age-bin "-d" "-i" age-identity cipher)]
        [one (and subscriptions

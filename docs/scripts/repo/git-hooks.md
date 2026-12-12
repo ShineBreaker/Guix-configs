@@ -3,7 +3,7 @@
 
 # git 全局钩子 — 会话感知的 commit 规范校验与仓库 hook 转发
 
-`dotfiles/immutable/utilities/.config/git/hooks/` · 部署到 `~/.config/git/hooks/`（`core.hooksPath` 指名，须 `blue home`）· 调用方：本机所有 git 命令
+`dotfiles/immutable/utilities/.config/git/hooks/` · 部署到 `~/.config/git/hooks/`（`core.hooksPath` 指名，须 `guix-center home`）· 调用方：本机所有 git 命令
 
 ## 用法
 
@@ -44,4 +44,4 @@
 
 - 人工提交被拦：看报错是不是「身份与远端平台不一致」——那是 local config 与远端平台串台，用 `git config user.name/user.email` 修正。
 - agent 提交没被校验：`GIT_HOOK_AGENT=1 git commit ...` 强制校验，用来确认 hook 本身是否生效；仍然放行说明 `core.hooksPath` 没指向 `~/.config/git/hooks`。
-- 部署位与源不一致：`md5sum ~/.config/git/hooks/commit-msg` 与仓库源比对，不一致就 `blue home`。
+- 部署位与源不一致：`md5sum ~/.config/git/hooks/commit-msg` 与仓库源比对，不一致就 `guix-center home`。

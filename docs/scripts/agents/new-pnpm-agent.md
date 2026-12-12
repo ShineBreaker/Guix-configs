@@ -87,9 +87,9 @@ exit "$rc"
 **3. 部署与首装**
 
 ```bash
-blue stow agents/<pkg>
+guix-center mutable-stow deploy package=agents/<pkg>
 <pkg> --install                # 无人值守首装（交互环境首跑任意子命令也会触发）
-blue stow --restow agents/<pkg>    # 确认幂等、无绝对软链/实体文件冲突
+guix-center mutable-stow restow package=agents/<pkg>    # 确认幂等、无绝对软链/实体文件冲突
 ```
 
 **4. 登记（同一次改动内）**

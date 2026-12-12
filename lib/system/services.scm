@@ -44,31 +44,6 @@
 (define %system-base-daemons
   (let ([bees-uuid (machine-required 'btrfs-uuid)])
     (list
-          ;; 保持 root 密码登录锁定
-          (simple-service 'lock-root-password shepherd-root-service-type
-                          (list (shepherd-service (provision (list 'lock-root-password))
-                                                  (requirement '(user-processes))
-                                                  (documentation
-                                                   "Ensure root password authentication remains locked.")
-                                                  (one-shot? #t)
-                                                  (auto-start? #t)
-                                                  (respawn? #t)
-                                                  (start #~(make-forkexec-constructor
-                                                            (list #$(file-append
-                                                                     guile-3.0
-                                                                     "/bin/guile")
-                                                             "--no-auto-compile"
-                                                             #$(local-file
-                                                                "../../files/scripts/lock-root-password")
-                                                             #$(file-append
-                                                                shadow
-                                                                "/bin/passwd"))
-                                                            #:environment-variables
-                                                            (environ)
-                                                            #:log-file
-                                                            "/home/brokenshine/.local/state/shepherd/lock-root-password.log"))
-                                                  (stop #~(const #f)))))
-
           ;; 从 /var/lib/accounts 的哈希注入密码，tmpfs 根下 /etc/shadow 每次开机重建
           (simple-service 'user-password shepherd-root-service-type
                           (list (shepherd-service (provision (list 'user-password))
@@ -76,7 +51,6 @@
                                                   (documentation
                                                    "Apply the persistent password hash for the primary user at boot.")
                                                   (one-shot? #t)
-                                                  (auto-start? #t)
                                                   (respawn? #t)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$(file-append
@@ -92,8 +66,7 @@
                                                             #:environment-variables
                                                             (environ)
                                                             #:log-file
-                                                            "/home/brokenshine/.local/state/shepherd/user-password.log"))
-                                                  (stop #~(const #f)))))
+                                                            "/home/brokenshine/.local/state/shepherd/user-password.log")))))
 
           ;; Btrfs 在线去重，启动包装补齐 /dev/disk/by-uuid 软链
           (simple-service 'beesd shepherd-root-service-type
@@ -103,7 +76,6 @@
                                                   (documentation
                                                    "btrfs 去重守护，低频扫描并按负载节流。")
                                                   (one-shot? #f)
-                                                  (auto-start? #t)
                                                   (respawn? #t)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$(file-append
@@ -129,7 +101,7 @@
                           (list `(,(string-append "bees/" bees-uuid ".conf") ,
                                   (plain-file "bees.conf"
                                               (string-append "UUID=\""
-                                               (machine-required 'btrfs-uuid)
+                                               bees-uuid
                                                "\"\n"
                                                "DB_SIZE=$((128*1024*1024))\n"
                                                "OPTIONS=\"--loadavg-target 5.0 --thread-count 4\"\n")))))
@@ -161,7 +133,6 @@
                                                   (documentation
                                                    "S.M.A.R.T. 磁盘健康监控守护。")
                                                   (one-shot? #f)
-                                                  (auto-start? #t)
                                                   (respawn? #t)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$@(list (file-append
@@ -299,7 +270,7 @@
                                                 (false-if-exception (delete-file
                                                                      etc))
                                                 (symlink persistent etc)))))
-   ;; 激活期按 data-dirs 在 <data-root> 与 $HOME 两侧建目录并修正属主；开机路径会被后续 bind 挂载覆盖，补齐源目录靠 blue rebuild；gexp 里机器查询须写 '#$(machine-required '…)，外层单引号不可省
+   ;; 激活期按 data-dirs 在 <data-root> 与 $HOME 两侧建目录并修正属主；开机路径会被后续 bind 挂载覆盖，补齐源目录靠重建系统（./apply.scm reconfigure）；gexp 里机器查询须写 '#$(machine-required '…)，外层单引号不可省
    (simple-service 'create-xdg-dirs activation-service-type
                    (with-imported-modules (source-module-closure '((guix build
                                                                     utils)))

@@ -54,7 +54,7 @@ function getPiConfigDir(): string {
  * 注入文件列表由决策核 ~/.agents/context-select.sh 统一裁决
  * （--platform pi + 当前会话 cwd 门控），本扩展只做协议适配与预算控制。
  * selector 缺失或执行失败时降级为扫描 contextDir 全量注入（部署是渐进的，
- * 扩展可能先于 selector 的 blue home 上线）。
+ * 扩展可能先于 selector 的 ./apply.scm home 上线）。
  *
  * 配置（<pi 配置根>/global-context.json，扩展自管——pi 的 ExtensionAPI
  * 不提供配置读取接口）：
@@ -66,7 +66,7 @@ function getPiConfigDir(): string {
  */
 
 // ─── 决策核 selector ──────────────────────────────────────────────────────────
-// 部署位（blue home 部署，源在仓库 immutable 轨）：agents 基础设施的
+// 部署位（./apply.scm home 部署，源在仓库 immutable 轨）：agents 基础设施的
 // 决策核与 context 目录都在 ~/.agents/ 下
 const SELECTOR_BIN = join(homedir(), ".agents", "context-select.sh");
 // 降级扫描目录默认值：contextDir 配置可覆盖（支持 ~ 与 $XDG_CONFIG_HOME 记号）
@@ -201,12 +201,12 @@ function loadConfig(): GlobalContextConfig | undefined {
 /**
  * 调决策核 selector 获取本会话应注入的文件列表。
  *
- * 直接执行脚本本体（自带 shebang 与执行位，blue home 部署保留权限），
+ * 直接执行脚本本体（自带 shebang 与执行位，./apply.scm home 部署保留权限），
  * 不经 shell/解释器垫层；程序路径是编译期字面量（同上方 SELECTOR_BIN
  * 常量），参数以数组传递，cwd 含空格/特殊字符也安全。
  * 成败以 stdout 为契约（忽略 returncode）：仅 spawn 级失败（selector 缺失
  * 等）或 stdout 全空才降级目录扫描——部署是渐进的，扩展可能先于
- * selector 的 blue home 上线。
+ * selector 的 ./apply.scm home 上线。
  */
 function runContextSelector(cwd: string): string[] | undefined {
   let res;

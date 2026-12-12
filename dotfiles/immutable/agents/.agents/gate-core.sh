@@ -691,7 +691,8 @@ PREFIX='(^|[;&|()$]|&&|\|\|)[[:space:]]*'
 # 顺序与早退语义不可变（gate-core.md §判定流水线）。
 
 # 1a 冻结命令 + guix system 宽匹配。预演豁免是片段级的：仅剔除
-# 「blue + --dry-run」「just + 非空 dry=」片段（gate-core.md）。
+# 「blue + --dry-run」「just + 非空 dry=」「guix-center + --dry-run」
+# 「apply.scm + --print」片段（gate-core.md）。
 check_frozen_commands() { # $1=片段流
 	local raw_segments="$1" frozen_list args_list segments hit
 	# 灾难级规则前置：先于数据层匹配，因此数据层只能加严、无法放宽
@@ -703,7 +704,9 @@ check_frozen_commands() { # $1=片段流
 		       # 预演豁免：只看不动的形态不触发冻结
 		       if ((c == "blue" && ($0 ~ /--dry-run/ || $0 ~ /^[^[:space:]]*blue[[:space:]]+help([[:space:]]|$)/)) ||
 		           (c == "just" && $0 ~ /(^|[[:space:]])dry=[^[:space:]]/) ||
-		           (c == "guix" && $0 ~ /--dry-run([[:space:]]|$)/)) next
+		           (c == "guix" && $0 ~ /--dry-run([[:space:]]|$)/) ||
+		           (c == "guix-center" && $0 ~ /--dry-run([[:space:]]|$)/) ||
+		           (c == "apply.scm" && $0 ~ /(^|[[:space:]])--print([[:space:]]|$)/)) next
 		       # git clean 的 dry-run（-n / --dry-run）不删任何东西
 		       if (c == "git" && $0 ~ /[[:space:]]clean[[:space:]]/ &&
 		           ($0 ~ /(^|[[:space:]])--dry-run([[:space:]]|$)/ ||

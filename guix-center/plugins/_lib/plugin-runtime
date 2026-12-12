@@ -1,0 +1,443 @@
+;;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+;;;
+;;; SPDX-License-Identifier: MIT
+
+;; plugin-runtime — guix-center 插件共享运行时，只用 Guile 自带模块
+;; 入口以 (load "<插件目录>/../_lib/plugin-runtime") 引入并调 runtime-init；
+;; 插件模式读 stdin JSON，直接模式带 --direct，参数用位置形式。
+;; 变长参数约定 key=a,b（逗号分隔），secret-scan 的正则模式用空白分隔。
+;; 文档：docs/scripts/repo/guix-center-plugins.md §_lib/plugin-runtime
+
+(use-modules (ice-9 ftw)
+             (ice-9 format)
+             (ice-9 match)
+             (ice-9 popen)
+             (ice-9 rdelim)
+             (ice-9 textual-ports)
+             (srfi srfi-1)
+             (srfi srfi-13))
+
+;; --- 失败与端口 ---
+
+;; 插件失败出口
+;; 插件的错误只打一行并退出：guix-center 把 stdout/stderr 合并进作业日志
+(define (plugin-fail template . args)
+  (apply format (current-error-port) (string-append template "~%") args)
+  (force-output (current-error-port))
+  (force-output (current-output-port))
+  (primitive-exit 1))
+
+(define (setup-ports!)
+  (set-port-encoding! (current-input-port) "UTF-8")
+  (set-port-encoding! (current-output-port) "UTF-8")
+  (set-port-encoding! (current-error-port) "UTF-8"))
+
+;; --- JSON ---
+
+(define (json-skip-ws port)
+  (let loop ()
+    (let ([c (peek-char port)])
+      (when (and (char? c) (memv c '(#\space #\tab #\newline #\return)))
+        (read-char port)
+        (loop)))))
+
+(define (json-read-hex4 port)
+  (let loop ([i 0] [acc 0])
+    (if (= i 4)
+        acc
+        (let ([c (read-char port)])
+          (let ([d (and (char? c) (string-index "0123456789abcdefABCDEF" c))])
+            (if d
+                (loop (+ i 1) (+ (* acc 16) d))
+                (plugin-fail "JSON \\u 转义非法")))))))
+
+(define (json-read-unicode-char port)
+  (let ([code (json-read-hex4 port)])
+    ;; 代理对：高代理后必须紧跟 \uXXXX 低代理
+    (when (and (>= code #xD800) (<= code #xDBFF))
+      (unless (and (eqv? (read-char port) #\\) (eqv? (read-char port) #\u))
+        (plugin-fail "JSON 代理对非法"))
+      (let ([low (json-read-hex4 port)])
+        (unless (and (>= low #xDC00) (<= low #xDFFF))
+          (plugin-fail "JSON 代理对非法"))
+        (set! code (+ #x10000 (* (- code #xD800) #x400) (- low #xDC00)))))
+    (integer->char code)))
+
+(define (json-read-string port)
+  (read-char port)
+  (let loop ([chars '()])
+    (let ([c (read-char port)])
+      (cond
+       [(eof-object? c) (plugin-fail "JSON 字符串未闭合")]
+       [(char=? c #\") (list->string (reverse chars))]
+       [(char=? c #\\)
+        (let ([escaped (read-char port)])
+          (case escaped
+            [(#\") (loop (cons #\" chars))]
+            [(#\\) (loop (cons #\\ chars))]
+            [(#\/) (loop (cons #\/ chars))]
+            [(#\b) (loop (cons (integer->char 8) chars))]
+            [(#\f) (loop (cons (integer->char 12) chars))]
+            [(#\n) (loop (cons #\newline chars))]
+            [(#\r) (loop (cons #\return chars))]
+            [(#\t) (loop (cons #\tab chars))]
+            [(#\u) (loop (cons (json-read-unicode-char port) chars))]
+            [else (plugin-fail "JSON 非法转义")]))]
+       [else (loop (cons c chars))]))))
+
+(define (json-read-number port)
+  (let loop ([chars '()])
+    (let ([c (peek-char port)])
+      (if (and (char? c) (string-index "-+.eE0123456789" c))
+          (begin
+            (read-char port)
+            (loop (cons c chars)))
+          (let ([text (list->string (reverse chars))])
+            (or (string->number text)
+                (plugin-fail "JSON 数字非法: ~a" text)))))))
+
+(define (json-read-object port)
+  (read-char port)
+  (json-skip-ws port)
+  (if (eqv? (peek-char port) #\})
+      (begin
+        (read-char port)
+        '())
+      (let loop ([fields '()])
+        (json-skip-ws port)
+        (let ([key (json-read-string port)])
+          (json-skip-ws port)
+          (unless (eqv? (read-char port) #\:)
+            (plugin-fail "JSON 对象缺少冒号"))
+          (let ([value (json-read-value port)])
+            (json-skip-ws port)
+            (let ([sep (read-char port)])
+              (cond
+               [(eqv? sep #\,) (loop (cons (cons key value) fields))]
+               [(eqv? sep #\})
+                (reverse (cons (cons key value) fields))]
+               [else (plugin-fail "JSON 对象分隔符非法")])))))))
+
+(define (json-read-array port)
+  (read-char port)
+  (json-skip-ws port)
+  (if (eqv? (peek-char port) #\])
+      (begin
+        (read-char port)
+        '())
+      (let loop ([items '()])
+        (let ([value (json-read-value port)])
+          (json-skip-ws port)
+          (let ([sep (read-char port)])
+            (cond
+             [(eqv? sep #\,) (loop (cons value items))]
+             [(eqv? sep #\]) (reverse (cons value items))]
+             [else (plugin-fail "JSON 数组分隔符非法")]))))))
+
+(define (json-read-value port)
+  (json-skip-ws port)
+  (let ([c (peek-char port)])
+    (cond
+     [(eqv? c #\{) (json-read-object port)]
+     [(eqv? c #\[) (json-read-array port)]
+     [(eqv? c #\") (json-read-string port)]
+     [(eqv? c #\t) (json-expect port "true") #t]
+     [(eqv? c #\f) (json-expect port "false") #f]
+     [(eqv? c #\n) (json-expect port "null") 'null]
+     [else (json-read-number port)])))
+
+(define (json-expect port text)
+  (let loop ([i 0])
+    (unless (= i (string-length text))
+      (unless (eqv? (read-char port) (string-ref text i))
+        (plugin-fail "JSON 字面量非法"))
+      (loop (+ i 1)))))
+
+(define (json-parse text)
+  (let ([port (open-input-string text)])
+    (let ([value (json-read-value port)])
+      (json-skip-ws port)
+      (unless (eof-object? (read-char port))
+        (plugin-fail "JSON 后还有多余内容"))
+      value)))
+
+(define (json-quote text)
+  (let ([out (open-output-string)])
+    (write-char #\" out)
+    (string-for-each
+     (lambda (c)
+       (cond
+        [(char=? c #\") (display "\\\"" out)]
+        [(char=? c #\\) (display "\\\\" out)]
+        [(char=? c #\newline) (display "\\n" out)]
+        [(char=? c #\return) (display "\\r" out)]
+        [(char=? c #\tab) (display "\\t" out)]
+        [(< (char->integer c) 32)
+         (display "\\u" out)
+         (display (string-pad (number->string (char->integer c) 16) 4 #\0) out)]
+        [else (write-char c out)]))
+     text)
+    (write-char #\" out)
+    (get-output-string out)))
+
+(define (json-key-string key)
+  (cond
+   [(string? key) key]
+   [(symbol? key) (symbol->string key)]
+   [else (format #f "~a" key)]))
+
+(define (json-object . fields)
+  (cons 'json-object fields))
+
+(define (json-encode value)
+  (cond
+   [(string? value) (json-quote value)]
+   [(number? value) (number->string value)]
+   [(boolean? value) (if value "true" "false")]
+   [(eq? value 'null) "null"]
+   ;; 对象必须用 json-object 标记，否则 list-of-objects 会被误判成 alist
+   [(and (pair? value) (eq? (car value) 'json-object))
+    (string-append
+     "{"
+     (string-join
+      (map (lambda (field)
+             (string-append (json-quote (json-key-string (car field)))
+                            ":"
+                            (json-encode (cdr field))))
+           (cdr value))
+      ",")
+     "}")]
+   [(list? value)
+    (string-append "[" (string-join (map json-encode value) ",") "]")]
+   [(symbol? value) (json-quote (symbol->string value))]
+   [else (json-quote (format #f "~a" value))]))
+
+(define (emit-json value)
+  (display (json-encode value))
+  (newline))
+
+;; --- 运行模式 ---
+
+(define *mode* 'plugin)
+(define *repo-root* #f)
+(define *args* '())
+(define *positional* '())
+(define *dry-run?* (make-parameter #f))
+
+(define (plugin-mode) *mode*)
+(define (plugin-repo) *repo-root*)
+(define (plugin-positional) *positional*)
+(define (plugin-dry-run?) (*dry-run?*))
+
+(define (flag-value? value)
+  (cond
+   [(string? value) (not (member value '("" "0" "false" "no" "off")))]
+   [(boolean? value) value]
+   [else #f]))
+
+(define (plugin-arg key)
+  (let ([value (assoc-ref *args* key)])
+    (cond
+     [(string? value) value]
+     [(number? value) (number->string value)]
+     [else #f])))
+
+(define (split-comma text)
+  (filter (lambda (item) (not (string-null? item)))
+          (map string-trim-both (string-split text #\,))))
+
+(define (plugin-arg-list key)
+  (and=> (plugin-arg key) split-comma))
+
+(define (plugin-arg-words key)
+  (and=> (plugin-arg key) string-tokenize))
+
+(define (plugin-flag? key)
+  (flag-value? (assoc-ref *args* key)))
+
+(define (normalize-repo-root path)
+  (catch #t
+    (lambda ()
+      (let ([abs (canonicalize-path path)])
+        (unless (file-is-directory? abs)
+          (plugin-fail "配置仓库根不是目录: ~a" abs))
+        abs))
+    (lambda (_ . rest)
+      (plugin-fail "配置仓库根不可用: ~a" path))))
+
+(define (derive-repo-root plugin-dir)
+  (let* ([plugins (dirname plugin-dir)]
+         [center (dirname plugins)]
+         [root (dirname center)])
+    (if (and (string=? (basename center) "guix-center")
+             (file-is-directory? (string-append root "/guix-center")))
+        root
+        (plugin-fail
+         "无法推导配置仓库根（插件目录须位于 <仓库根>/guix-center/plugins/<id>）：~a"
+         plugin-dir))))
+
+(define (env-repo-root)
+  (let ([value (getenv "GUI_CENTER_REPO")])
+    (and value (not (string-null? value)) value)))
+
+(define (parse-direct-args argv)
+  (let loop ([rest argv] [repo #f] [dry? #f] [positional '()] [expect-repo? #f])
+    (cond
+     [(null? rest) (values repo dry? (reverse positional))]
+     [expect-repo? (loop (cdr rest) (car rest) dry? positional #f)]
+     [(string=? (car rest) "--direct") (loop (cdr rest) repo dry? positional #f)]
+     [(string=? (car rest) "--dry-run") (loop (cdr rest) repo #t positional #f)]
+     [(string=? (car rest) "--repo") (loop (cdr rest) repo dry? positional #t)]
+     [(string-prefix? "--repo=" (car rest))
+      (loop (cdr rest) (substring (car rest) 7) dry? positional #f)]
+     [else (loop (cdr rest) repo dry? (cons (car rest) positional) #f)])))
+
+(define (runtime-init plugin-dir)
+  (setup-ports!)
+  (let ([argv (cdr (command-line))])
+    (if (member "--direct" argv)
+        (begin
+          (set! *mode* 'direct)
+          (call-with-values
+              (lambda () (parse-direct-args argv))
+            (lambda (repo dry? positional)
+              (*dry-run?* dry?)
+              (set! *positional* positional)
+              (set! *repo-root*
+                    (normalize-repo-root
+                     (or repo (derive-repo-root plugin-dir)))))))
+        (begin
+          (set! *mode* 'plugin)
+          (let* ([request (json-parse (get-string-all (current-input-port)))])
+            (unless (and (list? request)
+                         (or (null? request) (pair? (car request))))
+              (plugin-fail "插件请求必须是 JSON 对象"))
+            (let* ([args (let ([a (assoc-ref request "args")])
+                           (if (list? a) a '()))]
+                   [repo (or (env-repo-root)
+                             (assoc-ref request "repo")
+                             (derive-repo-root plugin-dir))]
+                   [dry (or (assoc-ref args "dry")
+                            (assoc-ref args "dry-run"))])
+              (set! *args* args)
+              (*dry-run?* (flag-value? dry))
+              (set! *repo-root* (normalize-repo-root repo)))))))
+  (chdir *repo-root*)
+  (set! *repo-root* (getcwd))
+  *repo-root*)
+
+(define (runtime-scan-init plugin-dir)
+  (setup-ports!)
+  (let ([repo (or (env-repo-root) (derive-repo-root plugin-dir))])
+    (set! *repo-root* (normalize-repo-root repo))
+    (chdir *repo-root*)
+    (set! *repo-root* (getcwd))
+    *repo-root*))
+
+;; --- 子进程与文件原语 ---
+
+(define (nonzero? n)
+  (not (zero? n)))
+
+(define (%subprocess-fail! status message)
+  (format (current-error-port) "~a~%" message)
+  (force-output (current-error-port))
+  (force-output (current-output-port))
+  (primitive-exit (or status 1)))
+
+(define (%print-preview command)
+  (match command
+    [(program . args)
+     (format #t "\t[预演]\t~a ~{~a ~}~%" program args)]))
+
+(define (%wait-status->code raw)
+  (cond
+   [(eq? raw #t) 0]
+   [(integer? raw) (or (status:exit-val raw) raw)]
+   [else 1]))
+
+(define (%run command)
+  (if (*dry-run?*)
+      (begin
+        (%print-preview command)
+        #t)
+      (match command
+        [(program . args)
+         (let ([code (%wait-status->code
+                      (catch #t
+                        (lambda () (apply system* program args))
+                        (lambda (_ . rest) 127)))])
+           (unless (zero? code)
+             (%subprocess-fail!
+              code (format #f "命令执行失败 (~a): ~s" code command)))
+           #t)])))
+
+(define (%run/soft command)
+  (if (*dry-run?*)
+      (begin
+        (%print-preview command)
+        0)
+      (match command
+        [(program . args)
+         (%wait-status->code
+          (catch #t
+            (lambda () (apply system* program args))
+            (lambda (_ . rest) 127)))])))
+
+(define* (%pipe->lines command #:key check?)
+  (let* ([pipe (open-input-pipe command)]
+         [lines (let loop ([acc '()])
+                  (let ([line (read-line pipe)])
+                    (if (eof-object? line)
+                        (reverse acc)
+                        (loop (cons line acc)))))]
+         [status (or (status:exit-val (close-pipe pipe)) 1)])
+    (when (and check? (not (zero? status)))
+      (%subprocess-fail!
+       status (format #f "命令执行失败 (~a): ~a" status command)))
+    lines))
+
+(define (%shell-quote string)
+  (string-append "'" (string-join (string-split string #\') "'\\''") "'"))
+
+(define (%shell-command command)
+  (string-join (map %shell-quote command) " "))
+
+(define (%write-file-atomically file thunk)
+  (let* ([template (string-append file ".XXXXXX")]
+         [port (mkstemp! template)])
+    (with-throw-handler #t
+      (lambda ()
+        (thunk port)
+        (force-output port)
+        (close-port port)
+        (rename-file template file))
+      (lambda _
+        (false-if-exception (delete-file template))
+        (false-if-exception (close-port port))))))
+
+(define (mkdir-p path)
+  (unless (file-exists? path)
+    (let ([parent (dirname path)])
+      (unless (string=? parent path)
+        (mkdir-p parent)))
+    (catch 'system-error
+      (lambda () (mkdir path))
+      (lambda args
+        (unless (file-exists? path)
+          (apply throw args))))))
+
+(define (delete-tree path)
+  (let ([info (false-if-exception (lstat path))])
+    (when info
+      (if (eq? (stat:type info) 'directory)
+          (begin
+            (for-each (lambda (name)
+                        (unless (member name '("." ".."))
+                          (delete-tree (string-append path "/" name))))
+                      (or (scandir path) '()))
+            (rmdir path))
+          (delete-file path)))))
+
+(define (current-architecture)
+  (string-append (vector-ref (uname) 4) "-linux"))

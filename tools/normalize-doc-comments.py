@@ -7,7 +7,7 @@
 不是词边界），西文词际保留一个空格。
 
 扫描范围：lib/**/*.scm 与根的 config.scm / home.scm / apply.scm / information.scm。
-blueprint.scm、iso/、machines/、dotfiles/、tools/ 不在范围内。只处理顶格（行首无
+iso/、machines/、dotfiles/、tools/ 不在范围内。只处理顶格（行首无
 缩进）的块——只有顶格块是顶层 define 的卡片文档；let 体内的缩进注释属于实现说明。
 
 用法：
@@ -27,7 +27,7 @@ CHECKLIST = Path("docs/migration/doc-comment-checklist.md")
 
 TARGET_GLOBS = ("lib/**/*.scm",)
 TARGET_FILES = ("config.scm", "home.scm", "apply.scm", "information.scm")
-EXCLUDED_PREFIXES = ("blueprint.scm", "iso/", "machines/", "dotfiles/", "tools/")
+EXCLUDED_PREFIXES = ("iso/", "machines/", "dotfiles/", "tools/")
 
 DEFINE_RE = re.compile(r"^\(define(?:-public|-syntax)?\s+\(?([^\s()]+)")
 COMMENT_RE = re.compile(r"^;;[^;]")

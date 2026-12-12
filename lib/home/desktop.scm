@@ -69,14 +69,11 @@
                                                           #:log-file
                                                           "/home/brokenshine/.local/state/shepherd/oo7-daemon.log"))
                                                 (stop #~(make-kill-destructor))
-                                                (auto-start? #t)
                                                 (one-shot? #t)
                                                 (respawn? #t))
 
                               (shepherd-service (provision (list 'kdeconnect))
                                                 (requirement '(graphical-session))
-                                                (documentation
-                                                 "[No documentation.]")
                                                 (start #~(make-forkexec-constructor
                                                           (list #$@(list (file-append
                                                                           kdeconnect
@@ -92,8 +89,6 @@
 
                               (shepherd-service (provision (list 'mpris-proxy))
                                                 (requirement '(graphical-session))
-                                                (documentation
-                                                 "[No documentation.]")
                                                 (start #~(make-forkexec-constructor
                                                           (list #$@(list (file-append
                                                                           bluez
@@ -103,14 +98,11 @@
                                                           #:log-file
                                                           "/home/brokenshine/.local/state/shepherd/mpris-proxy.log"))
                                                 (stop #~(make-kill-destructor))
-                                                (auto-start? #t)
                                                 (one-shot? #f)
                                                 (respawn? #t))
 
                               (shepherd-service (provision (list 'poweralertd))
                                                 (requirement '(graphical-session))
-                                                (documentation
-                                                 "[No documentation.]")
                                                 (start #~(make-forkexec-constructor
                                                           (list #$@(list (file-append
                                                                           poweralertd
@@ -121,7 +113,6 @@
                                                           #:log-file
                                                           "/home/brokenshine/.local/state/shepherd/poweralertd.log"))
                                                 (stop #~(make-kill-destructor))
-                                                (auto-start? #t)
                                                 (one-shot? #f)
                                                 (respawn? #t))
 
@@ -141,7 +132,6 @@
                                                           #:log-file
                                                           "/home/brokenshine/.local/state/shepherd/clipsync.log"))
                                                 (stop #~(make-kill-destructor))
-                                                (auto-start? #t)
                                                 (one-shot? #f)
                                                 (respawn? #t))))))
 

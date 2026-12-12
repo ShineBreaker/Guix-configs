@@ -21,7 +21,7 @@
 #+end_example
 
 #+begin_quote
-模块化 GNU Guix 个人配置。[[./config.scm][config.scm]] 装配系统，[[./home.scm][home.scm]] 装配 Home；可用 [[./apply.scm][apply.scm]] 从终端部署，不依赖图形界面或 blue。
+模块化 GNU Guix 个人配置。[[./config.scm][config.scm]] 装配系统，[[./home.scm][home.scm]] 装配 Home；部署与维护命令由 =guix-center= 的命令行提供，没有 guix-center 时用根目录的 [[./apply.scm][apply.scm]] 兜底。
 #+end_quote
 
 --------------
@@ -51,11 +51,11 @@
 在动手修改配置前，只需把握本仓库的三个核心设计：
 
 - 系统与 Home :: 系统通过 =guix-home-service-type= 引用同一份 Home 声明。只改用户环境也可独立部署 =home.scm=。布局见 [[./docs/design/STRUCTURE.md][配置结构]]。
-- 双轨 Dotfiles 部署 :: 应用配置按改动频率分为两轨： *不可变层* （[[./dotfiles/immutable/][dotfiles/immutable/]]）在构建时复制进 =/gnu/store= 并以只读软链挂回 =$HOME= ，防止程序私自篡改配置，修改后需执行 =blue home= 生效； *可变层* （[[./dotfiles/mutable/][dotfiles/mutable/]]）通过 GNU Stow 直接将 =$HOME= 下的目标路径软链至仓库源码，适合 Emacs 与 AI Agent 等高频演进的配置，存盘即刻生效。
+- 双轨 Dotfiles 部署 :: 应用配置按改动频率分为两轨： *不可变层* （[[./dotfiles/immutable/][dotfiles/immutable/]]）在构建时复制进 =/gnu/store= 并以只读软链挂回 =$HOME= ，防止程序私自篡改配置，修改后需执行 =guix-center home= 生效； *可变层* （[[./dotfiles/mutable/][dotfiles/mutable/]]）通过 GNU Stow 直接将 =$HOME= 下的目标路径软链至仓库源码，适合 Emacs 与 AI Agent 等高频演进的配置，存盘即刻生效。
 - 无状态根与显式持久化 :: 根目录 =/= 挂载在 =tmpfs= （内存盘）上，每次关机重启自动归零。系统与个人数据的持久化完全由 [[./information.scm][information.scm]] 显式接管：系统级目录通过 =%btrfs-subvolumes= 挂载到加密 Btrfs 子卷，用户目录则按机器档案的 =data-dirs= 从 =/data= 分区以 =bind-mount= 方式挂回 =$HOME= 。
 
 #+begin_example
-blue rebuild → ./apply.scm reconfigure → channel.lock + config.scm（含 home.scm）
+guix-center rebuild → ./apply.scm reconfigure → channel.lock + config.scm（含 home.scm）
 #+end_example
 
 * 快速上手
@@ -70,14 +70,14 @@ cd Guix-configs
 # 2. 分区 → LUKS2 → Btrfs 子卷（手工，按 docs/operations/machine-provision.md §1-§3）
 #    然后用 tools/provision-check.sh /mnt 核对布局与 UUID
 
-# 3. 检查 Guile 和 Guix 可用。不需要安装 blue 或 Guix Center。
-./apply.scm --help
+# 3. 检查 Guile 和 Guix 可用。Live 环境没有 guile，用 guix shell 提供；不需要 Guix Center。
+guix shell guile -- ./apply.scm --help
 
 # 4. 按新机改写 machines/<host>.scm（硬件档案，含分区 UUID 与卷标；
 #    %machine-id 在 machines.scm 选择）与 information.scm（用户名、
 #    解锁名与子卷表），随后一键部署至 /mnt
 #    磁盘准备与 UUID 抓取的分步命令见 docs/operations/machine-provision.md
-./apply.scm init /mnt
+guix shell guile -- ./apply.scm init /mnt
 
 # 5. 预置持久密码哈希（/etc/shadow 每次开机由 activation 重建，passwd 改动不跨重启）
 sudo install -d -m 700 /mnt/var/lib/accounts
@@ -90,31 +90,32 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 ** 日常维护命令
 
-部署命令可直接使用根目录脚本；blue 另提供维护工具（=blue list=）。=./apply.scm --print reconfigure= 只列出参数；=./apply.scm dry-run= 才会调用 Guix 检查依赖。
+部署命令由 =guix-center= 的命令行提供，需要 1.1.0 及以上（1.0.0 只有图形界面）；=guix-center list= 列出全部原生命令与插件动作。没有 guix-center 或用它出故障时，用根目录的 =./apply.scm= 兜底，插件动作直接跑 =guix-center/plugins/= 下的脚本并加 =--direct=。=./apply.scm --print reconfigure= 只列出参数；=./apply.scm dry-run= 才会调用 Guix 检查依赖。
 
 | 命令                          | 适用场景与作用                                                          |
 |-------------------------------+-------------------------------------------------------------------------|
-| =blue rebuild= 或 =./apply.scm reconfigure= | 按锁部署系统与内嵌 Home（需 root） |
-| =blue home=                   | 仅重构建并切换 Guix Home 与不可变层 dotfiles（无需 sudo，适合日常调试） |
-| =blue stow= / =blue stow-all= | 部署单个或全部可变层 dotfiles（GNU Stow 软链管理）                      |
+| =guix-center rebuild= 或 =./apply.scm reconfigure= | 按锁部署系统与内嵌 Home（需 root） |
+| =guix-center home= 或 =./apply.scm home= | 仅重构建并切换 Guix Home 与不可变层 dotfiles（无需 sudo，适合日常调试） |
+| =guix-center mutable-stow deploy package=<包>= | 部署可变层 dotfiles（GNU Stow 软链管理）；=package=all= 处理全部包 |
 | =./apply.scm build home=      | 只构建 Home，不激活                                                     |
-| =blue update=                 | 刷新频道锁与子模块并提交；guix 侧完成后自动 =blue pull=                 |
-| =blue pull=                   | 严格按照 =channel.lock= 锁定的版本执行 =guix pull=               |
+| =guix-center update=          | 刷新频道锁与子模块并提交，随后把用户 profile 对齐到新锁                |
+| =./apply.scm update=          | 只刷新频道锁并原子写回 =channel.lock=，不提交、不动子模块、不对齐 profile |
+| =guix-center pull=            | 严格按照 =channel.lock= 锁定的版本执行 =guix pull=               |
 
 * 特殊体系速查
 
 在常规 Guix 配置之外，本仓库还维护了一组相互配合的定制机制。按「怎么用」索引如下：
 
-- *无状态根与持久化* :: =/= 与 =/etc= 在 tmpfs 上每次开机归零；=/var/lib= 、 =/var/log= 、 =/home= 等由 Btrfs 子卷接管。新增持久目录须先登记机器档案的 =data-dirs= 或 [[./information.scm][information.scm]] 的 =%btrfs-subvolumes= 再 =blue rebuild=，否则重启即丢。
+- *无状态根与持久化* :: =/= 与 =/etc= 在 tmpfs 上每次开机归零；=/var/lib= 、 =/var/log= 、 =/home= 等由 Btrfs 子卷接管。新增持久目录须先登记机器档案的 =data-dirs= 或 [[./information.scm][information.scm]] 的 =%btrfs-subvolumes= 再 =guix-center rebuild=，否则重启即丢。
 - *账户密码（tmpfs 根约束）* :: =/etc/shadow= 每次开机由 activation 重建，~passwd~ 的改动不跨重启。密码哈希持久化在 =/var/lib/accounts/<user>.password-hash= （root 600），由 =user-password= 服务开机经 ~chpasswd -e~ 注入；改密码时用 ~openssl passwd -6~ 覆盖该文件，下次启动生效。详见 [[./docs/systems/system-mechanisms.md][system-mechanisms.md]]。
-- *机密管理（age）* :: SSH 私钥、WiFi 信任名单与代理订阅均以 =.age= 密文入仓；日常用 ~secrets init/list/add/edit/set/get/env~ 维护，部署随 =blue stow=。换机用 ~secrets export-keyring~ / ~import-keyring~ 一次口令迁移全部密钥，~wifi-capture~ / ~wifi-render~ 迁移 WiFi 连接。详见 [[./docs/systems/secrets.md][secrets.md]]。
+- *机密管理（age）* :: SSH 私钥、WiFi 信任名单与代理订阅均以 =.age= 密文入仓；日常用 ~secrets init/list/add/edit/set/get/env~ 维护，部署随 =guix-center mutable-stow deploy package=tools/secrets=。换机用 ~secrets export-keyring~ / ~import-keyring~ 一次口令迁移全部密钥，~wifi-capture~ / ~wifi-render~ 迁移 WiFi 连接。详见 [[./docs/systems/secrets.md][secrets.md]]。
 - *机器档案（多机共存）* :: 硬件平台与行为开关（CPU/GPU/微码/散热/电源档位/外设/代理/并行度）集中在 =machines/<host>.scm=，选择器与访问器在 =machines.scm=，磁盘拓扑与身份在 =information.scm=；换机只改档案与选择器，不改 =config.scm=。装机步骤见 [[./docs/operations/machine-provision.md][machine-provision.md]]，数据迁移见 [[./docs/operations/machine-migration.md][machine-migration.md]]。
 - *透明代理（mihomo）* :: 订阅密文由 =mihomo-run= 解密渲染后 ~execl~ 启动；更换订阅执行 ~secrets set mihomo-subscriptions KEY "url"~ 后 ~sudo herd restart mihomo-daemon~。模板与占位符映射见 [[./dotfiles/immutable/system/AGENTS.md][system/AGENTS.md]]。
 - *WiFi 信任与热点* :: 可信网络按 NetworkManager 连接名登记在 =wifi-trust.age=，dispatcher 在接口 up/down 时动态进出 =trusted_ifaces=；热点用 ~hotspot on~ / ~hotspot off~ 启停，客户端仅放行 DNS/DHCP，流量走 mihomo。详见 [[./docs/scripts/desktop/hotspot.md][hotspot.md]]。
 - *nftables 动态集合* :: =trusted_ifaces= / =hotspot_ifaces= / =forward_ifaces= 由 reconciler 依据 =/run/nftables-dynamic/= 标记周期性恢复；规则源在 lib/system/networking.scm，手工 ~nft~ 改动重启后不保留。详见 [[./docs/systems/system-mechanisms.md][system-mechanisms.md]]。
 - *系统耦合脚本* :: 由 system / Shepherd / activation / udev / NetworkManager 直接调用的自研脚本一律用 Guile，经 ~program-file~ 注入路径；其运行环境没有 =GUILE_LOAD_PATH=，禁止 ~(guix build utils)~，改用 =@BIN@= 占位符 + ~system*~。详见 [[./AGENTS.md][AGENTS.md]] 与 [[./docs/scripts/repo/CONVENTIONS.md][CONVENTIONS.md]]。
-- *世代回滚与救援* :: 新世代异常时重启并在 Limine 选择旧世代即可无损回滚；救援 chroot 与紧急重建流程见 [[./docs/operations/rescue-chroot.md][rescue-chroot.md]] 与 [[./docs/operations/emergency-blue.md][emergency-blue.md]]。
-- *Live ISO* :: =blue build-iso= 构建带完整固件与图形环境的安装/救援盘，流程见 [[./docs/operations/iso-build.md][iso-build.md]]。
+- *世代回滚与救援* :: 新世代异常时重启并在 Limine 选择旧世代即可无损回滚；救援 chroot 与紧急重建流程见 [[./docs/operations/rescue-chroot.md][rescue-chroot.md]] 与 [[./docs/operations/emergency-apply.md][emergency-apply.md]]。
+- *Live ISO* :: =guix-center repo-tools build-iso= 构建带完整固件与图形环境的安装/救援盘，流程见 [[./docs/operations/iso-build.md][iso-build.md]]。
 - *Windows 虚拟机* :: WinApps 经 RDP 接入；Windows 账户密码以 age 密文 =winapps= 入仓，=winapps.conf= 启动时经 ~secrets env winapps~ 载入 =RDP_PASS= 与 =WINAPPS_PASSWORD=，不需要在 shell 里导出。
 
 桌面侧自研工具（dsh、clipsync、WinApps 看门狗等）的用法与排障见 [[./docs/scripts/desktop/][docs/scripts/desktop/]] 下的专题文档；全部脚本的索引与跨语言协议约定见 [[./docs/scripts/README.md][docs/scripts/README.md]]。
@@ -126,12 +127,12 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 | 改动目标                             | 所在位置                                             | 生效方式                                     |
 |--------------------------------------+------------------------------------------------------+----------------------------------------------|
 | 系统服务、内核、软件包、Home 服务    | =lib/=、=packages/=，由 =config.scm= 和 =home.scm= 装配 | 跑 =./apply.scm home= 或 =./apply.scm reconfigure= |
-| 用户名、主机 ID、磁盘 UUID、持久目录 | [[./information.scm][information.scm]] | 跑 =blue rebuild= （新增子卷需同步挂载声明） |
-| 增删软件频道或调整分支               | [[./channels.scm][channels.scm]]         | 跑 =blue update= 刷锁（会自动 =blue pull= ） |
-| 常规只读应用配置                     | [[./dotfiles/immutable/][dotfiles/immutable/]]       | 跑 =blue home=                               |
-| 需注入 =/gnu/store= 绝对路径的模板   | [[./files/][files/]]                   | 跑 =blue home=                               |
-| 高频热改配置与 =~/.local/bin= 工具   | [[./dotfiles/mutable/][dotfiles/mutable/]]           | 首次跑 =blue stow <包>= ，后续保存即生效     |
-| 新增或调整 =blue= 子命令             | [[./blueprint.scm][blueprint.scm]]                   | 直接运行 =blue --dry-run <新命令>= 验证      |
+| 用户名、主机 ID、磁盘 UUID、持久目录 | [[./information.scm][information.scm]] | 跑 =guix-center rebuild= （新增子卷需同步挂载声明） |
+| 增删软件频道或调整分支               | [[./channels.scm][channels.scm]]         | 跑 =guix-center update= 刷锁（会自动 =guix-center pull= ） |
+| 常规只读应用配置                     | [[./dotfiles/immutable/][dotfiles/immutable/]]       | 跑 =guix-center home=                               |
+| 需注入 =/gnu/store= 绝对路径的模板   | [[./files/][files/]]                   | 跑 =guix-center home=                               |
+| 高频热改配置与 =~/.local/bin= 工具   | [[./dotfiles/mutable/][dotfiles/mutable/]]           | 首次跑 =guix-center mutable-stow deploy package=<包>= ，后续保存即生效 |
+| 新增或调整 guix-center 插件动作      | [[./guix-center/plugins/][guix-center/plugins/]]     | 直接跑动作脚本并加 =--direct= 验证          |
 | 脚本规范、救援流程与专题文档         | [[./docs/][docs/]] 及各子目录 =AGENTS.md=            | 随目录就近查阅                               |
 
 ** 常见排障速查
@@ -140,7 +141,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 - 报 ~unbound variable~ :: 查报错 Scheme 文件和行号，核对该文件的模块导入与上游装载顺序。
 - 报 ~invalid field specifier~ :: 按 Guix 的定位检查对应记录的字段名与括号。
 - 新世代异常或文件丢失 :: 若新配置导致桌面或服务无法启动，重启并在 Limine 引导界面选择上一代系统即可无损回滚；若重启后发现新建目录消失，请检查 =/data= 分区是否正常挂载，并确认该目录已登记进 [[./machines/redmibook-laptop.scm][machines/redmibook-laptop.scm]] 的 =data-dirs= 。
-- 登录后 ~sudo~ 报密码错误 :: =/etc/shadow= 在 tmpfs 根上每次开机重建，运行期 ~passwd~ 的改动不跨重启；确认 =/var/lib/accounts/<user>.password-hash= 存在且为合法哈希（~openssl passwd -6~ 生成），补齐后 =blue rebuild=。
+- 登录后 ~sudo~ 报密码错误 :: =/etc/shadow= 在 tmpfs 根上每次开机重建，运行期 ~passwd~ 的改动不跨重启；确认 =/var/lib/accounts/<user>.password-hash= 存在且为合法哈希（~openssl passwd -6~ 生成），补齐后 =guix-center rebuild=。
 
 * 致谢
 

@@ -21,4 +21,4 @@ Pi 本体由系统提供，本包只托管 `~/.config/pi/` 配置层，经 GNU S
 
 ## 验证
 
-`blue stow --restow agents/pi` 后，`~/.config/pi/settings.json` 应是指向本包的软链；`pi --version` 走系统命令，启动无扩展加载错误。
+`guix-center mutable-stow restow package=agents/pi` 后，`~/.config/pi/settings.json` 应是指向本包的软链；`pi --version` 走系统命令，启动无扩展加载错误。

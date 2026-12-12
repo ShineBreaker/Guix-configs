@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com> -->
 <!-- SPDX-License-Identifier: MIT -->
 
-# doc-punct.py — 中文技术文档标点规范化（`blue format` 标点一级）
+# doc-punct.py — 中文技术文档标点规范化（`guix-center repo-tools format` 标点一级）
 
 `tools/doc-punct.py` · 不部署（`tools/doc-format.sh` 以仓库内路径调用）· 调用方：`doc-format.sh`；可单独运行
 
@@ -17,7 +17,7 @@ python3 tools/doc-punct.py --list          # 只输出仓库自有文档清单�
 python3 tools/doc-punct.py --self-test     # 跑回归自检后退出
 ```
 
-`blue format [FILE...]` 经 [doc-format.md](doc-format.md) 编排，本脚本是其中的标点一级；只报告不写盘用 `blue format --check`，`blue --dry-run format` 走 `%run` 的 dry-run 短路，**根本不跑脚本**（见 [blueprint.md](blueprint.md)）。
+`guix-center repo-tools format` 经 [doc-format.md](doc-format.md) 编排，本脚本是其中的标点一级；只报告不写盘用 `guix-center repo-tools format check=1`，`dry=1` 走 `%run` 的 dry-run 短路，**根本不跑脚本**（见 [doc-format.md](doc-format.md)）。
 
 每处改动打 `=== <相对路径>  (N 处) ===` 并逐条列出去重后的上下文，末尾汇总 `合计 N 处`，`--check` 模式追加 `（未写入，--check 模式）`；路径不存在则跳过并在 stderr 打 `跳过（不存在）：<path>`。
 

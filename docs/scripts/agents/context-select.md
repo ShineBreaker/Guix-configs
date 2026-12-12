@@ -3,7 +3,7 @@
 
 # context-select.sh — Pi / ZCode / DSH 共用的会话上下文注入决策核
 
-`dotfiles/immutable/agents/.agents/context-select.sh` · immutable → `~/.agents/context-select.sh`（改后须 `blue home`）· 调用方：zcode `~/.zcode/hooks/session-start.sh`（`--platform zcode`）、DSH `profiles/agent-extensions/global-context.js`（`--platform dsh`，路径可由 `CONTEXT_SELECT_BIN` 覆盖）
+`dotfiles/immutable/agents/.agents/context-select.sh` · immutable → `~/.agents/context-select.sh`（改后须 `guix-center home`）· 调用方：zcode `~/.zcode/hooks/session-start.sh`（`--platform zcode`）、DSH `profiles/agent-extensions/global-context.js`（`--platform dsh`，路径可由 `CONTEXT_SELECT_BIN` 覆盖）
 
 内容分层在 `~/.agents/context/`：`00-core.md` 是跨领域通用原则、`INDEX.md` 是领域路由表（XML `<domain name=… file=…>` 条目）、`domains/<name>.md` 是领域专属原则。本脚本只回答「这个会话该注入哪些文件」，不读内容；注入清单单一真相源在此，各端适配器不各自维护文件列表。
 
@@ -32,7 +32,7 @@ context-select.sh --check                                   # 一致性自检
 | `CONTEXT_DIR`     | 覆盖 context 根，默认 `${XDG_CONFIG_HOME:-$HOME/.config}/agents/context` |
 | `XDG_CONFIG_HOME` | 覆盖配置根，参与 context 根定位                                          |
 
-`CONTEXT_DIR` 与各端的 selector 路径变量（zcode 与 DSH 都认 `CONTEXT_SELECT_BIN`）配合，可在 `blue home` 部署前用仓库源码跑通全链路。
+`CONTEXT_DIR` 与各端的 selector 路径变量（zcode 与 DSH 都认 `CONTEXT_SELECT_BIN`）配合，可在 `guix-center home` 部署前用仓库源码跑通全链路。
 
 ### 门控语义
 

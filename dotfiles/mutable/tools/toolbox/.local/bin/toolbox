@@ -16,7 +16,7 @@ die() {
   printf 'toolbox: %s\n' "$*" >&2
   exit 1
 }
-[ -r "$CATALOG" ] || die "无法读取清单 $CATALOG（先跑 blue stow tools/toolbox）"
+[ -r "$CATALOG" ] || die "无法读取清单 $CATALOG（先跑 guix-center mutable-stow deploy package=tools/toolbox）"
 
 # --- Tab 补全 ---
 # bind -x 挂入 readline 才能对 read -e 生效（complete -W 只覆盖交互提示符，
@@ -189,8 +189,8 @@ check_unregistered() {
   fi
 }
 
-# 一包一入口准入（阻断级）：每个 mutable stow 包（.stow-package 定界，与 blue
-# stow 判据一致）的 .local/bin 只允许 1 个入口；规则全文见
+# 一包一入口准入（阻断级）：每个 mutable stow 包（.stow-package 定界，与 mutable-stow
+# 插件的包发现判据一致）的 .local/bin 只允许 1 个入口；规则全文见
 # dotfiles/mutable/AGENTS.md 与 docs/scripts/toolbox.md。
 check_one_entry_per_package() {
   local root

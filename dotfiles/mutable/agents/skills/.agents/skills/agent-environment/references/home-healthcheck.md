@@ -63,13 +63,13 @@ done
 
 放进配置仓库的 `immutable/utilities/.local/bin/`（与既有脚本同层），五段输出：磁盘 / HOME 顶层 top15 / 会长胖目录 / 仓库同步债 / 可回收空间与缓存。
 
-同一次改动内必须完成的登记（缺一项 `blue check` 或 `toolbox check` 会红）：
+同一次改动内必须完成的登记（缺一项配置预检或 `toolbox check` 会红）：
 
 - `tools/toolbox/.local/share/toolbox/tools.yaml` 加一条
 - `terminal/.config/fish/completions/<name>.fish`（无参工具 `complete -c <name> -f`）
 - `docs/scripts/desktop/misc-scripts.md` 加一节 + `docs/scripts/README.md` 索引行
 
-**immutable 包新建文件后，`toolbox check` 会报「清单条目在部署位找不到」**——预期行为，要 `blue home` 重建才进 `~/.local/bin`。先原地 `bash <源文件路径>` 跑通再提交，别等部署。
+**immutable 包新建文件后，`toolbox check` 会报「清单条目在部署位找不到」**——预期行为，要 `guix-center home` 重建才进 `~/.local/bin`。先原地 `bash <源文件路径>` 跑通再提交，别等部署。
 
 写脚本时每个 `du` 套 `timeout`：单个超大目录超时只该让那一行空着，不该让整份报告中断。
 

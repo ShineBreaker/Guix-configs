@@ -1,18 +1,18 @@
 # dotfiles/mutable/ — GNU Stow 可变配置包
 
-本目录管理**高频变动且需要 Git 版本备份**的应用配置。`immutable/` 走 Guix Home（构建 store 只读副本再软链 `$HOME`，改源后须 `blue home` 重建）；`mutable/` 由 GNU Stow **逐文件直链仓库源**，改源即时生效。
+本目录管理**高频变动且需要 Git 版本备份**的应用配置。`immutable/` 走 Guix Home（构建 store 只读副本再软链 `$HOME`，改源后须 `guix-center home` 重建）；`mutable/` 由 GNU Stow **逐文件直链仓库源**，改源即时生效。
 
-| 维度               | `immutable/`（不可变）              | `mutable/`（可变）                      |
-| ------------------ | ----------------------------------- | --------------------------------------- |
-| **部署方式**       | Guix Home 复制进 store 只读副本     | `blue stow` 直接软链仓库源              |
-| **`$HOME` 侧形态** | 指向 store 的只读链接               | 真实目录 + 单文件软链（`--no-folding`） |
-| **生效机制**       | 必须运行 `blue home` 重建           | 保存源码立即生效                        |
-| **适用场景**       | 稳定系统与桌面组件（Niri、Fish 等） | 高频调试与动态应用（Emacs、DSH 等）     |
+| 维度               | `immutable/`（不可变）              | `mutable/`（可变）                               |
+| ------------------ | ----------------------------------- | ------------------------------------------------ |
+| **部署方式**       | Guix Home 复制进 store 只读副本     | `guix-center mutable-stow deploy` 直接软链仓库源 |
+| **`$HOME` 侧形态** | 指向 store 的只读链接               | 真实目录 + 单文件软链（`--no-folding`）          |
+| **生效机制**       | 必须运行 `guix-center home` 重建    | 保存源码立即生效                                 |
+| **适用场景**       | 稳定系统与桌面组件（Niri、Fish 等） | 高频调试与动态应用（Emacs、DSH 等）              |
 
 ## 部署模型与机制
 
 1. **`--no-folding`（默认形态）**：`$HOME` 侧各层级目录保持真实目录，只对具体配置文件建软链。这能防止应用运行期生成的日志、数据库与缓存（`logs/`、`state.db`、`sessions/`）意外写入 Git 仓库。
-2. **`.stow-package`（包身份标记）**：含该文件的目录被 `blue stow-all` 识别为独立包。无标记的目录（`agents/`、`tools/`）视为分组目录，Stow 自动下钻扫描其子目录中的包。
+2. **`.stow-package`（包身份标记）**：含该文件的目录被 `guix-center mutable-stow deploy package=all` 识别为独立包。无标记的目录（`agents/`、`tools/`）视为分组目录，Stow 自动下钻扫描其子目录中的包。
 3. **`.stow-local-ignore`（忽略规则）**：逐行写 Perl 正则（匹配路径结尾，支持 `#` 注释），用于排除包内运行时产物、构建缓存与临时文件。
 4. **`.stow-folding`（目录折叠，按包 opt-in）**：有标记 → 目标目录整条变成指向源的软链；无标记 → 保持真实目录逐文件放链。**一个 `$HOME` 目录只能被一个包折叠**：两个包都想折叠同一目录时先部署者赢得该目录，后到者只能下探逐文件放链，形态静默退化为 no-folding。因此加标记前先确认目标目录没有被别的包占窝。
 

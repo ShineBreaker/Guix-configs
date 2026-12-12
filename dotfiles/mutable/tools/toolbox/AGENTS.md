@@ -28,4 +28,4 @@
 
 - 新增原创工具：`tools.yaml` 加一条 → `toolbox check` 对账。check 只对账清单自身健康性；「仓库未登记脚本」是信息级提示（wrapper 预期不登记）。
 - `toolbox check` 同时是 `.local/bin` 入口准入规则的执法者，一包一入口、`*-acp` 豁免、`tools.yaml` 登记对账三条都在里面，规则见 `dotfiles/mutable/AGENTS.md`「`.local/bin` 入口准入规则」。
-- 脚本经 `readlink -f $0` 自定位仓库，依赖 mutable 直链部署——**勿改为 immutable**（home 单文件 store 会让自定位失效）。部署 `blue stow tools/toolbox`，改源即时生效，无需重建。
+- 脚本经 `readlink -f $0` 自定位仓库，依赖 mutable 直链部署——**勿改为 immutable**（home 单文件 store 会让自定位失效）。部署 `guix-center mutable-stow deploy package=tools/toolbox`，改源即时生效，无需重建。

@@ -93,4 +93,4 @@ secrets --dry-run encrypt example < /tmp/example.toml
 
 ## 跨机迁移
 
-新机上执行 `blue stow tools/secrets` 建立私钥软链与 `secrets` 命令（公钥已随仓库到位）；私钥须经安全通道（物理介质或加密传输）手动拷入并确保权限 `0600`。密钥轮换的完整顺序见 [docs/systems/secrets.md §5](../../../../docs/systems/secrets.md)——顺序有依赖（先备份旧私钥再 trash，否则旧密文解不开）。
+新机上执行 `guix-center mutable-stow deploy package=tools/secrets` 建立私钥软链与 `secrets` 命令（公钥已随仓库到位）；私钥须经安全通道（物理介质或加密传输）手动拷入并确保权限 `0600`。密钥轮换的完整顺序见 [docs/systems/secrets.md §5](../../../../docs/systems/secrets.md)——顺序有依赖（先备份旧私钥再 trash，否则旧密文解不开）。

@@ -20,7 +20,7 @@
 4. **层级叙事结构**：org 大纲就是领域分类学（系统层→Kernel→内核服务→模块加载）。**吸收方式**：大纲变成目录与文件布局（见下），UI 侧栏由它生成，不再手写导航表。
 5. **脚本资产的构建期注入**：`@GUILE_BIN@` 占位符加构建期替换，脚本独立成块、带着自己的散文。**吸收方式**：脚本进 `files/scripts/`，注入从 sed 式替换升级为 gexp `#$` 插值（类型安全、参与 derivation），脚本文件头部保留散文文档。org 本来就把脚本拆成独立 tangle 目标——S4 的脚本外置不是新发明，是回归 org 原本的组织方式，只是去掉了文本替换这个脆弱环节。
 
-明确不吸收的部分：tangle 本身（文本生成文本，无类型无验证）、`blue` 命令、org 语法依赖。配置的真源是 Scheme 文件本身，不再是任何文学化外层。
+明确不吸收的部分：tangle 本身（文本生成文本，无类型无验证）、任务运行器、org 语法依赖。配置的真源是 Scheme 文件本身，不再是任何文学化外层。
 
 ## 一、机器对仓库的四类操作
 
@@ -162,18 +162,20 @@ load 顺序按依赖分层，每段用注释标明归属；新增文件放进自
 config.scm           系统装配根（手写）
 home.scm             home 装配根（手写，guix home 入口）
 machines.scm         机器维度：纯数据加查询函数
+information.scm      身份与磁盘拓扑字面量
 lib/
   system/            系统层，按域分文件
-    kernel.scm boot.scm base.scm hardware.scm networking.scm
-    desktop.scm virtualization.scm file-systems.scm users.scm
-    substitutes.scm services.scm
+    file-systems.scm base.scm kernel.scm boot.scm users.scm
+    substitutes.scm networking.scm virtualization.scm hardware.scm
+    services.scm fs-services.scm desktop.scm
   home/              用户层，按域分文件
-    base.scm desktop.scm fonts.scm dotfiles.scm environment.scm
-    services.scm default-apps.scm
+    default-apps.scm desktop.scm services.scm environment.scm
+    fonts.scm dotfiles.scm
   shared/            公共计算与自定义包定义
-    packages.scm util.scm
+    packages.scm linux-cachyos.scm
 packages/            包集合（量大高频，独立成目录）
-  system.scm home-desktop.scm home-devtools.scm home-terminal.scm home-user.scm
+  system.scm home-desktop.scm home-devtools.scm home-terminal.scm
+  home-user.scm home-custom.scm
 files/               文件资产，路径即 ABI
   scripts/ rules/ kernel/ tuned/ flatpak/ livecd/
 ```
@@ -221,7 +223,7 @@ G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：全部 shepherd start �
 2. **`#$#~(environ)` 处置（2026-12-04 修正，初版错误）**：shepherd 1.0.9 的 make-forkexec-constructor 默认 `(default-environment-variables)` 是**空表参数**，不传关键字等于清空服务环境（worker 按锁定版源码取证推翻初版「不写即继承」的假设）。规则：消除双 gexp 时**保留 `#:environment-variables (environ)`**，直接在构造函数的 gexp 里写 `(environ)` 调用，不嵌套不双 gexp——构造函数的关键字参数是构造函数的合法组成部分，不违背「start 只剩构造函数」。`(environ)` 求值时机与原 load 时刻快照在同一 shepherd 会话内等价。
 3. **日志字面量**：可以写死 `/home/brokenshine/.local/state/shepherd/<名>.log`。多机档案共享同一用户，机器差异走 machines.scm，用户名不在其列。
 4. **路径助手**：G4 不引入 `%repo-file`，沿用现有 `(dirname (current-filename))` 词法相对路径；参数化是 G6 的事。
-5. **org 归档**：`docs/archive/guix/config.org` 是历史档案，blue/tangle 工作流已冻结删除。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
+5. **org 归档**：`docs/archive/guix/config.org` 是历史档案，tangle 工作流已冻结删除。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
 6. **共享脚本**：udev 与 shepherd 共用的（switch-script）保留为 hardware.scm 里的 program-file/computed-file define，脚本内容外置到 files/scripts/ 后 define 只做引用拼装，消费点不动。
 7. **构建期求值**：`spec->pkg` 保留在配置层，解析结果经 gexp 插值进脚本/argv；运行时脚本里禁止出现包名解析。
 

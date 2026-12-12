@@ -3,7 +3,7 @@
 
 # hotspot — 一键启停 WiFi 热点（2.4G，客户端流量走 mihomo TUN 代理）
 
-`dotfiles/mutable/tools/hotspot/.local/bin/hotspot` · Guile · mutable（`blue stow tools/hotspot`，改源即生效）· 手动调用，非 root 自动 `sudo` 重入
+`dotfiles/mutable/tools/hotspot/.local/bin/hotspot` · Guile · mutable（`guix-center mutable-stow deploy package=tools/hotspot`，改源即生效）· 手动调用，非 root 自动 `sudo` 重入
 
 ## 用法
 

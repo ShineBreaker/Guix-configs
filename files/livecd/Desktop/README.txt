@@ -23,7 +23,7 @@ tty3-6 由安装器自动登录 root 救援 shell（Ctrl-Alt-F3 切换，Ctrl-Al
 ------------------------
   运行安装器，或从单独介质打开自己的完整配置仓库（镜像不带个人配置）。
   已复核 UUID、目标盘并挂载到 /mnt 后，由操作者在仓库中运行 ./apply.scm init /mnt。
-手册：仓库里 docs/operations/emergency-blue.md
+手册：仓库里 docs/operations/emergency-apply.md
 
 常用排障
 --------

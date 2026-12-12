@@ -3,13 +3,11 @@
 ;;
 ;; SPDX-License-Identifier: MIT
 ;; machines/redmibook-laptop.scm：本机档案（纯 Guile，在 (use-modules …) 之前 load）。
-;; tuned-dir 按仓库根相对书写，hardware.scm 消费时补 ../ 前缀。
 
 ;; 本机硬件档案
 ;; 平台与行为开关，由 machines.scm 的 %machine-id 选择；内核参数也从这里读，硬件事实是裁剪清单的依据
 (define %machine
   '((id . "redmibook-laptop") (host-name . "BrokenShine-Laptop")
-    (cpu-vendor . intel)
     (cpu-cores . 22)
     (guix-max-jobs . 6)
     ;; microcode：微码种类；none 表示这台机不用微码 initrd。initrd 是求值产物，选择分支留在 lib/system/kernel.scm 的 %system-initrd，换机改这个键时要一并看那段 if。
@@ -20,7 +18,6 @@
             "snd-intel-dspcfg.dsp_driver=3"))
     (thermald-adaptive? . #t)
     (thermald-ignore-cpuid? . #t)
-    (tuned-dir . "../files/tuned")
     (tuned-profiles . ("redmibook-ac"
             "redmibook-ac-performance"
             "redmibook-battery"
@@ -30,7 +27,6 @@
             ("performance" . "redmibook-ac-performance")))
     (ppd-battery . (("power-saver" . "redmibook-battery-powersave")
             ("balanced" . "redmibook-battery")))
-    (ac-supply-name . #f)
     (controller-vid . "045e")
     (controller-pid . "028e")
     (sayodevice-vid . "8089")

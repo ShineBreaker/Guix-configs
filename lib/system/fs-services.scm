@@ -21,7 +21,6 @@
                                                 (documentation
                                                  "Empty /tmp once per boot.")
                                                 (one-shot? #t)
-                                                (auto-start? #t)
                                                 (respawn? #t)
                                                 (start #~(lambda _
                                                           (zero? (system* #$(file-append
@@ -32,8 +31,7 @@
                                                                              "../../files/scripts/cleanup-tmp")
                                                                           #$(file-append
                                                                              findutils
-                                                                             "/bin/find")))))
-                                                (stop #~(const #f)))))
+                                                                             "/bin/find"))))))))
 
         (simple-service 'cleanup-/tmp-prereq user-processes-service-type
                         (list 'cleanup-/tmp))
@@ -44,7 +42,6 @@
                                                 (documentation
                                                  "Inject x-gvfs-trash into /run/mount/utab for user data mounts.")
                                                 (one-shot? #t)
-                                                (auto-start? #t)
                                                 (respawn? #t)
                                                 (start #~(make-forkexec-constructor
                                                           (list #$(file-append
@@ -57,8 +54,7 @@
                                                           #:environment-variables
                                                           (environ)
                                                           #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/trash-utab.log"))
-                                                (stop #~(const #f)))))
+                                                          "/home/brokenshine/.local/state/shepherd/trash-utab.log")))))
         ;; 补 udisks2 的 ntfs3 挂载参数白名单，NTFS 分区按当前用户 uid/gid 可写挂载；参数文件为 files/rules/mount_options.conf
         (simple-service 'udisks-ntfs3 etc-service-type
                         (list `("udisks2/mount_options.conf" ,(local-file

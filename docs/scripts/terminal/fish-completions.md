@@ -3,7 +3,7 @@
 
 # fish completions — Tab 补全清单与同步规则
 
-`dotfiles/immutable/terminal/.config/fish/completions/*.fish` · immutable → `~/.config/fish/completions/`（改后须 `blue home`） · fish 的 Tab 补全
+`dotfiles/immutable/terminal/.config/fish/completions/*.fish` · immutable → `~/.config/fish/completions/`（改后须 `guix-center home`） · fish 的 Tab 补全
 
 **准入规则**：在 `tools/`、`.local/bin/` 或 `functions/` 新增可执行入口 / 函数时，**必须**在同一改动里写 `complete -c <name>`；CLI 变更时同提交更新补全。规则由 `dotfiles/mutable/AGENTS.md` 与 `dotfiles/immutable/terminal/AGENTS.md` 强制，`toolbox check` 阻断级执法。
 

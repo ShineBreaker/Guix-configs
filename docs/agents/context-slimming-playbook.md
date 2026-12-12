@@ -74,8 +74,8 @@ PY
 3. 生成“消失行”清单（`git diff -U0` 的 `-` 行），逐行对上确认过的删除。
 4. 交给未参与精简的 agent，只给消失行与仓库，让它搜名词判断是否删过头。
 5. 暗号验证：在应被注入的文件里埋 token，新会话读一个匹配路径的文件后问暗号，再读不匹配路径的文件做反向对照。
-6. 结构验证：`blue structor` 不会把删掉的目录树刷回来；`context-select.sh --check` 通过。
-7. 需要 `blue home` 的改动单独标注“待部署生效”。
+6. 结构验证：`guix-center repo-tools structor` 不会把删掉的目录树刷回来；`context-select.sh --check` 通过。
+7. 需要 `guix-center home` 的改动单独标注“待部署生效”。
 
 ## 6. 基线（2026-11-11 本次）
 

@@ -78,9 +78,7 @@
                                                              ;; 动态拼接路径须标记源目录基准，否则 local-file 按 cwd 解析而失败
                                                              (local-file (assume-source-relative-file-name
                                                                           (string-append
-                                                                           "../"
-                                                                           (machine-required 'tuned-dir)
-                                                                           "/"
+                                                                           "../../files/tuned/"
                                                                            name))
                                                               #:recursive? #t)))
                                                      (machine-required 'tuned-profiles)))
@@ -136,7 +134,6 @@
                                                 (documentation
                                                  "zstd 模块加载后把 zswap 压缩器切到 zstd。")
                                                 (one-shot? #t)
-                                                (auto-start? #t)
                                                 (respawn? #t)
                                                 (start #~(make-forkexec-constructor
                                                           (list #$(file-append
@@ -148,8 +145,7 @@
                                                           #:environment-variables
                                                           (environ)
                                                           #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/zswap-zstd.log"))
-                                                (stop #~(const #f)))))
+                                                          "/home/brokenshine/.local/state/shepherd/zswap-zstd.log")))))
         (service kanata-service-type
                  (kanata-configuration (keymaps (list (local-file
                                                        "../../files/rules/kanata-laptop.kbd")))))
@@ -182,9 +178,6 @@
                                       #~(begin
                                           (setenv "PPDCTL"
                                                   #$ppdctl)
-                                          (setenv "PPD_AC_SUPPLY_NAME"
-                                                  #$(or (machine-ref 'ac-supply-name)
-                                                        ""))
                                           (apply execl
                                                  #$(file-append guile-3.0
                                                                 "/bin/guile")
@@ -206,7 +199,7 @@
                                   "RUN+=\""
                                   switch-script
                                   " off\"\n"))])
-    ;; 档案给了电源节点名就按名读，为 #f 时扫 /sys/class/power_supply 里 type 为 Mains 的节点
+    ;; 电源状态按 /sys/class/power_supply 里 type 为 Mains 的节点判定
     (list (simple-service 'ppd-profile-init shepherd-root-service-type
                           (list (shepherd-service (provision (list 'ppd-profile-init))
                                                   (requirement '(tuned-ppd
@@ -214,7 +207,6 @@
                                                   (documentation
                                                    "按当前电源状态初始化 PPD 档位。")
                                                   (one-shot? #t)
-                                                  (auto-start? #t)
                                                   (respawn? #t)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$switch-script
@@ -222,7 +214,6 @@
                                                             #:environment-variables
                                                             (environ)
                                                             #:log-file
-                                                            "/home/brokenshine/.local/state/shepherd/ppd-profile-init.log"))
-                                                  (stop #~(const #f)))))
+                                                            "/home/brokenshine/.local/state/shepherd/ppd-profile-init.log")))))
           (udev-rules-service 'ppd-profile-switch rules))))
 

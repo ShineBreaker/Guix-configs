@@ -84,14 +84,14 @@ gh release view <tag> --repo <owner>/<repo> --json assets --jq '.assets[].name'
 
 ### 9. 发布后验证（真实产物，不是源码自校验）
 
-部署位（Guix profile / stow / 宿主插件）不随源码发布自动更新，而它的更新往往需要用户手动跑 `blue home`。要在不碰部署位的前提下验证新版本：
+部署位（Guix profile / stow / 宿主插件）不随源码发布自动更新，而它的更新往往需要用户手动跑 `guix-center home`。要在不碰部署位的前提下验证新版本：
 
 ```bash
 python3 -m pip install --user --no-deps --force-reinstall <monorepo>/dist/<pkg>/<pkg>-X.Y.Z-py3-none-any.whl
 PYTHONPATH=~/.local/lib/python3.12/site-packages <绝对路径>/<cmd> <复现命令>
 ```
 
-用 wheel 里的代码跑一遍最初的复现命令，拿到前后对比数字；并在汇报里明确区分「已验证（wheel 实测）」与「待部署（`blue home` 之后日常命令才生效）」。
+用 wheel 里的代码跑一遍最初的复现命令，拿到前后对比数字；并在汇报里明确区分「已验证（wheel 实测）」与「待部署（`guix-center home` 之后日常命令才生效）」。
 
 ## Pitfalls
 

@@ -110,7 +110,7 @@ winapps、adhoc、logind 的脚本 store 路径前后相同（内容寻址）；
 两个服务都用 `local-file` 指向 dotfiles 包内的源文件，而不是 `~/.local/bin` 的部署路径：
 
 - `winapps-watchdog`：`lib/home/services.scm` 引用 `../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog`。该文件属于 `dotfiles/immutable/utilities` 包，`lib/home/dotfiles.scm` 的 `home-dotfiles-service-type` 把 `directories '("../../dotfiles/immutable")` 的 `utilities` 包复制到 store 后经 stow 布局链到 `~/.local/bin/winapps-watchdog`。也就是说，仓库源既是 stow 包的输入，也是 shepherd 的 hermetic 输入；把它搬到 `files/scripts/` 会让 stow 包少一个已部署资产，或在两处重复维护同一脚本。`dotfiles/immutable/utilities/AGENTS.md` 也把该路径登记为“由 Home Shepherd 直接启动”的包资产。
-- `adhoc-services`：引用 `../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services`。该目录有 `.stow-package`，`blue stow` 把同一文件直链到 `~/.local/bin/adhoc-services`，`dotfiles/mutable/AGENTS.md` 把它登记为用户 CLI（`~/.local/bin/adhoc-services`）。服务与 CLI 共用这一个入口；搬到 `files/scripts/` 会把用户命令从 `~/.local/bin` 移除，或留下两份脚本。
+- `adhoc-services`：引用 `../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services`。该目录有 `.stow-package`，`guix-center mutable-stow deploy` 把同一文件直链到 `~/.local/bin/adhoc-services`，`dotfiles/mutable/AGENTS.md` 把它登记为用户 CLI（`~/.local/bin/adhoc-services`）。服务与 CLI 共用这一个入口；搬到 `files/scripts/` 会把用户命令从 `~/.local/bin` 移除，或留下两份脚本。
 
 因此两者是 dotfiles 包资产而非配置实体；迁移必须同时改 dotfiles 包（排除/软链该资产，并调整 `source/config.org` 的部署声明），超出本卡允许的改动面。G4 的脚本清零在“配置仓库自有的脚本”范围内完成，这两个 `local-file` 引用保留：服务仍从仓库源拿到确定字节，不依赖 `$HOME` 的部署状态。若以后要把它们纳入 `files/scripts/`，应先由 dotfiles 侧决定资产归属（保留 stow 部署则不应复制；取消部署则把唯一资产移入 `files/scripts/` 并更新 stow 包），再改服务引用。
 

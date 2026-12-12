@@ -132,7 +132,6 @@
                                                   (documentation
                                                    "Restore dynamic nftables interface memberships.")
                                                   (one-shot? #f)
-                                                  (auto-start? #t)
                                                   (respawn? #t)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$@(list
@@ -149,7 +148,6 @@
                                                   (documentation
                                                    "Run the mihomo daemon.")
                                                   (one-shot? #f)
-                                                  (auto-start? #t)
                                                   (respawn? #t)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$@(list

@@ -12,7 +12,7 @@
 ./tools/xdg-migrate.sh --apply    # 执行迁移与清理
 ```
 
-执行顺序固定：先 `blue home` 让 `xdg-basedir-env-vars` 生效，再重新登录让新环境变量进入会话，然后试运行核对清单，最后 `--apply`。顺序颠倒时应用仍在写 `$HOME`，迁移后的目录会被重新创建。
+执行顺序固定：先 `guix-center home` 让 `xdg-basedir-env-vars` 生效，再重新登录让新环境变量进入会话，然后试运行核对清单，最后 `--apply`。顺序颠倒时应用仍在写 `$HOME`，迁移后的目录会被重新创建。
 
 脚本只有 `--apply` 一个开关，默认动作是纯打印。执行完的备份在 `$XDG_STATE_HOME/xdg-migrate/backup-<时间戳>`，确认无误后自行删除。
 
@@ -31,4 +31,4 @@
 
 `--apply` 之后同名目录又被创建，说明对应的环境变量没进当前会话。用 `printenv <变量>` 核对，缺了先重新登录；`PI_CODING_AGENT_DIR` 由 Cindy 会话临时改写，不影响 `~/.config/pi` 的迁移结果。
 
-`wget` 报 `WGETRC points to ... which couldn't be accessed` 时，`~/.config/wget/wgetrc` 还没部署，先 `blue home`。
+`wget` 报 `WGETRC points to ... which couldn't be accessed` 时，`~/.config/wget/wgetrc` 还没部署，先 `guix-center home`。

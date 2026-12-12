@@ -27,7 +27,7 @@ description: "Guix System / Guix Home 的配置维护与排障：改了配置不
 5. **多 home-shepherd 并存时先清理。** `herd restart` 只作用于当前连接的 daemon；旧 daemon 仍持有旧定义。
 6. **daemon 配置用绝对 store 路径。** `$HOME` 在 shepherd 启动时未必是用户家目录。
 7. **不连续重试卡死的 reconfigure。** 先取证（`time herd status root`、日志、daemon 环境），区分死锁与代理假象；死锁的恢复是重启系统，不是反复重建。
-8. **sudo 边界。** `reconfigure`/`rebuild` 由用户执行；agent 只跑 `blue check`、`blue home`、`--dry-run` 等无 sudo 步骤。
+8. **sudo 边界。** `reconfigure`/`rebuild` 由用户执行；agent 只跑配置预检（`python3 tools/check-scheme-comments.py`、`./apply.scm --print reconfigure`、`guix time-machine -C channel.lock -- system build config.scm -d`）与 `guix-center home` 等无 sudo 步骤。
 
 ## 图形会话变量
 

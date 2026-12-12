@@ -35,11 +35,12 @@ flowchart LR
 ## 3. 验证流程（改 Kconfig 后必做）
 
 ```bash
-blue check                # 语法与括号检查
-blue --dry-run rebuild    # 生成 tmp/config.scm（无副作用）
+python3 tools/check-scheme-comments.py   # 注释规范
+./apply.scm --print reconfigure          # 核对将执行的 argv，不启动 Guix 或 sudo
+guix time-machine -C "$PWD/channel.lock" -- system build config.scm -d   # 求值到 derivation，不构建
 ```
 
-只有这两步**验证不了 Kconfig 本身**——`--dry-run` 会短路构建。真正校验 `verify-config` 阶段要触发一次内核构建：
+这些步骤**验证不了 Kconfig 本身**——它们只到 derivation，`verify-config` 在构建期才跑。真正校验 `verify-config` 阶段要触发一次内核构建：
 
 ```bash
 # probe 文件放在仓库 tmp/ 内，通过 (current-filename) 自定位，

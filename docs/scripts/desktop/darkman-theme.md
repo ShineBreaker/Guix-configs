@@ -3,7 +3,7 @@
 
 # 主题切换链路 — nosd-helpers portal 后端、mode.d 入口 shim 与共享刷新实现
 
-`dotfiles/immutable/nosdshell/` · immutable → `~/.local/libexec/`、`~/.local/share/{dark,light}-mode.d/` 与 `~/.local/share/dbus-1/services/`（改后须 `blue home`） · 守护进程 `nosd-helpers portal run` 按 mode.d 约定扫描执行
+`dotfiles/immutable/nosdshell/` · immutable → `~/.local/libexec/`、`~/.local/share/{dark,light}-mode.d/` 与 `~/.local/share/dbus-1/services/`（改后须 `guix-center home`） · 守护进程 `nosd-helpers portal run` 按 mode.d 约定扫描执行
 
 系统主题切换（portal/darkman 事件驱动）时刷新整套桌面外观。两个 mode.d 入口各是一行 `exec` 的薄壳，真正的刷新逻辑集中在共享脚本里，两者共用同一套流程，只在开头的一个 `case` 分支上分叉。模板渲染器 `set-theme.sh` 是另一支，自成一篇见 [set-theme.md](set-theme.md)。
 

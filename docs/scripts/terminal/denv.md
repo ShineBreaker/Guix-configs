@@ -3,7 +3,7 @@
 
 # denv — 项目环境管理器（direnv + Guix + 语言脚手架 + LLM 骨架）
 
-`dotfiles/immutable/terminal/.config/fish/functions/denv.fish` · immutable → `~/.config/fish/functions/denv.fish`（改后须 `blue home`） · 交互 shell 手动调用，补全 `completions/denv.fish` 独立维护
+`dotfiles/immutable/terminal/.config/fish/functions/denv.fish` · immutable → `~/.config/fish/functions/denv.fish`（改后须 `guix-center home`） · 交互 shell 手动调用，补全 `completions/denv.fish` 独立维护
 
 源码 1575 行、9 个 provider、6 个子命令，是子系统而非小函数，故自成一篇。
 

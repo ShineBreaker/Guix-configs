@@ -3,12 +3,12 @@
 
 # 新机装机手册 — 从裸盘到可登录系统
 
-本文是**手工步骤**清单，覆盖 `blue init` 之前必须由人完成的磁盘准备，以及首次开机后的收尾。仓库不提供自动分区命令：分区与加密一旦写错即不可逆，命令由本文给出、由人执行并逐条核对。
+本文是**手工步骤**清单，覆盖初始化到 `/mnt` 之前必须由人完成的磁盘准备，以及首次开机后的收尾。仓库不提供自动分区命令：分区与加密一旦写错即不可逆，命令由本文给出、由人执行并逐条核对。
 
 装机分两段：
 
-- **A 段（Live 环境，本文 §1–§5）**：分区 → LUKS → Btrfs 子卷 → 改写机器档案 → `blue init`
-- **B 段（首次开机后，本文 §6–§8）**：密钥与数据导入 → `blue rebuild`/`blue home`/`blue stow-all` → 验收
+- **A 段（Live 环境，本文 §1–§5）**：分区 → LUKS → Btrfs 子卷 → 改写机器档案 → `./apply.scm init /mnt`
+- **B 段（首次开机后，本文 §6–§8）**：密钥与数据导入 → `guix-center rebuild`、`guix-center home`、`guix-center mutable-stow deploy package=all` → 验收
 
 配套只读检查脚本：`tools/provision-check.sh`（不写盘，只报告差异）。
 
@@ -87,9 +87,9 @@ sudo blkid <luks> <esp> <swap> /dev/mapper/root
 | `swap-uuid`  | `machines/<host>.scm` 档案      | `<swap>` 的 `UUID=`               |
 | `btrfs-uuid` | `machines/<host>.scm` 档案      | `/dev/mapper/root` 的 `UUID=`（Btrfs 卷 UUID，非分区 UUID） |
 
-再按新机改 `machines.scm` 的 `%machine-id`（指向新档案）与 `machines/<host>.scm`：`host-name`、`cpu-vendor`/`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-*`、`ac-supply-name`、外设 `VID:PID`、`guix-http-proxy`、`btrfs-label`。
+再按新机改 `machines.scm` 的 `%machine-id`（指向新档案）与 `machines/<host>.scm`：`host-name`、`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-profiles`、`ppd-ac`/`ppd-battery`、外设 `VID:PID`、`guix-http-proxy`、`btrfs-label`。
 
-**首次装机时 `guix-http-proxy` 必须置 `#f`**：此时 age 私钥未就位、mihomo 未起，代理不存在会让所有 substitute 下载失败。密钥导入并 `blue rebuild` 后再翻回 `"http://127.0.0.1:7890"`。
+**首次装机时 `guix-http-proxy` 必须置 `#f`**：此时 age 私钥未就位、mihomo 未起，代理不存在会让所有 substitute 下载失败。密钥导入并 `guix-center rebuild` 后再翻回 `"http://127.0.0.1:7890"`。
 
 运行检查脚本核对：
 
@@ -97,11 +97,12 @@ sudo blkid <luks> <esp> <swap> /dev/mapper/root
 ./tools/provision-check.sh /mnt
 ```
 
-## 5. blue init
+## 5. 初始化到 /mnt
+
+Live 环境没有 guile，用 `guix shell` 提供；`init` 执行前逐条打印完整 argv 并要求 y/N 确认，确认后才提权。
 
 ```sh
-./tools/bootstrap.sh          # 锁定频道开临时 shell
-blue init                     # guix system init → /mnt（需 sudo）
+guix shell guile -- ./apply.scm init /mnt
 sudo install -d -m 700 /mnt/var/lib/accounts
 openssl passwd -6 | sudo tee /mnt/var/lib/accounts/brokenshine.password-hash >/dev/null
 sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
@@ -118,7 +119,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 1. **联网**：`nmtui` 连 WiFi。NM 连接持久化在 `SYSTEM/Guix/@etc/NetworkManager` 子卷，新盘是空的。
 2. **导入 age 私钥**：`~/.local/share/keys/age`（600）。没有它，mihomo 订阅、oo7 钥匙环、WiFi 信任名单全部解不开。`secrets list` 验证公钥就位。
 3. **切回代理**：把 `machines/<host>.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`，`herd restart mihomo-daemon`，确认 `curl -x http://127.0.0.1:7890 -I https://example.com` 通。
-4. **重构建**：`blue rebuild`（系统层）→ `blue home`（用户态）→ `blue stow-all`（可变层）。
+4. **重构建**：`guix-center rebuild`（系统层）→ `guix-center home`（用户态）→ `guix-center mutable-stow deploy package=all`（可变层）。
 5. **认证类收尾**：`tailscale login`、Syncthing 设备配对、`fprintd-enroll`、Flatpak/应用扫码登录。
 
 ## 7. 数据导入
@@ -134,7 +135,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 
 逐条勾选，全部通过才算复刻完成：
 
-- [ ] `blue check` 通过（含 noweb 悬空引用检查）
+- [ ] 配置预检通过：`python3 tools/check-scheme-comments.py` 零错误、`./apply.scm --print reconfigure` 的 argv 符合预期
 - [ ] `herd status` 无 failed 服务
 - [ ] `secrets list` 正常、`secrets decrypt oo7-keyring` 成功
 - [ ] `curl -x http://127.0.0.1:7890 -I https://example.com` 返回 200/301

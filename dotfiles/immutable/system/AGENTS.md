@@ -30,8 +30,8 @@ system/
 
 ## 修改与生效
 
-- **通用**：改源后须 `blue home` 重建（部署进 Store 只读副本）。
+- **通用**：改源后须 `guix-center home` 重建（部署进 Store 只读副本）。
 - **音频**：改 `pipewire.conf.d/` 或 `wireplumber.conf.d/` 后 `herd restart pipewire`。
-- **mihomo**：模板改动须 `blue home` 部署后 `sudo herd restart mihomo-daemon` 才会重新渲染；只换订阅则重启 daemon 即可。
+- **mihomo**：模板改动须 `guix-center home` 部署后 `sudo herd restart mihomo-daemon` 才会重新渲染；只换订阅则重启 daemon 即可。
 - **用户目录**：改 `user-dirs.dirs` 后跑 `xdg-user-dirs-update` 或重新登录会话。
 - **containers**：`policy.json` 只作用于后续镜像拉取，随部署生效，不必重启容器。

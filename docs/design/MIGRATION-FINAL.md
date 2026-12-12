@@ -58,7 +58,7 @@
 - **G4 的口径**：shepherd 表示变化不按 system drv 哈希判定（STRUCTURE.md 五点五第 2 层），按生成物比对：外置脚本内容、服务文件的 provision/requirement/启动命令行、未触碰服务文件逐字节相同。
 - **home 首次可用**：`guix home build home.scm -d` 得到 `/gnu/store/7qq4hhwmy0d0xhwf0drgpv67dxx2nkch-home.drv`。
 - **home 内容一致**：`guix home build` 的 home drv 与 `config.scm` 链上的 `%home`（`/gnu/store/5snf78d651ggs74f89wrkwhgc1p4rg8m-home.drv`，经 `guix-home-service-type` 嵌入 system drv 的 `shepherd-guix-home-brokenshine.scm`）共享同一个 profile derivation `/gnu/store/77jgayfrhd72ksv305zhadzcajkvjapv-profile.drv`。两个 home drv 的差异只有 `guix home` 命令行附带的 provenance（`configuration.scm`、`channels.scm`、`provenance.drv`），不影响包与服务。
-- **语法与工具**：`blue check` 68 个块通过；`tools/provision-check.sh` 六个拓扑字段全部 [OK]；`tools/rescue-chroot.sh status` 从档案读出 ESP UUID。
+- **语法与工具**：语法检查 68 个块通过；`tools/provision-check.sh` 六个拓扑字段全部 [OK]；`tools/rescue-chroot.sh status` 从档案读出 ESP UUID。
 
 ## 六、已知例外与残留
 
@@ -67,7 +67,7 @@
 3. **日志路径里的用户名**（`/home/brokenshine/.local/state/shepherd/*.log`）按裁决 3 保留：机器档案共享同一用户，用户名不属于机器维度差异。
 4. **`tmp/` 残骸**：6 个配置资产已复制进 `files/rules/`（引用点同步），`tmp/` 下仍是 tangle 遗留副本与 `config.scm` 等中间产物；该目录被仓库门禁冻结，未删除，用户确认后可整体清空。
 5. **`lib/system/networking.scm` / `hardware.scm` 的 `let*`**：S10 的结构债，未在本阶段清理。
-6. **`source/config.org`** 是历史档案，blue 的 tangle 工作流已冻结；本报告描述的入口是根目录的 `config.scm` 与 `home.scm`。
+6. **`source/config.org`** 是历史档案，tangle 工作流已冻结；本报告描述的入口是根目录的 `config.scm` 与 `home.scm`。
 7. **`dotfiles/mutable/tools/adhoc-services` 里的 `/home/brokenshine`** 属 dotfiles 资产，用户名同类，未动。
 
 ## 七、操作入口
@@ -77,8 +77,8 @@
 guix time-machine -C source/channel.lock -- system build config.scm -d
 # home：独立入口，可直接构建
 guix time-machine -C source/channel.lock -- home build home.scm -d
-# 语法与括号
-blue check
+# 注释规范（结构预检步骤见根 AGENTS.md「按任务找入口」）
+python3 tools/check-scheme-comments.py
 # 装机拓扑核对（读 information.scm 与机器档案）
 ./tools/provision-check.sh /mnt
 ```

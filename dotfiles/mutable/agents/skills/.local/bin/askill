@@ -178,7 +178,7 @@ case "${1:-help}" in
     echo "完成。锁已更新（mutable 直链），git diff 审查后提交以冻结版本。"
     ;;
   update)
-    [ -e "$LOCK" ] || die "找不到 $LOCK（先 blue stow agents/skills 部署锁）"
+    [ -e "$LOCK" ] || die "找不到 $LOCK（先 guix-center mutable-stow deploy package=agents/skills 部署锁）"
     # npx update 按锁里的名字去上游取同名 skill，部署名与上游名不同时会失败。
     # 办法：update 前把重命名条目的 key 临时换回上游名，跑完再换回部署名——
     # 重命名能力由此完全复用 npx 的更新逻辑，不必 fork 它。
@@ -209,7 +209,7 @@ case "${1:-help}" in
   install)
     # ref 无 commit pin：恢复的是上游当前最新，与锁内 computedHash 的偏差
     # 由随后 npx update 的检测体现
-    [ -e "$LOCK" ] || die "找不到 $LOCK（先 blue stow agents/skills 部署锁）"
+    [ -e "$LOCK" ] || die "找不到 $LOCK（先 guix-center mutable-stow deploy package=agents/skills 部署锁）"
     # 与 update 同理：重命名条目按上游名恢复，跑完换回部署名
     tmp_lock=$(mktemp)
     cp "$LOCK" "$tmp_lock"

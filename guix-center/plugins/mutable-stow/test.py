@@ -51,8 +51,8 @@ class MutableStowTest(unittest.TestCase):
             write(os.path.join(base, rel), content)
         return base
 
-    def stow(self, package, remove=False):
-        return mutable_stow.stow(self.repo, package, remove)
+    def stow(self, package, mode="stow"):
+        return mutable_stow.stow(self.repo, package, mode)
 
     def state_of(self, package):
         for name, _group, path in mutable_stow.discover(self.root):
@@ -107,9 +107,59 @@ class MutableStowTest(unittest.TestCase):
         self.assertEqual(self.state_of("pkg")["status"], "deployed")
         home_conf = os.path.join(self.home, ".config", "app", "conf")
         self.assertTrue(os.path.islink(home_conf))
-        self.assertEqual(self.stow("pkg", remove=True), 0)
+        self.assertEqual(self.stow("pkg", mode="delete"), 0)
         self.assertEqual(self.state_of("pkg")["status"], "retracted")
         self.assertFalse(os.path.lexists(home_conf))
+
+    def test_restow_rebuilds_removed_link(self):
+        self.package("pkg", {".config/app/conf": "x"})
+        self.assertEqual(self.stow("pkg"), 0)
+        home_conf = os.path.join(self.home, ".config", "app", "conf")
+        os.unlink(home_conf)
+        self.assertEqual(self.state_of("pkg")["status"], "retracted")
+        self.assertEqual(self.stow("pkg", mode="restow"), 0)
+        self.assertTrue(os.path.islink(home_conf))
+        self.assertEqual(self.state_of("pkg")["status"], "deployed")
+
+    def test_adopt_moves_home_file_into_package(self):
+        self.package("pkg", {".config/app/conf": "package version"})
+        home_conf = os.path.join(self.home, ".config/app/conf")
+        write(home_conf, "home version")
+        self.assertEqual(self.stow("pkg", mode="adopt"), 0)
+        self.assertTrue(os.path.islink(home_conf))
+        with open(home_conf, encoding="utf-8") as port:
+            self.assertEqual(port.read(), "home version")
+        self.assertEqual(self.state_of("pkg")["status"], "deployed")
+
+    def test_all_deploys_every_package(self):
+        self.package("alpha", {".config/a": "a"})
+        self.package("beta", {".config/b": "b"})
+        self.assertEqual(mutable_stow.run_action(self.repo, "stow", "all"), 0)
+        self.assertEqual(self.state_of("alpha")["status"], "deployed")
+        self.assertEqual(self.state_of("beta")["status"], "deployed")
+
+    def test_all_stops_on_first_error(self):
+        self.package("a-good", {".config/a": "a"})
+        self.package("b-bad", {".config/b": "b"})
+        self.package("c-good", {".config/c": "c"})
+        write(os.path.join(self.home, ".config", "b"), "foreign")
+        self.assertNotEqual(mutable_stow.run_action(self.repo, "stow", "all"), 0)
+        self.assertEqual(self.state_of("a-good")["status"], "deployed")
+        self.assertEqual(self.state_of("c-good")["status"], "retracted")
+
+    def test_direct_mode_entry_without_stdin(self):
+        self.package("pkg", {".config/app/conf": "x"})
+        out = subprocess.run(
+            [os.path.join(HERE, "deploy"), "--direct", "--repo=" + self.repo,
+             "package=pkg"],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            env=dict(os.environ),
+        )
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertTrue(os.path.islink(
+            os.path.join(self.home, ".config", "app", "conf")))
 
     def test_foreign_file_blocks_deploy(self):
         self.package("pkg", {".config/app/conf": "x"})

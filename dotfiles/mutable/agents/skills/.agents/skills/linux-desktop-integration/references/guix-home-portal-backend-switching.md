@@ -140,10 +140,10 @@ org.freedesktop.impl.portal.RemoteDesktop=wlr
 #    删除 (make-shepherd-service xdg-desktop-portal-wlr ...) 行
 
 # 4) 括号检查
-cd ~/Projects/dotfiles/guix/Guix-configs && blue check
+cd ~/Projects/dotfiles/guix/Guix-configs && python3 tools/check-scheme-comments.py
 
 # 5) 部署
-blue home
+guix-center home
 
 # 6) 验证 portals.conf 同步
 cat ~/.config/xdg-desktop-portal/portals.conf

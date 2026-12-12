@@ -3,7 +3,7 @@
 
 # 脚本编写与维护规范
 
-本仓库所有自研脚本（`blueprint.scm`、`tools/`、`dotfiles/` 下的入口与钩子、`tools/linux-setup/`）统一遵循本规范。目标：人类读者打开脚本能直接读懂代码本身，背景知识、历史与设计理由一律进文档。
+本仓库所有自研脚本（`apply.scm`、`guix-center/plugins/`、`tools/`、`dotfiles/` 下的入口与钩子、`tools/linux-setup/`）统一遵循本规范。目标：人类读者打开脚本能直接读懂代码本身，背景知识、历史与设计理由一律进文档。
 
 ## 1. 注释与文档的分工
 
@@ -28,16 +28,16 @@
 
 ## 2. 文档位置
 
-| 脚本来源                       | 文档位置                                                                                                   |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| 本仓库脚本                     | `docs/scripts/<分组>/<name>.md`；同族合并为一篇，索引见 `docs/scripts/README.md`                           |
-| 已有专题手册的脚本             | 沿用原手册（如 `docs/operations/emergency-blue.md`、`docs/operations/rescue-chroot.md`），索引直接链接过去 |
-| `tools/linux-setup/`（子模块） | 该仓库自己的 `docs/`，保持子模块自包含；父仓库索引链接过去                                                 |
+| 脚本来源                       | 文档位置                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| 本仓库脚本                     | `docs/scripts/<分组>/<name>.md`；同族合并为一篇，索引见 `docs/scripts/README.md`                            |
+| 已有专题手册的脚本             | 沿用原手册（如 `docs/operations/emergency-apply.md`、`docs/operations/rescue-chroot.md`），索引直接链接过去 |
+| `tools/linux-setup/`（子模块） | 该仓库自己的 `docs/`，保持子模块自包含；父仓库索引链接过去                                                  |
 
 命名与归并：
 
 - 文件名取脚本名去掉扩展名；重名时加来源前缀（如 `wireplumber-force-unmute.md`）。
-- **同族同构脚本合并为一篇**，族文档用 `## <脚本名>` 分节，脚本头注释的指针相应写成 `docs/scripts/<分组>/<族文档>.md §<脚本名>`。判定标准是「共享同一套前置信息、拆开后每篇只剩模板」：同一程序的多个模块、一族一次性助手（如 `bootstrap.sh` / `build-image.scm` / `gen-partial.scm`）、一族小函数（如 fish 自定义函数）。体量大到自成子系统、或属另一体系（如注入决策核与拦截决策核）的不合并。
+- **同族同构脚本合并为一篇**，族文档用 `## <脚本名>` 分节，脚本头注释的指针相应写成 `docs/scripts/<分组>/<族文档>.md §<脚本名>`。判定标准是「共享同一套前置信息、拆开后每篇只剩模板」：同一程序的多个模块、一族小函数（如 fish 自定义函数）。体量大到自成子系统、或属另一体系（如注入决策核与拦截决策核）的不合并。
 - **反向合并**：读者被迫在两篇之间来回跳、且两篇内容已互相复述时，并进主线那篇（`anchors-lib.md` 并入 `gate-core.md`）。
 - 文档描述的源码被删除时，文档一并删除——不保留无源码可校的存档。
 
@@ -69,7 +69,7 @@
 5. **不设变更记录**。文档只写当前状态，历史由 git 管理：不写日期化的「某日新增/删除/改为」，也不用「此前/原先/旧版」叙述已不存在的方案。目录迁移、方案替换一律写成现状陈述（现在是什么、为什么这样），不交代沿革；只有仍会复发的历史事故保留为一行排障线索，写触发条件与症状，不写日期。
 6. 只写可以从代码、上游文档或实测确证的内容，不臆测历史原因。
 7. 文档里引用的命令、路径、退出码必须与源码对得上；源码变了就改文档，不留过时说法。
-8. 排版交给 `blue format <文件>`，别手工调：标点与中英间距走 `doc-punct.py`，表格列宽、列表缩进、末尾换行走 prettier（编排见 [doc-format.md](doc-format.md)）。两级都不折正文，所以第 1 条的单行规则不会被工具推翻。
+8. 排版交给 `guix-center repo-tools format`，别手工调：标点与中英间距走 `doc-punct.py`，表格列宽、列表缩进、末尾换行走 prettier（编排见 [doc-format.md](doc-format.md)）。两级都不折正文，所以第 1 条的单行规则不会被工具推翻。
 
 ### 章节标题是跨文件契约
 
@@ -106,7 +106,7 @@
 
 ### Guile Scheme
 
-- 方括号与圆括号语法等价，但**只用于「否则会出现两个连续左括号」的语法位置**（[R6RS 附录 C](https://r6rs.org/final/html/r6rs-app/r6rs-app-Z-H-5.html#node_chap_C)）：`cond` / `case` / `guard` 子句；`let` 体系与 `do` 的变量绑定；`case-lambda` / `syntax-rules` / `syntax-case` 子句；Guile 扩展 `match` / `match-lambda` 子句。示例：`(cond [(eof-object? c) #f] [else ...])`、`(let ([x 1]) ...)`。普通函数调用、lambda 参数表、quote 数据等位置一律用圆括号。`blueprint.scm` 与全部配置 scm 同此规范。
+- 方括号与圆括号语法等价，但**只用于「否则会出现两个连续左括号」的语法位置**（[R6RS 附录 C](https://r6rs.org/final/html/r6rs-app/r6rs-app-Z-H-5.html#node_chap_C)）：`cond` / `case` / `guard` 子句；`let` 体系与 `do` 的变量绑定；`case-lambda` / `syntax-rules` / `syntax-case` 子句；Guile 扩展 `match` / `match-lambda` 子句。示例：`(cond [(eof-object? c) #f] [else ...])`、`(let ([x 1]) ...)`。普通函数调用、lambda 参数表、quote 数据等位置一律用圆括号。`apply.scm`、`guix-center/plugins/` 下的 Guile 文件与全部配置 scm 同此规范。
 - 顶层定义按「常量 → 工具函数 → 业务逻辑 → 入口」排列。
 - 由 `operating-system`、`home-environment`、activation、Shepherd、udev、NetworkManager dispatcher 或 Live ISO 直接调用，或直接操作系统服务、内核 `sysfs`、挂载、nftables 的自研脚本必须用 Guile 实现。优先使用 `program-file`、gexp 与 `file-append` 注入依赖，避免在运行时依赖 `PATH`、shell 解析或手工拼接命令行。
 - 这类脚本的迁移必须保留原有调用方的参数、stdout/stderr 约定、退出码和失败语义；需要调用外部程序时使用 `system*`、`open-pipe*` 或 Shepherd/service API，并为新增模块声明 `#:modules`。验证同时覆盖 Scheme 求值、生成的 service 配置和脚本主路径/失败路径。
@@ -130,7 +130,7 @@
 - toolbox 清单 `dotfiles/mutable/tools/toolbox/.local/share/toolbox/tools.yaml`（`usage` / `args` / `help_cmd`）；
 - 相关 `AGENTS.md` 与文档里的用法、旗标、行为描述直接改成新状态（不另写变更条目）。
 
-跨语言协议保持稳定：`gate-core.sh` 的 CLI 与 stdout 行协议、`context-select.sh` 的输出格式、`tools/*.el` 与 `blueprint.scm` 之间的输出协议、各 agent 宿主规定的钩子协议。这些协议横跨本次改动不会一起重读的调用方，破坏它们的代价远大于顺手重构的收益。
+跨语言协议保持稳定：`gate-core.sh` 的 CLI 与 stdout 行协议、`context-select.sh` 的输出格式、`apply.scm` 与 `guix-center/plugins/` 下动作脚本的参数与退出码协议、各 agent 宿主规定的钩子协议。这些协议横跨本次改动不会一起重读的调用方，破坏它们的代价远大于顺手重构的收益。
 
 ## 6. 验证方法
 
@@ -145,19 +145,19 @@
 6. **静态检查**：§4 里对应语言的检查全部通过；`config.scm` / `home.scm` 改动前后对比 derivation（`guix time-machine -C channel.lock -- system build config.scm -d` 逐字一致，或差异可归因到本次改动）。
 7. **部署位置陷阱**：
    - `gate-core.sh` 优先加载已部署的 `~/.agents/anchors-lib.sh`：测试源码版本时用临时 `HOME`。
-   - `blueprint.scm` 以 cwd 为 `%repo-root`：放在仓库副本里测试。
-8. **即时生效的文件**：`dotfiles/mutable/` 下的包由 Stow 直链仓库源码，`blueprint.scm` 由 `blue` 从 cwd 加载——两者改源即生效，用户的下一次调用就用上了未验证的新版本。先在 `/tmp` 副本上跑完本节的基线、用例、沙箱与比较，通过后再一次性换回，别把半验证状态留给用户。
+   - `apply.scm` 以 cwd 为仓库根（按相对路径读 `channel.lock` 与入口文件），插件脚本从自身位置向上三级推导仓库根：都放在保持目录布局的仓库副本里测试。
+8. **即时生效的文件**：`dotfiles/mutable/` 下的包由 Stow 直链仓库源码，`apply.scm` 与 `guix-center/plugins/` 下的脚本从仓库原地加载——三者改源即生效，用户的下一次调用就用上了未验证的新版本。先在 `/tmp` 副本上跑完本节的基线、用例、沙箱与比较，通过后再一次性换回，别把半验证状态留给用户。
 
-## 8. `blueprint.scm`（blue 本体）
+## 8. `apply.scm` 与 guix-center 插件脚本
 
-`blue` 从 cwd 加载仓库根的 `blueprint.scm`，改动立刻对用户的下一次调用生效，因此本节的每次改动都按 §6.8 在副本上先验证。
+这两类脚本从仓库原地加载，改动立刻对用户的下一次调用生效，因此本节的每次改动都按 §6.8 在副本上先验证。
 
-dry-run 必须真的无副作用——否则 `blue --dry-run rebuild` 承诺的「不写入系统」就是假的：
+预演必须真的无副作用——否则 `--dry-run`、`--print` 与插件参数 `dry=1` 承诺的「不写入系统」就是假的：
 
-- 新增副作用一律走 `%run`：它是唯一允许直接启动子进程的地方（[blueprint.md](blueprint.md) §1），`blue --dry-run` 下只打印 argv 不执行，不要绕过它自行 `popen` / `system`。
-- 纯读操作（git 状态查询、锁校验这类）如需在 dry-run 下真跑，写明理由并用只读实现，不经 `%run` 时须自行保证无副作用。
-- 管道读取 `%pipe->lines` / `%pipe->string` **不经** `%run`，dry-run 下也真跑：只读用途（`git status` / `git ls-files` / `grep` / elisp 块导出）可直接用；有副作用的必须像 `%update-guix` 那样手动判断 `dry-build?` 并改走 `%print-preview`。
-- Scheme 侧的直接副作用（如 `delete-file-recursively`）必须显式守 `dry-build?`：`clean-artifacts` 的目录型目标漏掉守卫时，`--dry-run` 会真删目录。
-- 所有 `guix` 调用走 `%guix`，它内部包一层 `guix time-machine --channels=`（默认 `channel.lock`）；直接调 `guix` 会用未锁定频道构建。
+- 插件脚本的副作用一律走 `%run`（需要容错时用 `%run/soft`），它们在 `guix-center/plugins/_lib/plugin-runtime` 里，预演下只打印 argv 不执行；不要绕过它们自行 `popen` / `system`。
+- 管道读取 `%pipe->lines` **不经** `%run`，预演下也真跑：只读用途（`git status`、`git rev-parse`、`git ls-files`、`grep`）可直接用；有副作用的命令必须改走 `%run`。
+- Scheme 侧的直接副作用必须显式守 `(plugin-dry-run?)`：`clean-artifacts` 的目录型目标就是靠它把真删换成打印。
+- `repo-tools` 的 `guix` 调用走 `%guix`，它内部包一层 `guix time-machine --channels=channel.lock`；直接调 `guix` 会用未锁定频道构建。
+- `apply.scm` 的 `--print` 只列出参数、不启动命令；提权命令执行前逐条打印完整 argv 并要求 y/N，只有 `-y/--yes` 跳过确认。用法见 [emergency-apply.md](../../operations/emergency-apply.md)。
 
-旗标语义与每条命令的 dry-run 行为见 [blueprint.md](blueprint.md)。
+各动作的参数与预演行为见 [guix-center-plugins.md](guix-center-plugins.md)。

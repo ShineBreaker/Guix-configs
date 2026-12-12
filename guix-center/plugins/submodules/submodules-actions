@@ -1,0 +1,158 @@
+;;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+;;;
+;;; SPDX-License-Identifier: MIT
+
+;; submodules-actions — submodules 插件的动作与 scan 实现
+;; 入口脚本先 load plugin-runtime，再 load 本文件并调 run-action 或 scan-main。
+;; 安全边界：未 init、有未提交改动、非快进、fetch 失败的子模块跳过并在
+;; stderr 告警；只推 URL 含 /ShineBreaker/ 的仓库；只提交子模块路径。
+;; 文档：docs/scripts/repo/guix-center-plugins.md §submodules
+
+(use-modules (ice-9 regex))
+
+(define (%gitmodules-key-values key)
+  (filter-map
+   (lambda (line)
+     (and=> (string-match
+             (string-append "^submodule\\.(.*)\\." key " (.*)$") line)
+            (lambda (m)
+              (cons (string-trim-both (match:substring m 1))
+                    (string-trim-both (match:substring m 2))))))
+   (%pipe->lines
+    (%shell-command `("git" "config" "--file" ".gitmodules" "--get-regexp"
+                      ,(string-append "^submodule\\..*\\" key "$"))))))
+
+(define (%submodule-list)
+  (let* ([paths (%gitmodules-key-values "path")]
+         [urls (%gitmodules-key-values "url")])
+    (sort
+     (filter-map
+      (lambda (entry)
+        (let ([url (assoc-ref urls (car entry))])
+          (and url (cons (cdr entry) url))))
+      paths)
+     (lambda (a b) (string<? (car a) (car b))))))
+
+(define (%submodule-dirty? path)
+  (pair? (%pipe->lines
+          (%shell-command `("git" "-C" ,path "status" "--porcelain")))))
+
+(define (%own-repository? url)
+  (string-contains url "/ShineBreaker/"))
+
+(define (%git-rev args)
+  (string-trim-both
+   (string-join (%pipe->lines (%shell-command `("git" ,@args))) "")))
+
+(define (%submodule-update-one path url)
+  (format #t "--- ~a (~a)~%" path url)
+  (cond
+   [(not (file-exists? (string-append path "/.git")))
+    (format (current-error-port) "[跳过] ~a 未 init，保留现状~%" path)
+    #f]
+   [(%submodule-dirty? path)
+    (format (current-error-port) "[跳过] ~a 有未提交改动，保留现场~%" path)
+    #f]
+   [(nonzero? (%run/soft `("git" "-C" ,path "fetch" "--quiet" "origin")))
+    (format (current-error-port) "[跳过] ~a fetch 失败（网络？），保留旧版本~%" path)
+    #f]
+   [else
+    (let ([old (%git-rev (list "-C" path "rev-parse" "HEAD"))])
+      ;; detached HEAD 直接 checkout 远端分支，在分支上则 ff-only
+      (let ([rc (%run/soft
+                 (if (string=? (%git-rev
+                                (list "-C" path "rev-parse" "--abbrev-ref" "HEAD"))
+                               "HEAD")
+                     `("git" "-C" ,path "checkout" "--quiet" "origin/main")
+                     `("git" "-C" ,path "merge" "--ff-only" "origin/main")))])
+        (if (nonzero? rc)
+            (begin
+              (format (current-error-port)
+                      "[跳过] ~a 非快进或冲突，保留旧版本~%" path)
+              #f)
+            (not (string=? old (%git-rev (list "-C" path "rev-parse" "HEAD")))))))]))
+
+(define (%commit-paths message paths)
+  (when (or (*dry-run?*)
+            (pair? (%pipe->lines
+                    (%shell-command `("git" "status" "--porcelain" "--" ,@paths)))))
+    (if (nonzero? (%run/soft `("git" "commit" "-S" "-m" ,message "--" ,@paths)))
+        (begin
+          (format (current-error-port)
+                  "[warn] 签名提交失败（pinentry 不可用？），降级无签名提交~%")
+          (%run `("git" "commit" "-m" ,message "--" ,@paths)))
+        #t)))
+
+(define (%submodules-update)
+  (let ([changed
+         (filter-map (lambda (entry)
+                       (and (%submodule-update-one (car entry) (cdr entry))
+                            (car entry)))
+                     (%submodule-list))])
+    (if (null? changed)
+        (format #t "子模块均为最新，无 bump 提交~%")
+        (begin
+          (%run `("git" "add" ,@changed))
+          (%commit-paths "chore(submodules): bump 子模块" changed)))))
+
+;; 推送子模块
+;; 一份循环服务两个动作，bump? 决定是否提交 gitlink 并推父仓库
+(define (%push-submodules bump?)
+  (let ([failed '()] [bumped '()])
+    (for-each
+     (lambda (entry)
+       (let ([path (car entry)] [url (cdr entry)])
+         (cond
+          [(not (%own-repository? url))
+           (format #t "--- ~a: 非自有仓库，~a~%" path
+                   (if bump? "跳过" "跳过推送"))]
+          [(not (file-exists? (string-append path "/.git")))
+           (format (current-error-port) "[跳过] ~a 未 init~%" path)]
+          [(%submodule-dirty? path)
+           (format (current-error-port)
+                   "[跳过] ~a 有未提交改动，先提交再推~%" path)]
+          [else
+           (format #t "--- ~a~%" path)
+           (let ([rc (%run/soft `("git" "-C" ,path "push" "origin" "HEAD:main"))])
+             (if (nonzero? rc)
+                 (if bump?
+                     (begin
+                       (format (current-error-port)
+                               "[失败] ~a 推送失败，保留旧 gitlink~%" path)
+                       (set! failed (cons path failed)))
+                     (format (current-error-port)
+                             "[失败] ~a push 退出码 ~a，继续其余~%" path rc))
+                 (when bump?
+                   (let ([head (%git-rev (list "-C" path "rev-parse" "HEAD"))]
+                         [link (%git-rev
+                                (list "rev-parse" (string-append ":" path)))])
+                     (unless (string=? head link)
+                       (set! bumped (cons path bumped)))))))])))
+     (%submodule-list))
+    (when bump?
+      (unless (null? bumped)
+        (format #t "--- 主仓库 bump: ~a~%"
+                (string-join (reverse bumped) ", "))
+        (%commit-paths "chore(submodules): bump 子模块" (reverse bumped)))
+      (format #t "--- 主仓库~%")
+      (when (nonzero? (%run/soft '("git" "push" "origin" "HEAD:main")))
+        (format (current-error-port) "[失败] 主仓库推送失败~%")
+        (set! failed (cons "主仓库" failed)))
+      (if (null? failed)
+          (format #t "推送完成~%")
+          (%subprocess-fail!
+           1 (format #f "[汇总] ~a 项失败: ~a"
+                     (length failed) (string-join (reverse failed) ", ")))))))
+
+(define (run-action action)
+  (case action
+    [(update) (%submodules-update)]
+    [(push-submodules) (%push-submodules #f)]
+    [(push) (%push-submodules #t)]
+    [else (plugin-fail "未知动作: ~a" action)]))
+
+;; --- scan ---
+
+(define (scan-main plugin-dir)
+  (runtime-scan-init plugin-dir)
+  (emit-json (json-object (cons 'sections '()) (cons 'notices '()))))

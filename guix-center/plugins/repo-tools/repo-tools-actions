@@ -1,0 +1,473 @@
+;;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
+;;;
+;;; SPDX-License-Identifier: MIT
+
+;; repo-tools-actions — repo-tools 插件的动作实现
+;; 动作：build-iso format structor resign secret-scan reuse clean-artifacts。
+;; 直接模式参数用位置形式；插件模式参数 key=value，
+;; 变长参数用逗号分隔（variants=desktop,minimal、files=a,b、targets=a,b），
+;; secret-scan 的 patterns 用空白分隔（正则里可能出现逗号）。
+;; 文档：docs/scripts/repo/guix-center-plugins.md §repo-tools
+
+(use-modules (ice-9 ftw)
+             (ice-9 match)
+             (ice-9 regex)
+             (srfi srfi-1)
+             (srfi srfi-13)
+             (srfi srfi-19)
+             (srfi srfi-26))
+
+;; --- 通用 ---
+
+(define (%tools-dir)
+  (string-append (plugin-repo) "/tools"))
+
+(define (%channel-lock)
+  (string-append (plugin-repo) "/channel.lock"))
+
+(define (%apply-command . args)
+  (append (list (string-append (plugin-repo) "/apply.scm"))
+          (if (plugin-dry-run?) '("--print") '())
+          args))
+
+(define (%guix args)
+  (%run `("guix" "time-machine"
+          ,(string-append "--channels=" (%channel-lock)) "--"
+          ,@args)))
+
+;; --- build-iso ---
+
+(define %images '("desktop" "minimal"))
+
+(define (images-from-arguments arguments)
+  (if (null? arguments)
+      %images
+      (begin
+        (for-each (lambda (arg)
+                    (unless (member arg %images)
+                      (plugin-fail "未知的 ISO 变体（可选：desktop minimal）：~a" arg)))
+                  arguments)
+        (filter (lambda (image) (member image arguments)) %images))))
+
+(define (%live-iso-filename variant)
+  (format #f "~a-~a-~a.~a.iso"
+          "jeans" variant
+          (date->string (current-date) "~Y~m~d")
+          (current-architecture)))
+
+(define (build-iso-command)
+  ;; check-lock 是只读检查，dry-run 下也真跑（apply.scm 收到 --print）
+  (parameterize ((*dry-run?* #f))
+    (%run (%apply-command "check-lock")))
+  (for-each
+   (lambda (variant)
+     (let* ([iso-name (%live-iso-filename variant)]
+            [iso-path (string-append (plugin-repo) "/dist/" iso-name)]
+            [scm (string-append (plugin-repo) "/iso/live-iso-" variant ".scm")])
+       (unless (file-exists? scm)
+         (plugin-fail "找不到 ISO 配置：~a" scm))
+       (format #t "\tBUILD ISO\t~a~%" iso-name)
+       (%guix `("repl" "--"
+                ,(string-append (%tools-dir) "/build-image.scm")
+                ,iso-path ,scm "--image-type=iso9660"))))
+   (images-from-arguments
+    (if (eq? (plugin-mode) 'direct)
+        (plugin-positional)
+        (or (plugin-arg-list "variants") '())))))
+
+;; --- format ---
+
+(define (format-command)
+  (let ([arguments (append (plugin-positional)
+                           (or (plugin-arg-list "files") '())
+                           (if (plugin-flag? "check") '("--check") '()))])
+    (%run `("bash" ,(string-append (%tools-dir) "/doc-format.sh") ,@arguments))))
+
+;; --- structor ---
+
+(define %structor-marker-end "<!-- /structor -->")
+
+(define %structor-depth-regex
+  (make-regexp
+   "<!--[[:space:]]*structor:begin([[:space:]]+depth[[:space:]]*=[[:space:]]*([0-9]+))?[[:space:]]*-->"))
+
+(define (%structor-targets)
+  (let ([root (plugin-repo)])
+    (let walk ([dir root])
+      (let ([names (sort (filter (lambda (name)
+                                   (and (not (member name '("." "..")))
+                                        (not (member name
+                                                     '(".git" ".agents" "tmp")))))
+                               (or (scandir dir) '()))
+                         string<?)])
+        (fold-right
+         (lambda (name acc)
+           (let ([path (string-append dir "/" name)])
+             (cond
+              [(eq? 'directory (stat:type (lstat path)))
+               (append (walk path) acc)]
+              [(and (or (string=? name "AGENTS.md")
+                        (string=? name "README.md"))
+                    (file-exists? path))
+               (cons (substring path (string-length root)) acc)]
+              [else acc])))
+         '()
+         names)))))
+
+(define (%structor-skip? name)
+  (or (member name '("." ".." "AGENTS.md"))
+      (string-suffix? ".swp" name)))
+
+(define (%structor-git-visible-paths scope)
+  (%pipe->lines
+   (%shell-command
+    `("git" "-C" ,scope "ls-files" "--cached" "--others" "--exclude-standard"))
+   #:check? #t))
+
+(define (%structor-visible? rel visible)
+  (let ([prefix (string-append rel "/")])
+    (any (lambda (path)
+           (or (string=? path rel) (string-prefix? prefix path)))
+         visible)))
+
+(define (%structor-children dir visible rel-of)
+  (let* ([entries
+          (map (lambda (name)
+                 (cons (file-is-directory? (string-append dir "/" name)) name))
+               (sort (filter (lambda (name)
+                               (%structor-visible? (rel-of name) visible))
+                             (scandir dir (negate %structor-skip?)))
+                     string<?))]
+         [dirs (filter car entries)]
+         [files (filter (compose not car) entries)])
+    (append dirs files)))
+
+(define (%structor-render dir visible max-depth depth prefix rel-of)
+  (let* ([entries (%structor-children dir visible rel-of)]
+         [count (length entries)])
+    (let loop ([index 0] [lines '()])
+      (if (>= index count)
+          (reverse lines)
+          (let* ([entry (list-ref entries index)]
+                 [name (cdr entry)]
+                 [last? (= (+ index 1) count)]
+                 [line (string-append prefix
+                                      (if last? "└── " "├── ")
+                                      name
+                                      (if (car entry) "/" ""))]
+                 [children (if (and (car entry) (< (+ depth 1) max-depth))
+                               (%structor-render
+                                (string-append dir "/" name)
+                                visible max-depth (+ depth 1)
+                                (string-append prefix (if last? "    " "│   "))
+                                (lambda (n)
+                                  (rel-of (string-append name "/" n))))
+                               '())])
+            (loop (+ index 1)
+                  (append (reverse children) (cons line lines))))))))
+
+(define (%structor-root-label dir)
+  (let ([base (basename dir)])
+    (if (string=? base ".")
+        (basename (dirname dir))
+        base)))
+
+(define (%structor-tree dir visible depth)
+  (cons (string-append (%structor-root-label dir) "/")
+        (%structor-render dir visible depth 0 "" identity)))
+
+(define (%structor-parse-depth content)
+  (let loop ([lines (string-split content #\newline)])
+    (match lines
+      [() #f]
+      [(line . rest)
+       (let ([m (regexp-exec %structor-depth-regex (string-trim-both line))])
+         (if m
+             (let ([d (match:substring m 2)])
+               (and d (string->number d)))
+             (loop rest)))])))
+
+(define (%replace-structor-block content replacement)
+  (let loop ([lines (string-split content #\newline)]
+             [out '()]
+             [state 'normal]
+             [changed? #f])
+    (match lines
+      [()
+       (and changed? (string-join (reverse out) "\n"))]
+      [(line . rest)
+       (cond
+        [(and (eq? state 'normal)
+              (regexp-exec %structor-depth-regex (string-trim-both line)))
+         (loop rest (append (reverse replacement) out) 'in-block #t)]
+        [(and (eq? state 'in-block)
+              (string=? (string-trim-both line) %structor-marker-end))
+         (loop rest out 'normal changed?)]
+        [(eq? state 'normal)
+         (loop rest (cons line out) state changed?)]
+        [else
+         (loop rest out state changed?)])])))
+
+(define (run-structor targets depth dry?)
+  (for-each
+   (lambda (rel-path)
+     (let* ([file (string-append (plugin-repo) "/" rel-path)]
+            [dir (string-append (plugin-repo) "/" (dirname rel-path))])
+       (when (file-exists? file)
+         (let* ([content (call-with-input-file file get-string-all)]
+                [doc-depth (%structor-parse-depth content)]
+                [eff-depth (or doc-depth depth)]
+                [visible (%structor-git-visible-paths dir)])
+           (let* ([replacement
+                   (append
+                    (list (format #f "<!-- structor:begin depth=~a -->" eff-depth)
+                          ""
+                          "<!-- 此树形目录由 structor 自动生成，请勿手动编辑。 -->"
+                          ""
+                          "```")
+                    (%structor-tree dir visible eff-depth)
+                    (list "```" "" %structor-marker-end))]
+                  [new-content (%replace-structor-block content replacement)])
+             (if new-content
+                 (begin
+                   (format #t "[~a] ~a (scan=~a depth=~a~a)~%"
+                           (if dry? "DRY" "WRITE") rel-path
+                           (dirname rel-path) eff-depth
+                           (if doc-depth " ←doc" ""))
+                   (if dry?
+                       (display new-content)
+                       (%write-file-atomically
+                        file
+                        (lambda (port) (display new-content port)))))
+                 (format #t " 跳过 ~a（无 structor 标记）~%" rel-path)))))))
+   targets))
+
+(define (structor-command)
+  (let* ([depth-arg (plugin-arg "depth")]
+         [given-targets (if (eq? (plugin-mode) 'direct)
+                            (plugin-positional)
+                            (or (plugin-arg-list "targets") '()))]
+         [targets (if (null? given-targets)
+                      (%structor-targets)
+                      given-targets)]
+         [depth (or (and depth-arg (string->number depth-arg))
+                    (and=> (getenv "ORG_STRUCTOR_DEPTH") string->number)
+                    4)]
+         [dry? (or (plugin-dry-run?)
+                   (and=> (getenv "ORG_STRUCTOR_DRY")
+                          (negate string-null?)))])
+    (run-structor targets depth dry?)))
+
+;; --- resign ---
+
+(define %signature-email "brokenshine@noreply.codeberg.org")
+
+(define (%unsigned-commits range)
+  (filter-map
+   (lambda (line)
+     (and=> (string-match "^([0-9a-f]+) (N) \\[([^]]*)\\] (.*)$" line)
+            (lambda (m)
+              (and (string=? (match:substring m 3) %signature-email)
+                   (list (match:substring m 1) (match:substring m 4))))))
+   (%pipe->lines
+    (%shell-command
+     `("git" "log" "--pretty=format:%H %G? [%ae] %s" ,range)))))
+
+(define (%abnormal-signatures range)
+  (filter (cut string-match "^[0-9a-f]+ [EB]" <>)
+          (%pipe->lines
+           (%shell-command
+            `("git" "log" "--pretty=format:%H %G? [%ae] %s" ,range)))))
+
+(define (%resign-commits range)
+  (let* ([unsigned (%unsigned-commits range)]
+         [abnormal (%abnormal-signatures range)])
+    (cond
+     [(null? unsigned)
+      (format #t "未推送区间内没有待补签的提交")
+      (unless (null? abnormal)
+        (format #t "（另有 ~a 条 E/B 状态签名，仅报告不重签）"
+                (length abnormal)))
+      (format #t "~%")]
+     [else
+      (format #t "待补签 ~a 个提交（新→旧）：~%" (length unsigned))
+      (for-each (match-lambda
+                  [(hash message)
+                   (format #t "  ~a ~a~%" (substring hash 0 8) message)])
+                unsigned)
+      (for-each (lambda (line)
+                  (format (current-error-port) "  [E/B] ~a~%" line))
+                abnormal)
+      (let ([base (car (string-split range #\.))])
+        (format #t "rebase 补签中（失败时可用 git rebase --abort 回退）…~%")
+        (%run `("git" "rebase" "--exec"
+                "git commit --amend --no-edit -S"
+                "--onto" ,base ,base "HEAD"))
+        (format #t "[OK] 补签完成~%"))])))
+
+(define (resign-command)
+  (let ([base (or (plugin-arg "base")
+                  (and (pair? (plugin-positional))
+                       (car (plugin-positional))))])
+    (%resign-commits
+     (if base
+         (string-append base "..HEAD")
+         "origin/main..HEAD"))))
+
+;; --- secret-scan ---
+
+(define %secret-exts
+  '("*.conf" "*.toml" "*.yaml" "*.yml" "*.json" "*.ini" "*.cfg"
+    "*.gitconfig" "*.scm" "*.fish" "*.el" "*.env" "*.netrc" "*.properties"))
+
+(define %secret-exclude-dirs
+  '(".git" ".agents" "node_modules" "tmp"))
+
+(define %secret-patterns
+  '(("github-pat" . "ghp_[A-Za-z0-9]{36}")
+    ("github-oauth" . "gho_[A-Za-z0-9]{36}")
+    ("github-user" . "ghu_[A-Za-z0-9]{36}")
+    ("github-server" . "ghs_[A-Za-z0-9]{36}")
+    ("github-refresh" . "ghr_[A-Za-z0-9]{36}")
+    ("openai" . "sk-[A-Za-z0-9]{20,}")
+    ("anthropic" . "sk-ant-[A-Za-z0-9-]{20,}")
+    ("openrouter" . "sk-or-[A-Za-z0-9-]{20,}")
+    ("xai" . "xai-[A-Za-z0-9]{20,}")
+    ("google-api" . "AIza[A-Za-z0-9_-]{35}")
+    ("aws-access-key" . "AKIA[0-9A-Z]{16}")
+    ("gitlab" . "glpat-[A-Za-z0-9_-]{20,}")
+    ("slack" . "xox[bpars]-[A-Za-z0-9-]{10,}")
+    ("private-key" . "-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")
+    ("oauth-token" . "oauth_token[[:space:]]*[:=][[:space:]]*[\"']?[A-Za-z0-9_-]{16,}")
+    ("api-key" . "api[_-]key[[:space:]]*[:=][[:space:]]*[\"']?[A-Za-z0-9_-]{16,}")
+    ("access-token" . "access_token[[:space:]]*[:=][[:space:]]*[\"']?[A-Za-z0-9_-]{16,}")
+    ("password" . "password[[:space:]]*[:=][[:space:]]*[\"'][^\"']{8,}[\"']")))
+
+(define (%secret-grep-options flags)
+  (string-append
+   flags " "
+   (string-join
+    (append
+     (map (lambda (ext) (%shell-quote (string-append "--include=" ext)))
+          %secret-exts)
+     (map (lambda (dir) (%shell-quote (string-append "--exclude-dir=" dir)))
+          %secret-exclude-dirs))
+    " ")))
+
+(define (scan-secrets dir fail? extra-patterns)
+  (let ([patterns (append %secret-patterns
+                          (map (cut cons "user-pattern" <>)
+                               extra-patterns))]
+        [found 0])
+    (for-each
+     (match-lambda
+       [(name . pattern)
+        (for-each
+         (lambda (raw)
+           (match (string-match "^([^:]+):([0-9]+):(.*)$" raw)
+             [#f #f]
+             [m (let ([path (match:substring m 1)])
+                  (when (< (stat:size (stat path)) 1048576)
+                    (let ([content (match:substring m 3)])
+                      (format #t "[HINT] ~a:~a:~a:~a~%"
+                              path (match:substring m 2) name
+                              (if (> (string-length content) 80)
+                                  (substring content 0 80)
+                                  content))
+                      (set! found (+ found 1)))))]))
+         (%pipe->lines
+          (string-append (%secret-grep-options "grep -HrnIE")
+                         " -e " (%shell-quote pattern)
+                         " " (%shell-quote dir) " 2>/dev/null")))])
+     patterns)
+    (cond
+     [(zero? found)
+      (format #t "[OK] 未发现密钥~%")
+      #t]
+     [fail?
+      (plugin-fail "密钥扫描: 发现 ~a 处密钥" found)]
+     [else
+      (format #t "[WARN] 密钥扫描: 发现 ~a 处疑似密钥~%" found)
+      #t])))
+
+(define (secret-scan-command)
+  (let* ([positional (plugin-positional)]
+         [dir (or (plugin-arg "dir")
+                  (and (pair? positional) (car positional))
+                  "dotfiles/immutable")]
+         [extra (append (or (plugin-arg-words "patterns") '())
+                        (if (and (eq? (plugin-mode) 'direct)
+                                 (pair? positional))
+                            (cdr positional)
+                            '()))]
+         [fail? (not (string=?
+                      (or (getenv "GUIX_SECRET_SCAN_FAIL_ON_FIND") "1") "0"))])
+    (scan-secrets dir fail? extra)))
+
+;; --- maintenance ---
+
+(define (reuse-command)
+  (%run `("reuse" "annotate"
+          "--copyright" "BrokenShine <xchai404@gmail.com>"
+          "--license" "MIT"
+          "--skip-unrecognised" "--recursive"
+          "--year" ,(date->string (current-date) "~Y")
+          ".")))
+
+(define (%cache-directories root name)
+  (let walk ([dir root])
+    (let ([names (sort (filter (lambda (entry)
+                                 (and (not (member entry '("." "..")))
+                                      (not (string=? entry ".git"))))
+                               (or (scandir dir) '()))
+                       string<?)])
+      (fold-right
+       (lambda (entry acc)
+         (let ([path (string-append dir "/" entry)])
+           (cond
+            [(not (eq? 'directory (stat:type (lstat path)))) acc]
+            [(string=? entry name) (cons path acc)]
+            [else (append (walk path) acc)])))
+       '()
+       names))))
+
+(define (clean-artifacts-command)
+  (for-each
+   (match-lambda
+     [(target type)
+      (if (eq? type 'directory)
+          (for-each
+           (lambda (path)
+             (if (plugin-dry-run?)
+                 (format #t "\t[预演]\t移除 ~a~%" path)
+                 (begin
+                   (format #t "移除 ~a~%" path)
+                   (delete-tree path))))
+           (%cache-directories (plugin-repo) target))
+          (%run `("find" ,(plugin-repo) "-type" "f" "-name" ,target
+                  "-not" "-path" "*/.git/*"
+                  "-print" "-delete")))])
+   `(("__pycache__" directory)
+     ("*.elc" file)
+     ("*.o" file)
+     ("*.a" file)
+     ("*.so" file)
+     ("main.el" file)
+     ("org-roam.db" file))))
+
+;; --- 入口 ---
+
+(define (run-action action)
+  (case action
+    [(build-iso) (build-iso-command)]
+    [(format) (format-command)]
+    [(structor) (structor-command)]
+    [(resign) (resign-command)]
+    [(secret-scan) (secret-scan-command)]
+    [(reuse) (reuse-command)]
+    [(clean-artifacts) (clean-artifacts-command)]
+    [else (plugin-fail "未知动作: ~a" action)]))
+
+(define (scan-main plugin-dir)
+  (runtime-scan-init plugin-dir)
+  (emit-json (json-object (cons 'sections '()) (cons 'notices '()))))

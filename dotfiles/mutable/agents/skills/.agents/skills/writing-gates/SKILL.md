@@ -38,18 +38,18 @@ Ask what you actually want to happen, then pick the narrowest tool:
 
 | You want…                                                                              | Use                      | Blocking?          | Matches on                                                  |
 | -------------------------------------------------------------------------------------- | ------------------------ | ------------------ | ----------------------------------------------------------- |
-| A command never to run (`make deploy`, `kubectl delete`, `blue rebuild`)               | `frozen_commands`        | ✅ hard block      | **substring** of the command                                |
+| A command never to run (`make deploy`, `kubectl delete`, `guix-center rebuild`)               | `frozen_commands`        | ✅ hard block      | **substring** of the command                                |
 | A directory/file off-limits to write/edit (`infra/`, `migrations/`, `~/.config/`)      | `frozen_paths`           | ✅ hard block      | path **prefix** (relative to layer root) OR basename suffix |
 | A file _pattern_ off-limits (`*.pem`, `secrets/**`, `**/*.lock`)                       | `frozen_globs`           | ✅ hard block      | glob vs relative path (`/` present) or basename (no `/`)    |
-| A command that's fine but has a preferred form (`guix home reconfigure` → `blue home`) | `redirect_conventions`   | ❌ notify only     | substring                                                   |
+| A command that's fine but has a preferred form (`guix home reconfigure` → `guix-center home`) | `redirect_conventions`   | ❌ notify only     | substring                                                   |
 | To silently swap a tool (`npm`→`bun`, `yarn`→`pnpm`)                                   | `rewrite`                | ❌ mutates command | token at command-start, word-boundary                       |
-| "After editing files under X, remember Y" (`dotfiles/` → run `blue home`)              | `path_hints`             | ❌ notify only     | path prefix (relative to layer root)                        |
+| "After editing files under X, remember Y" (`dotfiles/` → run `guix-center home`)              | `path_hints`             | ❌ notify only     | path prefix (relative to layer root)                        |
 | Stop the built-in `npm→pnpm` / `pip→uv` swap for this repo                             | `builtin_rewrite: false` | —                  | —                                                           |
 
 ### Choosing well — rules of thumb
 
 - **Prefer the softest tool that is safe.** A hard block that fires on legitimate work trains people to delete the gate. Use `redirect_conventions`/`path_hints` for conventions, `frozen_*` only for genuinely dangerous or irreversible operations.
-- **`frozen_commands` is substring matching — use multi-word entries.** `"blue rebuild"` is safe; a bare single word like `"rm"` would also hit `confi`**`rm`**, `fo`**`rm`**. Single-token, word-boundary-sensitive rules (like `rm`) belong in the **code floor**, not config. If you need to block a one-word command, make the entry as specific as you can (`"deploy.sh"`, `"kubectl delete"`) and accept it is a substring.
+- **`frozen_commands` is substring matching — use multi-word entries.** `"guix-center rebuild"` is safe; a bare single word like `"rm"` would also hit `confi`**`rm`**, `fo`**`rm`**. Single-token, word-boundary-sensitive rules (like `rm`) belong in the **code floor**, not config. If you need to block a one-word command, make the entry as specific as you can (`"deploy.sh"`, `"kubectl delete"`) and accept it is a substring.
 - **`--dry-run` escapes `frozen_commands`** by design (verification stays possible). Don't rely on a frozen entry to block dry-run invocations.
 - **Paths: prefix vs suffix.** `tmp/` blocks anything under the layer's `tmp/`. `channel.lock` (no slash) blocks any path _ending_ in `channel.lock`. Use `frozen_globs` when you need `**`/`*` semantics.
 - **`rewrite` runs after the built-in swaps and overrides them per token**: setting `rewrite: {npm: bun}` makes `npm`→`bun` and suppresses the built-in `npm→pnpm`.
@@ -71,9 +71,9 @@ Ask what you actually want to happen, then pick the narrowest tool:
   "frozen_commands": ["make deploy", "kubectl delete"], // substring; hard block
   "frozen_paths": ["infra/", "~/.config/", "channel.lock"], // prefix or basename-suffix; hard block
   "frozen_globs": ["secrets/**", "*.pem"], // glob; hard block
-  "redirect_conventions": { "guix home reconfigure": "use blue home" }, // substring; notify
+  "redirect_conventions": { "guix home reconfigure": "use guix-center home" }, // substring; notify
   "rewrite": { "npm": "bun" }, // token→token at command start; mutates; overrides builtin
-  "path_hints": { "dotfiles/": "run `blue home` after editing" }, // prefix; notify
+  "path_hints": { "dotfiles/": "run `guix-center home` after editing" }, // prefix; notify
   "builtin_rewrite": true, // false ⇒ disable built-in npm→pnpm / pip→uv
   "human_only_actions": ["make deploy (pushes to prod)"], // docs for reviewer/skill
   "anchor_measurements": ["ci green", "git diff non-empty"], // docs: done-criteria
@@ -116,7 +116,7 @@ All fields are optional; omit what you don't need.
 ```
 
 **This repo (Guix-configs) — the live example at `.agents/anchors.json`:**
-blue/guix-system command bans, `tmp/` + `channel.lock` + `~/.config/`/`~/.local/` path bans, `guix home reconfigure`→`blue home` redirect, and `dotfiles/`/`source/` path hints. Read it as a worked reference.
+`guix-center`/guix-system command bans, `tmp/` + `channel.lock` + `~/.config/`/`~/.local/` path bans, the `guix home reconfigure`→`guix-center home` redirect, and the `dotfiles/` path hint. Read it as a worked reference.
 
 ## Checklist before you finish
 

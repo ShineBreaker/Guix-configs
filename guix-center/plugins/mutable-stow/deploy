@@ -2,20 +2,14 @@
 # SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 #
 # SPDX-License-Identifier: MIT
-"""mutable-stow deploy：把一个 stow 包部署进 $HOME。stdin 收 JSON 请求。"""
-import json
+"""mutable-stow deploy：对 stow 包执行 stow。插件模式读 stdin JSON，直接模式用 --direct。"""
 import sys
 
 import mutable_stow
 
 
 def main():
-    request = json.load(sys.stdin)
-    package = (request.get("args") or {}).get("package") or ""
-    if not package:
-        sys.stderr.write("mutable-stow deploy: 请求里没有 args.package\n")
-        return 2
-    return mutable_stow.stow(mutable_stow.repo_root(), package, remove=False)
+    return mutable_stow.action_entry("stow")
 
 
 if __name__ == "__main__":

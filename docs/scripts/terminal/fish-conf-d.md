@@ -3,7 +3,7 @@
 
 # fish conf.d — 启动初始化碎片
 
-`dotfiles/immutable/terminal/.config/fish/conf.d/*.fish` · immutable → `~/.config/fish/conf.d/`（改后须 `blue home`） · fish 每次启动按字母序加载全部碎片
+`dotfiles/immutable/terminal/.config/fish/conf.d/*.fish` · immutable → `~/.config/fish/conf.d/`（改后须 `guix-center home`） · fish 每次启动按字母序加载全部碎片
 
 **数字前缀是唯一的排序契约**——fish 本身只按文件名字母序加载，前缀是人为约定的执行顺序，改名即改序。
 

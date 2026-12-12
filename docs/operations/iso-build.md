@@ -2,7 +2,7 @@
 
 # 构建 Live 救援镜像
 
-两个变体是独立的 Guix System 声明：[桌面](../../iso/live-iso-desktop.scm)、[最小系统](../../iso/live-iso-minimal.scm)。它们以 `make-installation-os` 为基底，共用 `channel.lock`，不参与主机 System 或 Home 的装配。修改这里的文件即可，不需要 Guix Center、Org 或 tangle。
+两个变体是独立的 Guix System 声明：[桌面](../../iso/live-iso-desktop.scm)、[最小系统](../../iso/live-iso-minimal.scm)。它们以 `make-installation-os` 为基底，共用 `channel.lock`，不参与主机 System 或 Home 的装配。修改这里的文件即可，不需要 Org 或 tangle。
 
 | 变体 | 启动后 |
 | --- | --- |
@@ -12,14 +12,14 @@
 在仓库根运行：
 
 ```sh
-blue --dry-run build-iso            # 只列两个变体的输入、输出与锁
-blue build-iso desktop              # 也可指定 minimal；不传参数构建两种
-# 没有 blue 时，从同一份锁调用相同助手，无需 root：
-guix time-machine -C channel.lock -- repl -- tools/build-image.scm \
-  dist/rescue-minimal.iso iso/live-iso-minimal.scm --image-type=iso9660
+guix-center repo-tools build-iso                    # 不传变体时依次构建 desktop 与 minimal
+guix-center repo-tools build-iso variants=minimal   # 也可只指定 desktop 或 minimal
+guix-center repo-tools build-iso dry=1              # 只打印将执行的命令
+# 没有 guix-center 时直接跑插件动作脚本，同一份锁、无需 root：
+guix-center/plugins/repo-tools/build-iso --direct minimal
 ```
 
-blue 按 desktop、minimal 顺序去重，未知变体报错。产物为 `dist/jeans-<variant>-<YYYYMMDD>.<system>.iso`，如 `jeans-minimal-20261206.x86_64-linux.iso`。助手只在成功获得镜像文件后创建目的目录、拷贝产物。用虚拟机分别从镜像启动，检查桌面或安装器、网络与救援 TTY；只看到文件或成功求值并不能证明能启动。
+插件按 desktop、minimal 顺序去重，未知变体报错。产物为 `dist/jeans-<variant>-<YYYYMMDD>.<system>.iso`，如 `jeans-minimal-20261206.x86_64-linux.iso`。助手只在成功获得镜像文件后创建目的目录、拷贝产物。用虚拟机分别从镜像启动，检查桌面或安装器、网络与救援 TTY；只看到文件或成功求值并不能证明能启动。
 
 ## 带什么，不带什么
 
@@ -31,4 +31,4 @@ blue 按 desktop、minimal 顺序去重，未知变体报错。产物为 `dist/j
 - 服务列表用 `append` 合并，避免将整个列表当作单个服务。真实构建或启动才能验证服务依赖和引导。
 - 配置中列出的相对路径相对于 `iso/`；`tools/build-image.scm` 要在 Guix 的 `repl --` 中运行，不用裸 Guile。
 
-相关：[镜像落地助手](../scripts/repo/blue-helpers.md)、[救援与挂载](rescue-chroot.md)、[无图形部署](emergency-blue.md)。
+相关：[镜像落地助手](../scripts/repo/build-image.md)、[救援与挂载](rescue-chroot.md)、[无图形部署](emergency-apply.md)。

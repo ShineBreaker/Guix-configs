@@ -13,11 +13,11 @@
               #:select (steam)))
 
 ;; blue 运行时
-;; 换用 guile-3.0-latest 并关闭测试，匹配编译缓存的字节码版本。
+;; 供 jeans 频道仓库的 blueprint.scm 使用；换用 guile-3.0-latest 并关闭测试，匹配编译缓存的字节码版本。
 (define blue-fix
   (package
     (inherit blue)
-    ;; 默认 3.0.9 加载 3.0.11 缓存报 incompatible bytecode version；3.0.11 的 fork 前 finalizer 线程问题不影响本仓库无 fork 用法
+    ;; 默认 3.0.9 加载 3.0.11 缓存报 incompatible bytecode version；3.0.11 有 fork 前 finalizer 线程问题，使用方 jeans 仓库需自行留意
     (inputs (modify-inputs (package-inputs blue)
               (replace "guile" guile-3.0-latest)))
     (arguments

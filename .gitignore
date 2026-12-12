@@ -13,7 +13,6 @@ dotfiles/mutable/tools/secrets/.local/share/secrets-decrypted/
 **/.local/share/secrets-decrypted/
 
 # 工具生成的文件夹
-.blue-store
 __pycache__
 tmp
 tmp/

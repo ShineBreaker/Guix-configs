@@ -34,7 +34,7 @@ usage() {
   -a, --apply   执行迁移：旧目录并入 XDG 目标，被替换或丢弃的条目移入备份目录
   -h, --help    显示本帮助
 
-依赖 xdg-basedir-env-vars 已生效（blue home 后重新登录）。
+依赖 xdg-basedir-env-vars 已生效（./apply.scm home 后重新登录）。
 EOF
 }
 
@@ -126,7 +126,7 @@ check_var() {
   local var=$1 want=$2 got
   got=$(printenv "$var" || true)
   if [ -z "$got" ]; then
-    warn "$var 未设置，应用会继续写回 \$HOME（先 blue home 并重新登录）"
+    warn "$var 未设置，应用会继续写回 \$HOME（先 ./apply.scm home 并重新登录）"
   elif [ "$got" != "$want" ]; then
     warn "$var=$got 与迁移目标 $want 不一致，按迁移目标执行"
   fi

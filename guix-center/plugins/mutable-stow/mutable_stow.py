@@ -16,10 +16,13 @@
   分别记为 linked / broken / conflicted / missing。
 """
 
+import json
 import os
 import re
 import subprocess
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 MARKER_PACKAGE = ".stow-package"
 MARKER_FOLDING = ".stow-folding"
@@ -55,13 +58,55 @@ MARKER_IN_PATH = re.compile(r"\.stow-(folding|package)$")
 META_NAMES = {".git"}
 
 
+def derived_repo():
+    """插件目录位于 <仓库根>/guix-center/plugins/<id>，向上三级即仓库根。"""
+    return os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+
+
 def repo_root():
-    """配置仓库根：协议用 GUI_CENTER_REPO 传进来。"""
-    root = os.environ.get("GUI_CENTER_REPO", "")
-    if not root:
-        sys.stderr.write("mutable-stow: 缺少 GUI_CENTER_REPO\n")
-        sys.exit(2)
-    return root
+    """配置仓库根：协议用 GUI_CENTER_REPO 传进来，缺省从插件目录推导。"""
+    return os.environ.get("GUI_CENTER_REPO", "") or derived_repo()
+
+
+def parse_direct_args(argv):
+    """直接模式：--repo=PATH 可选，其余参数为扁平的 key=value。"""
+    repo = ""
+    args = {}
+    rest = [token for token in argv if token != "--direct"]
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token == "--repo":
+            index += 1
+            if index >= len(rest):
+                raise ValueError("--repo 缺少路径")
+            repo = rest[index]
+        elif token.startswith("--repo="):
+            repo = token[len("--repo="):]
+        elif "=" in token and not token.startswith("--"):
+            key, value = token.split("=", 1)
+            args[key] = value
+        else:
+            raise ValueError("直接模式参数须为 key=value：%s" % token)
+        index += 1
+    return repo or derived_repo(), args
+
+
+def request():
+    """解析一次动作调用，返回 (仓库根, 参数字典)。
+
+    命令行出现 --direct 即直接模式，参数按 key=value 解析；否则是插件模式，
+    从 stdin 读 JSON。不用「有没有参数」猜模式：插件模式无参时 stdin 仍有 JSON。
+    """
+    argv = sys.argv[1:]
+    if "--direct" in argv:
+        return parse_direct_args(argv)
+    payload = json.load(sys.stdin)
+    args = payload.get("args") or {}
+    repo = (os.environ.get("GUI_CENTER_REPO", "")
+            or payload.get("repo")
+            or derived_repo())
+    return repo, {str(key): str(value) for key, value in args.items()}
 
 
 def stow_root(repo):
@@ -333,14 +378,25 @@ def stow_location(root, package):
     return root, package
 
 
-def stow(repo, package, remove):
-    """调 stow 部署或撤出：先干跑，再真跑；返回退出码。"""
+STOW_FLAGS = {
+    "stow": [],
+    "delete": ["--delete"],
+    "restow": ["--restow"],
+    "adopt": ["--adopt"],
+}
+
+
+def stow(repo, package, mode="stow"):
+    """调 stow 部署、重建、收养或撤出；先干跑，再真跑；返回退出码。"""
     root = stow_root(repo)
     home = os.environ.get("HOME", "")
     binary = stow_binary()
     if not binary:
         sys.stderr.write("mutable-stow: PATH 中没有 stow\n")
         return 1
+    if mode not in STOW_FLAGS:
+        sys.stderr.write("mutable-stow: 未知模式：%s\n" % mode)
+        return 2
     dir_, name = stow_location(root, package)
     pkg_dir = os.path.join(dir_, name)
     if not os.path.isdir(pkg_dir):
@@ -351,8 +407,7 @@ def stow(repo, package, remove):
     if not folding:
         argv.append("--no-folding")
     argv += ["--dir=" + dir_, "--target=" + home]
-    if remove:
-        argv.append("--delete")
+    argv += STOW_FLAGS[mode]
     argv.append(name)
     dry = subprocess.run(
         [binary, "--no", "--verbose"] + argv,
@@ -366,3 +421,37 @@ def stow(repo, package, remove):
     sys.stdout.write(real.stdout)
     sys.stderr.write(real.stderr)
     return real.returncode
+
+
+def run_action(repo, mode, package):
+    """执行一次部署类动作；package=all 枚举全部包，逐个执行、遇错即停。"""
+    root = stow_root(repo)
+    if not os.path.isdir(root):
+        sys.stderr.write("mutable-stow: stow 源目录不存在：%s\n" % root)
+        return 1
+    if package == "all":
+        packages = [name for name, _group, _path in discover(root)]
+        if not packages:
+            sys.stderr.write("mutable-stow: dotfiles/mutable 下没有可用包：%s\n" % root)
+            return 1
+        sys.stdout.write("stow-all: 共 %d 个包，模式=%s\n" % (len(packages), mode))
+        for name in packages:
+            code = stow(repo, name, mode)
+            if code:
+                return code
+        return 0
+    return stow(repo, package, mode)
+
+
+def action_entry(mode):
+    """动作入口：解析请求、取 package、执行；返回进程退出码。"""
+    try:
+        repo, args = request()
+    except ValueError as exc:
+        sys.stderr.write("mutable-stow: %s\n" % exc)
+        return 2
+    package = args.get("package", "")
+    if not package:
+        sys.stderr.write("mutable-stow: 请求里没有 package 参数\n")
+        return 2
+    return run_action(repo, mode, package)

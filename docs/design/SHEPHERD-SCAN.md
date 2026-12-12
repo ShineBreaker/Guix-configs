@@ -172,7 +172,7 @@
 2. **环境变量**：11 个 L 类用 `#$#~(environ)` 继承运行时环境。S4 目标形状没有环境变量 keyword；显式枚举会漏（`DBUS_SESSION_BUS_ADDRESS`、`XDG_RUNTIME_DIR`、`DISPLAY`、`WAYLAND_DISPLAY`、`XDG_STATE_HOME` 等），保留 lambda 包装又违背“start 只剩构造函数”。这是 G4 开工前必须定的规则。
 3. **日志字面量**：S4 允许写死 `/home/brokenshine`，11 个动态日志要逐个确认没有其他用户/多机场景；本仓库是多机档案（W26 机器档案），日志路径写死用户名是否可接受需协调者确认。
 4. **`%repo-file` 尚不存在**：目标形状使用 `(local-file (%repo-file "files/scripts/x"))`，但当前仓库没有 `%repo-file`/`%repo-root`，脚本路径都是词法相对路径（`../../tmp/…`、`../../dotfiles/…`）。G4 开工前需要先有 S4 的路径助手，或在本卡里定义临时替代。
-5. **`tmp/` 是 tangle 产物**：`tmp/nftables-reconcile`、`tmp/mihomo-run`、`tmp/clipsync.scm`、`tmp/logind-lock-bridge.scm` 都由 `source/config.org` tangle 而来。把脚本移到 `files/scripts/` 必须同步改 org 源（G4c）或由 G4 变换器写回 org，否则下次 `blue build` 会覆盖/分叉。
+5. **`tmp/` 是 tangle 产物**：`tmp/nftables-reconcile`、`tmp/mihomo-run`、`tmp/clipsync.scm`、`tmp/logind-lock-bridge.scm` 都由 `source/config.org` tangle 而来。把脚本移到 `files/scripts/` 必须同步改 org 源（G4c）或由 G4 变换器写回 org，否则下次从 org 重建会覆盖/分叉。
 6. **共享脚本**：`switch-script`（hardware.scm:92）同时用于 `ppd-profile-init` 的 start 和 udev `RUN+=`；`nft-reconcile-script` 与 `mihomo-run-script` 由 `render-script` 生成并只被 shepherd 使用。外置规则要区分“只给 shepherd 用”和“还给 udev/其他消费者用”。
 7. **构建期求值**：`(spec->pkg "bees")`、`(spec->pkg "smartmontools")` 在构建期解析包；脚本外置后不能把 `spec->pkg` 原样带进运行时脚本，必须插值成 store 路径或作为 argv。mihomo 的 age 密钥与加密订阅同理，`local-file` 依赖不能丢。
 

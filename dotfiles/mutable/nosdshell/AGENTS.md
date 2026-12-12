@@ -9,11 +9,11 @@
 - **首次纳管**：`$HOME` 侧现有实体文件会与软链冲突，先整体让位再部署：
   ```sh
   mv ~/.config/nosdshell ~/.config/nosdshell.pre-stow
-  blue stow nosdshell
+  guix-center mutable-stow deploy package=nosdshell
   ```
   部署后 `~/.config/nosdshell` 是指向本包的软链；运行期状态（`colors.json`、`plugins.json`、`plugins/`、`colorschemes/`）由壳层重新生成，无需从 `.pre-stow` 搬回。
-- **生效方式**：保存即生效，无需 `blue home`。折叠目录下程序写出的文件由同目录 `.gitignore` 挡在 Git 之外。
-- **删除注意事项**：`~/.config/nosdshell` 是目录软链，`rm -rf` 会穿透删除仓库内容；需要变更挂载形态时用 `blue stow --delete nosdshell`。
+- **生效方式**：保存即生效，无需 `guix-center home`。折叠目录下程序写出的文件由同目录 `.gitignore` 挡在 Git 之外。
+- **删除注意事项**：`~/.config/nosdshell` 是目录软链，`rm -rf` 会穿透删除仓库内容；需要变更挂载形态时用 `guix-center mutable-stow retract package=nosdshell`。
 
 ## 纳管文件
 

@@ -3,7 +3,7 @@
 
 # fish 自定义函数速查 — 构建派发、桌面动作、Git 签名与 Java 学习工具
 
-`dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `blue home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jdk`/`jbuild`/`jrun` 三个）
+`dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `guix-center home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jdk`/`jbuild`/`jrun` 三个）
 
 本篇覆盖 `functions/` 下的日常小函数。`denv`（1575 行、9 个 provider、6 个子命令）自成子系统，不并入本篇，见 [denv.md](denv.md)。
 
@@ -25,7 +25,7 @@
 run: 当前目录下未找到 maak.scm / blueprint.scm / justfile
 ```
 
-探测顺序是契约而非实现细节：本仓库根目录有 `blueprint.scm`，故 `run rebuild` 等价 `blue rebuild`。补全 `completions/run.fish` 的 `__run_complete` **复用同一套探测顺序**，按命中项转发 `complete -C "<cmd> <args>"` 让 fish 按目标命令补全——改探测顺序必须同步改补全。
+探测顺序是契约而非实现细节：目录下有 `blueprint.scm` 时 `run rebuild` 等价 `blue rebuild`（同机的 jeans 频道仓库即如此）。补全 `completions/run.fish` 的 `__run_complete` **复用同一套探测顺序**，按命中项转发 `complete -C "<cmd> <args>"` 让 fish 按目标命令补全——改探测顺序必须同步改补全。
 
 ### retry
 

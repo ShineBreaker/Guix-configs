@@ -3,7 +3,7 @@ exec guile --no-auto-compile -e main -s "$0" "$@"
 !#
 
 ;; 部署入口
-;; 系统和 Home 的兜底入口，blue 的部署与频道刷新一律委派本脚本；容错原语集中在下方原语区
+;; 系统和 Home 的兜底入口；没有 guix-center 或它出故障时的部署与频道刷新入口；容错原语集中在下方原语区
 (use-modules (ice-9 ftw) (ice-9 match) (ice-9 popen) (ice-9 rdelim) (ice-9 regex) (ice-9 textual-ports) (srfi srfi-1))
 
 ;; 系统标志

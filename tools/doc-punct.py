@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""doc-punct.py — 中文技术文档标点规范化（blue format 的后端）。
+"""doc-punct.py — 中文技术文档标点规范化（guix-center repo-tools format 的后端）。
 
 用法、规则清单与设计理由：docs/scripts/repo/doc-punct.md
 """

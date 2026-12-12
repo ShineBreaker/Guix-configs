@@ -3,7 +3,7 @@
 
 # gate-core.sh 与 anchors-lib.sh — agent 工具调用的判定核与规则源
 
-`dotfiles/immutable/agents/.agents/{gate-core.sh,anchors-lib.sh}` · immutable → `~/.agents/`（改后须 `blue home`）· 调用方：zcode 的 `~/.zcode/hooks/{bash,edit}-gate.sh` 与 DSH 应用自带的 agent 扩展（源码由各自应用管理，不在仓库内）
+`dotfiles/immutable/agents/.agents/{gate-core.sh,anchors-lib.sh}` · immutable → `~/.agents/`（改后须 `guix-center home`）· 调用方：zcode 的 `~/.zcode/hooks/{bash,edit}-gate.sh` 与 DSH 应用自带的 agent 扩展（源码由各自应用管理，不在仓库内）
 
 判定核是三端共享的唯一真相源：CLI、行协议、环境变量与安全不变量全部定义在 `gate-core.sh`，适配器只做协议转换。`anchors-lib.sh` 只做「读 + 合并」，不含任何判定语义。**改匹配逻辑前先通读 §设计决策与不变量**——每条不变量在实现处都有一行注释指回该节。
 
@@ -97,7 +97,7 @@ stdout 行协议每行一条 `TYPE<TAB>payload`，payload 内的换行由 `emit`
 
 **6. 明确放弃的极端 case，不要「修复」。** `$(printf %s su)do` 这类运行时才存在的命令替换拼接，以及解释器代码内部的动态拼接（`os.system("sudo …")`），追进去就等于全文子串匹配、误报无界，属对抗性构造而非 agent 自然行为。大小写 `SUDO` 不命中（冻结词按 anchors 原文匹配）。冻结词不在命令位置时不拦，如 `watch sudo x`。`zsh`/`fish` 不在再执行通道名单内，`zsh -c 'sudo x'` 不拦——扩充名单须先评估通道误报面。
 
-**7. 预演与无破坏形态豁免是片段级的。** 只剔除纯看不动的形态：「首词是 `blue` 且片段含 `--dry-run`」「首词是 `just` 且片段含非空 `dry=`」「`git clean` 带 `-n`/`--dry-run`」「`git restore` 只动索引（`--staged`/`-S`，且不同时带 `--worktree`/`-W`）」，其余片段照常检查：`blue --dry-run rebuild; sudo x` 的 sudo 片段不被连带豁免；`sudo … --dry-run` 不豁免（首词不是 blue/just）；`just dry= rebuild`（空值）不豁免；`git restore --staged --worktree .` 仍拦（同时改了工作区）。
+**7. 预演与无破坏形态豁免是片段级的。** 只剔除纯看不动的形态：「首词是 `blue` 且片段含 `--dry-run`」「首词是 `just` 且片段含非空 `dry=`」「首词是 `guix-center` 且片段含 `--dry-run`」「首词是 `apply.scm` 且片段含 `--print`」「`git clean` 带 `-n`/`--dry-run`」「`git restore` 只动索引（`--staged`/`-S`，且不同时带 `--worktree`/`-W`）」，其余片段照常检查：`blue --dry-run rebuild; sudo x` 的 sudo 片段不被连带豁免；`sudo … --dry-run` 不豁免（首词不是 blue/just）；`just dry= rebuild`（空值）不豁免；`git restore --staged --worktree .` 仍拦（同时改了工作区）。
 
 **8. 白名单在全部硬拦截之后，且只对单条命令生效。** `check_readonly_whitelist` 位于链尾，不构成绕过；命令文本含 `;`、`&`、`|`、反引号、`$(` 或**真正的输出重定向**（正则 `(^|[^0-9&])>`）时整个白名单跳过，`echo x > /etc/hosts` 因此不再拿到 `AUTO_ALLOW`（`2>`、`&>` 这类 fd 重定向不算）。白名单按首词 basename 匹配，`git` 仅在命令里不含写操作子命令时放行，`guix` 仅放行 `describe`/`show`/`search`/`hash`/`lint`/`size`/`graph`/`weather`。`env` 只在后续词全为 `NAME=VALUE` 赋值或选项时放行——`env rm -rf /` 是执行包装器，不是只读查看。
 

@@ -29,6 +29,6 @@ desktop/
 
 ## 修改与生效
 
-- **通用**：改源后须 `blue home` 重建（部署进 Store 只读副本）。
+- **通用**：改源后须 `guix-center home` 重建（部署进 Store 只读副本）。
 - **Niri 支持热重载**：`niri msg action load-config-file`，改完即时验证，无需重启会话。
-- **其余走重启**：portal 偏好在进程启动时读取，改动随 `blue home` 部署，重启对应组件或重新登录才生效。
+- **其余走重启**：portal 偏好在进程启动时读取，改动随 `guix-center home` 部署，重启对应组件或重新登录才生效。

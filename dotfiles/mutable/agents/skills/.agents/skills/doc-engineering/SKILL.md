@@ -159,7 +159,7 @@ asking for a **功能说明 (function spec)**, not "缩 30% 保持同等结构".
    belongs in git history, not the function spec)
 5. **§X 编号保留** — agents and humans alike cite "§9.4.5" as a fixed
    phrase; renumbering breaks every cross-reference
-6. **行号锚点 (blueprint.scm:1280) → 章节引用 (blueprint.scm §8.5)** —
+6. **行号锚点 (`foo.scm:1280`) → 章节引用 (`foo.scm §8.5`)** —
    line numbers drift, section anchors don't
 7. **代码块 ≤ 30 行** — full code lives in the source file; the doc only
    shows syntax, command, or a tiny pattern, with a pointer
@@ -331,7 +331,7 @@ find <config-dir> -name "<name>.*"
 
 | 位置 | 典型死写法 |
 | --- | --- |
-| 功能表 / 命令清单表 | 「`blue update` \| 刷新频道锁；有门禁校验，失败会自己回滚」——门禁脚本已删，描述还在 |
+| 功能表 / 命令清单表 | 「`guix-center update` \| 刷新频道锁；有门禁校验，失败会自己回滚」——门禁脚本已删，描述还在 |
 | 架构图 / 调用链 | 三层调用链里有一层已删，仍按三层画 |
 | 故障排查表 / 恢复步骤 | 教用户重建一个已不存在的 wrapper |
 | 机制说明段落 | 解释某个已删拦截层的分发规则（“首参为 X 时转给 Y”） |

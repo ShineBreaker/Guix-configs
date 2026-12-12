@@ -3,7 +3,7 @@
 
 # 换机数据迁移 — 什么必须搬、怎么搬
 
-系统层由 `blue init`/`blue rebuild` 复刻，用户态由 `blue home`/`blue stow-all` 复刻。**剩下的都不在配置里**：密钥、登录态、唯一副本数据。本文把它们分成三类，给每条可执行命令。
+系统层由 `./apply.scm init`/`guix-center rebuild` 复刻，用户态由 `guix-center home` 与 `guix-center mutable-stow deploy package=all` 复刻。**剩下的都不在配置里**：密钥、登录态、唯一副本数据。本文把它们分成三类，给每条可执行命令。
 
 配套：[`machine-provision.md`](machine-provision.md)（从裸盘到可登录）、[`../systems/secrets.md`](../systems/secrets.md)（密文管理）。
 
@@ -40,7 +40,7 @@ git -C ~/Documents/Org push -u origin main
 # 旧机（会提示设置口令；口令与文件分开保存）
 secrets export-keyring ~/keyring-$(hostname -s).tar.age
 
-# 新机（先 blue stow tools/secrets，再导入）
+# 新机（先 guix-center mutable-stow deploy package=tools/secrets，再导入）
 secrets import-keyring ~/keyring-<host>.tar.age
 secrets list                      # 验证 age 公钥就位
 secrets decrypt oo7-keyring >/dev/null && echo "私钥可用"
