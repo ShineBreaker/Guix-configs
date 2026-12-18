@@ -6,7 +6,8 @@
 
 (use-modules (ice-9 match)
              (gnu system file-systems)
-             (gnu system mapped-devices))
+             (gnu system mapped-devices)
+             (jeans services secure-boot))
 
 ;; LUKS 映射设备
 ;; 把加密分区映射为 Btrfs 底层设备
@@ -14,7 +15,7 @@
   (list (mapped-device
           (source (uuid %luks-uuid))
           (target %luks-mapper)
-          (type luks-device-mapping))))
+          (type clevis-luks-device-mapping))))
 
 ;; tmpfs 文件系统
 ;; 根目录与 /var/lock 使用内存文件系统

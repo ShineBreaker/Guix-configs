@@ -44,4 +44,8 @@
                                       "wget"
                                       "xwayland-satellite"
                                       "yazi"
-                                      "zip")) %base-packages))
+                                      "zip"
+                                      "clevis"
+                                      "sbctl"
+                                      "tpm2-tools"
+                                      "chrony")) %base-packages))
