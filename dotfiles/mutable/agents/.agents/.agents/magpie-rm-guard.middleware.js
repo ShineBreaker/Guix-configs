@@ -1,0 +1,1 @@
+../magpie-rm-guard.middleware.js
