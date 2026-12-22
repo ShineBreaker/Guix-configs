@@ -74,6 +74,12 @@
       "skillPath": "skills/soultavern/SKILL.md",
       "computedHash": "40cf692926d3fab006eb04d9ca86302aa6a65dee02ded8ba62aad2db1dbd873d"
     },
+    "stringers": {
+      "source": "komako-workshop/stringers",
+      "sourceType": "github",
+      "skillPath": "skills/stringers/SKILL.md",
+      "computedHash": "f3c54618de5ea99a541830af0568e2cc4ecefe3e13fd1e3ad6783b03d17eec8f"
+    },
     "style-anchor-fusion": {
       "source": "foreverse-app/character-card-skills",
       "sourceType": "github",
