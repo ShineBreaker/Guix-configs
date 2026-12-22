@@ -29,6 +29,7 @@ mutable/
 │   ├── .stow-local-ignore
 │   └── .stow-package
 ├── agents/
+│   ├── .agents/
 │   ├── pi/
 │   └── skills/
 ├── emacs/
