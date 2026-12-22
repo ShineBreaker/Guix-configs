@@ -124,7 +124,7 @@
    ;; elogind 的电源键与合盖 lock 动作只发 login1 的 Session.Lock 信号，不拉起锁屏程序，nosdshell 自己也不订阅，硬件按键因此无人响应。本脚本用gdbus monitor 订阅 Session.Lock() 与 Manager.PrepareForSleep(true)，唤醒的 false 不匹配；命中后调 nosdshell ipc call lockScreen lock。两个命令按名查找，退出后由 Shepherd respawn 重试。
    (simple-service 'logind-lock-bridge-service home-shepherd-service-type
                    (list (shepherd-service (provision (list 'logind-lock-bridge))
-                                           (requirement '(dbus graphical-session))
+                                           (requirement '(dbus))
                                            (documentation
                                             "Bridge logind Lock/PrepareForSleep signals to nosdshell lock.")
                                            (start (session-start #~(make-forkexec-constructor
@@ -165,10 +165,10 @@
                                             #$(local-file
                                                "../../files/scripts/kb-backup")
                                             #$(file-append git "/bin/git")))))
-   ;; Emacs daemon：--fg-daemon 常驻，插件与辅助 CLI 收进 home-emacs profile；排到 graphical-session 之后启动，daemon 才能继承 WAYLAND_DISPLAY 开 GUI frame。
+   ;; Emacs daemon：--fg-daemon 常驻，插件与辅助 CLI 收进 home-emacs profile；图形 frame 由客户端环境提供，daemon 只需 D-Bus。
    (service home-emacs-service-type
             (home-emacs-configuration (emacs emacs-next-pgtk)
-                                      (shepherd-requirement '(dbus graphical-session))
+                                      (shepherd-requirement '(dbus))
                                       (packages (specifications->manifest '("emacs-expreg"
                                                                             "emacs-dashboard"
                                                                             "emacs-nerd-icons"
@@ -246,10 +246,10 @@
                                                                             "emacs-treemacs"
                                                                             "emacs-treemacs-nerd-icons"
                                                                             "emacs-colorful-mode")))))
-   ;; DeepSeek Harness Web 服务：随图形会话启动 dsh web（127.0.0.1:3080，信任尾网主机名），异常退出由 Shepherd 重启。
+   ;; DeepSeek Harness Web 服务：作为普通用户服务启动 dsh web（127.0.0.1:3080，信任尾网主机名），异常退出由 Shepherd 重启。
    (simple-service 'dsh-web-service home-shepherd-service-type
                    (list (shepherd-service (provision (list 'dsh-web))
-                                           (requirement '(dbus graphical-session))
+                                           (requirement '(dbus))
                                            (documentation
                                             "DeepSeek Harness Web server on 127.0.0.1:3080.")
                                            (start (session-start #~(make-forkexec-constructor

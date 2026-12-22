@@ -20,6 +20,7 @@
              (jeans home services desktop)
              (jeans home services hardware)
              (jeans home services tools)
+             (rosenthal home services desktop)
              (jeans packages desktop)
              (rosenthal services desktop)
              (rosenthal utils packages))
@@ -42,6 +43,8 @@
                                            (clipboard? #t)))
 
         (service home-nosdshell-service-type)
+
+        (service home-network-manager-applet-service-type)
 
         (service home-opentabletdriver-service-type)
 
