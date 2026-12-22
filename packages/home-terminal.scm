@@ -17,10 +17,11 @@
                               "fd"
                               "file"
                               "fzf"
-                              "herdr-bin"
                               "just"
                               "lolcat"
                               "ripgrep"
                               "starship"
                               "tree"
-                              "zoxide")))
+                              "zoxide"
+                              "herdr-app-bin"
+                              "herdr-core-bin")))
