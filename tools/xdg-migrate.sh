@@ -81,11 +81,16 @@ backup() {
 migrate() {
   local src=$1 dst=$2
   exists "$src" || return 0
-  # 源是指向同一目标的软链时只清理链接，避免把目标拷贝进自身。
+  # 源是指向目标的软链时只清理链接，避免复制或移动目标自身；目标为软链时按其解析结果比较
   if [ -L "$src" ] && exists "$dst" && [ "$(readlink -f "$src")" = "$(readlink -f "$dst")" ]; then
     report "清理" "$src" "已是指向 ${dst#"$HOME"/} 的软链"
     if [ "$MODE" = apply ]; then backup "$src"; fi
     return 0
+  fi
+  # 目标为指向源的软链时先清理目标，再迁移源；保留原指向关系会覆盖源内容
+  if [ -L "$dst" ] && exists "$src" && [ "$(readlink -f "$dst")" = "$(readlink -f "$src")" ]; then
+    report "清理" "$dst" "已是指向源目录的软链"
+    if [ "$MODE" = apply ]; then backup "$dst"; fi
   fi
   if is_empty_dir "$src"; then
     report "丢弃" "$src" "空目录"
@@ -110,14 +115,26 @@ migrate() {
   fi
 }
 
-# 只补目标缺失的文件，不覆盖 XDG 侧已有内容；随后把源移入备份。
+# 只补目标缺失的顶层条目，不覆盖 XDG 侧已有内容；同名目录按内容合并，随后把源移入备份。
 merge_missing() {
   local src=$1 dst=$2
   exists "$src" || return 0
   report "并入" "$src" "$dst（只补缺）"
   if [ "$MODE" = apply ]; then
     mkdir -p "$dst"
-    cp -a -n -- "$src/." "$dst/"
+    local entry base target
+    for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+      [ -e "$entry" ] || [ -L "$entry" ] || continue
+      base=${entry##*/}
+      target=$dst/$base
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        if [ -d "$entry" ] && [ ! -L "$entry" ] && [ -d "$target" ] && [ ! -L "$target" ]; then
+          cp -a -n -- "$entry/." "$target/"
+        fi
+      else
+        cp -a -n -- "$entry" "$target"
+      fi
+    done
     backup "$src"
   fi
 }

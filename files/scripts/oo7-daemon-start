@@ -71,8 +71,12 @@
 
 (define (secrets-output . args)
   (if (access? secrets-binary X_OK)
-      (let ([output (cdr (apply run-capture secrets-binary args))])
-        (string-trim-right output #\newline))
+      (let* ([result (apply run-capture secrets-binary args)]
+             [status (car result)]
+             [output (cdr result)])
+        (if (zero? status)
+            (string-trim-right output #\newline)
+            ""))
       ""))
 
 (define (read-keyring-password)
@@ -84,7 +88,8 @@
 
 (define (run-daemon)
   (let* ([password (read-keyring-password)]
-         [pid (spawn-daemon password #t)])
+         [login? (not (string-null? password))]
+         [pid (spawn-daemon password login?)])
     (unless (wait-unlocked pid 30)
       (when (and child-status (not (string-null? password)))
         ;; 登录启动进程在注册 Secret Service 前退出时，保留无密码的锁定服务供弹窗解锁。
@@ -92,7 +97,7 @@
         (set! child-status #f)
         (set! pid (spawn-daemon "" #f))
         (wait-unlocked pid 30))
-      ;; 与旧 shell 脚本一致：等 prompter 至多 30 秒后尝试 Unlock 弹窗，不管 prompter 是否已出现
+      ;; 等 prompter 至多 30 秒后尝试 Unlock 弹窗，不管 prompter 是否已出现
       (unless child-status
         (wait-for-prompter pid 60)
         (unless child-status

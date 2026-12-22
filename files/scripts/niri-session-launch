@@ -61,9 +61,9 @@
                    (read-environ pid))
            (let* ([cmdline (read-cmdline pid)]
                   [program (car (string-split cmdline #\space))])
-             (or (string-suffix? program "/libexec/at-spi-bus-launcher")
-                 (string-suffix? program "/libexec/at-spi2-registryd")
-                 (and (string-suffix? program "/bin/dbus-daemon")
+             (or (string-suffix? "/libexec/at-spi-bus-launcher" program)
+                 (string-suffix? "/libexec/at-spi2-registryd" program)
+                 (and (string-suffix? "/bin/dbus-daemon" program)
                       (string-contains cmdline "at-spi2/accessibility.conf"))))))
     (const #f)))
 
