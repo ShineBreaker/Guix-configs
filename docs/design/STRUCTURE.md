@@ -103,7 +103,7 @@
 ```
 
 - 程序逻辑一律在 `files/scripts/` 资产文件里，gexp 里只有引用。脚本资产是 UI 里可编辑的文本实体，服务定义是纯结构数据——这就是 issue 里「start 体给个编辑按钮」的答案：编辑的对象是脚本文件，服务定义本身每个字段都是原子位。
-- `start` 只允许两种形状：`#~(make-forkexec-constructor …)`，以及依赖图形会话的服务用的 `(session-start #~(make-forkexec-constructor …))`（`lib/home/session.scm` 提供，环境在服务 start 时才求值）；`stop` 只允许 `make-kill-destructor`；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死）。唯一例外是 `lib/home/session.scm` 的 `graphical-session` 闸门：`start`、`stop` 与 `set-environment` 动作以该文件顶层命名变量（`graphical-session-start`、`graphical-session-stop`、`graphical-session-set-environment`）提供，动作体内按 requirement 链现算依赖并启动服务。
+- `start` 只允许两种形状：`#~(make-forkexec-constructor …)`，以及依赖图形会话的服务用的 `(session-start #~(make-forkexec-constructor …))`（`lib/home/session.scm` 提供，环境在服务 start 时才求值）；`stop` 只允许 `make-kill-destructor`；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死）。唯一例外是 `lib/home/session.scm` 的 `graphical-session` 闸门：`start`、`stop` 与 `set-environment` 动作以该文件顶层命名变量（`graphical-session-start`、`graphical-session-stop`、`graphical-session-set-environment`）提供，交接动作启动闸门后由 Shepherd 按 requirement 链启动依赖服务。
 - provision/requirement 是 quoted symbol list，直接可编辑。
 
 ### S5 机器维度

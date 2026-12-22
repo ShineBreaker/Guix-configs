@@ -84,15 +84,15 @@ shepherd 日志按 locale 输出。grep 英文 `Respawning` 常为空，改 grep
 
 双击 `.desktop` 启动的应用缺环境变量（输入法不弹、Electron 打不了字、Qt 字体不对、代理不生效）时，先问：它启动时谁在喂它环境。
 
-在 Guix 加 niri、greetd 这类非 systemd 启动链里，变量分两类，各有唯一来源。
+在 Guix 加 niri、greetd 这类非 systemd 启动链里，静态变量和运行期变量分别按各自的 Guix 声明分发。
 
-静态变量（`PATH`、`EDITOR`、XDG 目录、各工具变量）：`home-environment-variables-service-type` 生成 `~/.guix-home/setup-environment`，由 `~/.profile` 加载。greetd 的 `source_profile` 默认开启，用 `/bin/sh -c` 执行 `. /etc/profile; . $HOME/.profile; exec <会话命令>`，所以合成器一启动就带着这一份；`on-first-login` 在同一次加载里拉起用户 Shepherd，守护进程拿到的是同一份；TTY/ssh 的登录 fish 经 `fenv source ~/.profile` 继承。它只在登录时求值，改了声明要 `guix home reconfigure` 再登出登入。合成器的 `environment {}`、fish 的 `fish_add_path`、脚本里的 `export PATH=…` 都是重复写入点，只会让不同启动路径下的 `PATH` 不一致。
+静态变量（`PATH`、`EDITOR`、XDG 目录、各工具变量）：用户全局变量集中声明在 `lib/home/environment.scm`，具体服务类型可在自己的 Guix Home 声明中添加协议变量；`home-environment-variables-service-type` 生成 `~/.guix-home/setup-environment`，由 `~/.profile` 加载。greetd 的 `source_profile` 默认开启，用 `/bin/sh -c` 执行 `. /etc/profile; . $HOME/.profile; exec <会话命令>`，所以合成器一启动就带着这一份；`on-first-login` 在同一次加载里拉起用户 Shepherd，守护进程拿到的是同一份；TTY/ssh 的登录 fish 经 `fenv source ~/.profile` 继承。它只在登录时求值，改了声明要 `guix home reconfigure` 再登出登入。合成器的 `environment {}`、fish 的 `fish_add_path`、脚本里的 `export PATH=…` 都是重复写入点，只会让不同启动路径下的 `PATH` 不一致。
 
 运行期变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）合成器启动后才有，经三条路分发：合成器的子进程自动继承；合成器配置里一条 `herd set-environment graphical-session VAR=VAL …` 交给 Shepherd，该动作同时启动闸门与依赖它的已启用服务；niri `--session` 自己在启动时执行 `dbus-update-activation-environment`，把显示变量交给 D-Bus 激活环境（`config.kdl` 不再手工 spawn 该命令，`DBUS_SESSION_BUS_ADDRESS` 由会话总线在激活时自动注入）。
 
 Shepherd 侧三条规则：
 
-- `graphical-session` 闸门只在收到交接后才能启动：守护进程启动时它因缺少 `WAYLAND_DISPLAY` 立即启动失败，依赖它的服务不会提前启动；交接动作写入环境、启动闸门并把依赖它的已启用服务一并启动（`auto-start? #f` 的 `kdeconnect` 除外，仍需手动 `herd start`）；合成器退出时监视进程停掉闸门，依赖服务随之停止，stop 清掉五个运行期变量。闸门的 start 不得改成等待交接，原因见 `docs/scripts/desktop/niri-session-launch.md`。
+- `graphical-session` 闸门只在收到交接后才能启动：守护进程启动时它因缺少 `WAYLAND_DISPLAY` 立即启动失败，依赖它的服务不会提前启动；交接动作写入环境并启动闸门，Shepherd 再按 requirement 链启动依赖服务，`auto-start? #f` 的 `kdeconnect` 保持手动启动；合成器退出时监视进程停掉闸门，依赖服务随之停止，stop 清掉五个运行期变量。闸门的 start 不得改成等待交接，原因见 `docs/scripts/desktop/niri-session-launch.md`。
 - 依赖图形会话的服务用 `session-start` 包装，即 `#~(lambda args ((make-forkexec-constructor … #:environment-variables (environ)) args))`，环境在服务 start 时求值。
 - 不依赖图形会话的服务不传 `#:environment-variables`，继承守护进程启动时的环境。
 
@@ -200,7 +200,7 @@ rm -rf ~/.var/app/com.tencent.WeChat/cache/fontconfig
 spawn-sh-at-startup "herd set-environment graphical-session WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY XDG_SESSION_TYPE=$XDG_SESSION_TYPE XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP NIRI_SOCKET=$NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
 ```
 
-这是 niri 配置里唯一的 `spawn-sh-at-startup`：桌面自启动（oo7 解锁、`xdg-autostart` 的 `dex -a`、nosd-portal、kdeconnect、mpris-proxy、poweralertd、clipsync 等）全部是 `lib/home/desktop.scm` 的 Shepherd 服务，依赖 `graphical-session`。
+这是 niri 配置里唯一的 `spawn-sh-at-startup`：图形会话应用由 `lib/home/desktop.scm` 的 Shepherd 服务管理，Fcitx5 由 `home-fcitx5-service-type` 管理，依赖图形会话的服务由 Shepherd 的 requirement 链启动。
 
 缺少交接时闸门启动失败（`herd status graphical-session` 显示「已停止（失败中）」），依赖图形会话的服务不会启动；portal 的 ScreenCast 与 Screenshot 接口和 flatpak 应用的截图、文件选择器依赖被激活的服务拿到显示变量，同样受影响。
 

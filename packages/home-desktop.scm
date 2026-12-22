@@ -13,7 +13,6 @@
                               "bibata-cursor-theme"
                               "cliphist"
                               "clipnotify"
-                              "dex"
                               "disktree-bin"
                               "flea-bin"
 "font-awesome"

@@ -7,13 +7,13 @@
 
 ## 会话环境模型
 
-静态变量只在 `lib/home/environment.scm` 声明，经 `~/.profile`（Guix Home 生成的 `setup-environment`）进入会话根、Shepherd 守护进程与登录 shell；greetd 的 `source_profile` 默认开启，所以合成器启动时已经带着这一份。合成器启动后才知道的变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`、`DBUS_SESSION_BUS_ADDRESS`）由 niri 配置里唯一一条 `spawn-sh-at-startup "herd set-environment graphical-session …"` 交给 Shepherd。niri `--session` 自己在启动时执行 `dbus-update-activation-environment` 导出显示变量（`WAYLAND_DISPLAY`、`DISPLAY`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`、`NIRI_SOCKET`），不包含 `DBUS_SESSION_BUS_ADDRESS`（会话总线在激活时自动注入），因此 `config.kdl` 不再手工 spawn 该命令。依赖 `graphical-session` 的服务用 `session-start` 在启动时读 Shepherd 的进程环境。
+全局静态变量集中在 `lib/home/environment.scm`，经 `~/.profile`（Guix Home 生成的 `setup-environment`）进入会话根、Shepherd 守护进程与登录 shell；具体服务类型可在自己的 Guix Home 声明中补充协议变量，例如 Fcitx5 的输入法变量。greetd 的 `source_profile` 默认开启，所以合成器启动时已经带着全局静态变量。合成器启动后才知道的变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`、`DBUS_SESSION_BUS_ADDRESS`）由 niri 配置里唯一一条 `spawn-sh-at-startup "herd set-environment graphical-session …"` 交给 Shepherd。niri `--session` 自己在启动时执行 `dbus-update-activation-environment` 导出显示变量（`WAYLAND_DISPLAY`、`DISPLAY`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`、`NIRI_SOCKET`），不包含 `DBUS_SESSION_BUS_ADDRESS`（会话总线在激活时自动注入），因此 `config.kdl` 不再手工 spawn 该命令。依赖 `graphical-session` 的服务用 `session-start` 在启动时读 Shepherd 的进程环境。
 
-`graphical-session` 是闸门：start 发现 Shepherd 环境里没有 `WAYLAND_DISPLAY` 就立即失败，所以守护进程启动时依赖它的服务不会进入运行态；交接动作把变量写进守护进程环境后，启动闸门，再按 requirement 链找出直接或间接依赖闸门、已启用且未运行的服务逐个启动，`auto-start? #f` 的手动服务（`lib/home/session.scm` 的 `%graphical-session-manual`，目前是 `kdeconnect`）除外。合成器退出时监视进程停掉闸门，依赖服务随之停止，下一次交接再以新环境启动。
+`graphical-session` 是闸门：start 发现 Shepherd 环境里没有 `WAYLAND_DISPLAY` 就立即失败，所以守护进程启动时依赖它的服务不会进入运行态；交接动作把变量写进守护进程环境后启动闸门，Shepherd 按 requirement 链启动依赖它的服务，`auto-start? #f` 的 `kdeconnect` 保持手动启动。合成器退出时监视进程停掉闸门，依赖服务随之停止，下一次交接再以新环境启动。
 
-所有桌面自启动都走 Shepherd，niri 配置不承载拉起软件的职责：`lib/home/desktop.scm` 里，`xdg-autostart`（one-shot，`dex -a`）读取 `~/.config/autostart` 与 profile/系统 XDG autostart 目录拉起 FlClash、magpie、fcitx5、kdeconnectd、nm-applet 等；`oo7-daemon` 由 `files/scripts/oo7-daemon-start` 启动并由 secrets 解锁（见 [oo7-daemon.md](oo7-daemon.md)）；`nosd-portal` 常驻 `nosd-helpers portal run`；`clipsync`、`mpris-proxy`、`poweralertd` 等同理。`dotfiles/immutable/desktop/.config/niri/config.kdl` 只保留上述环境握手行。
+Niri 配置不承载拉起软件的职责，当前图形会话应用都由各自的 Shepherd 服务启动并跟踪：`flclash-app`、`magpie-tray`、`kdeconnectd` 与 Fcitx5（`home-fcitx5-service-type`）；`kdeconnect` 指示器保留手动启动。`oo7-daemon` 由 `files/scripts/oo7-daemon-start` 启动并由 secrets 解锁（见 [oo7-daemon.md](oo7-daemon.md)）；`nosd-portal` 常驻 `nosd-helpers portal run`；`clipsync`、`mpris-proxy`、`poweralertd` 等同理。`dotfiles/immutable/desktop/.config/niri/config.kdl` 只保留上述环境握手行。
 
-闸门的 start 不等待交接：Shepherd 取消不了阻塞中的 start，服务被重新注册（`herd load root`）时只会「尝试终止控制器」，旧的 start 照样跑完，拉起的进程不再受任何服务对象跟踪。登录流程里因此不出现 `herd load root`，交接动作只用到 `(shepherd service)` 导出的 `for-each-service`、`service-requirement`、`service-canonical-name`、`service-enabled?`、`service-running?` 与 `start-service`。`flatpak-profile-install` 与 `adhoc-services` 两个 one-shot 的 requirement 为空，只在 shepherd 启动与配置重载时运行，登出再登录不会重跑；`xdg-autostart` 依赖 `graphical-session`，每次图形会话交接都会运行一次。
+闸门的 start 不等待交接：Shepherd 取消不了阻塞中的 start，服务被重新注册（`herd load root`）时只会「尝试终止控制器」，旧的 start 照样跑完，拉起的进程不再受任何服务对象跟踪。登录流程里因此不出现 `herd load root`，交接动作只用 `(shepherd service)` 导出的 `lookup-service` 与 `start-service`。`flatpak-profile-install` 与 `adhoc-services` 两个 one-shot 的 requirement 为空，只在 shepherd 启动与配置重载时运行，登出再登录不会重跑。依赖 `graphical-session` 的常驻服务随合成器 socket 失联而停止，下一次交接时用新环境重新启动。
 
 ## niri-session-launch
 
@@ -39,5 +39,5 @@
 ## 排障
 
 - `herd status graphical-session` 为「已停止（失败中）」，Shepherd 日志有「未收到合成器交接的环境」：合成器没有执行交接，核对 niri 配置里的交接行。
-- 登出再登录后某个依赖图形会话的服务没有起来：交接动作只启动已启用的服务，`herd status <服务>` 显示「已被禁用」时先 `herd enable <服务>`，再执行一次交接动作 `herd set-environment graphical-session WAYLAND_DISPLAY=$WAYLAND_DISPLAY`。
+- 登出再登录后某个依赖图形会话的服务没有起来：`herd status <服务>` 显示「已被禁用」时先 `herd enable <服务>`，再执行一次交接动作 `herd set-environment graphical-session WAYLAND_DISPLAY=$WAYLAND_DISPLAY`。
 - 登录后 TTY 里没有会话总线：`/var/log/greetd-<vt>.log` 出现「会话总线未就绪」即已回退私有总线，查 `herd status dbus` 与 `$XDG_RUNTIME_DIR/bus`。
