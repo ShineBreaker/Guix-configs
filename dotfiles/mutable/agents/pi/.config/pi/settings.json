@@ -43,14 +43,22 @@
     "maxBytesPerFile": 65536,
     "maxTotalBytes": 196608
   },
-  "lastChangelogVersion": "1.8.0",
+  "lastChangelogVersion": "1.10.0",
   "images": {
     "blockImages": false
   },
-  "theme": "system",
+  "theme": "nerv-eva",
   "showHardwareCursor": false,
   "transport": "auto",
   "collapseChangelog": true,
   "quietStartup": true,
-  "defaultThinkingLevel": "max"
+  "defaultThinkingLevel": "max",
+  "extensionChangelogVersions": {
+    "{\"source\":\"git:github.com/ShineBreaker/pi-ui\",\"scope\":\"user\"}": "0.4.0",
+    "{\"source\":\"..\",\"scope\":\"project\"}": "0.3.0"
+  },
+  "terminal": {
+    "showTerminalProgress": true
+  },
+  "hideThinkingBlock": true
 }
