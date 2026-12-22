@@ -20,7 +20,7 @@
              (jeans services networking))
 
 ;; 网络栈
-;; 三份脚本经 local-file 与 computed-file 渲染并赋 0555，@VAR@ 占位符拼错不会在构建期报错
+;; 两条脚本经 gexp 注入，@VAR@ 拼错不会在构建期报错
 (define %system-networking-services
   (let* ([secret (lambda (name)
                    (local-file (assume-source-relative-file-name (string-append

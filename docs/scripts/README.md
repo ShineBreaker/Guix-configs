@@ -34,7 +34,7 @@
 | ------ | -------------------------------------------- | ------- | ----------------------------- |
 | askill | `dotfiles/mutable/agents/skills/.local/bin/` | mutable | [askill.md](agents/askill.md) |
 
-> `dsh` 由 Guix 包 `deepseek-harness-desktop-bin` 提供，`~/.local/bin/dsh` 是该应用的生成 shim，不在仓库纳管范围内。
+> `dsh` 由 Guix 包 `deepseek-harness-bin` 提供，`~/.local/bin/dsh` 是该应用的生成 shim，不在仓库纳管范围内。
 
 ## agent 钩子
 

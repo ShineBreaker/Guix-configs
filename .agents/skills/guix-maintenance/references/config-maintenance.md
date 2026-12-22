@@ -88,7 +88,7 @@ shepherd 日志按 locale 输出。grep 英文 `Respawning` 常为空，改 grep
 
 静态变量（`PATH`、`EDITOR`、XDG 目录、各工具变量）：用户全局变量集中声明在 `lib/home/environment.scm`，具体服务类型可在自己的 Guix Home 声明中添加协议变量；`home-environment-variables-service-type` 生成 `~/.guix-home/setup-environment`，由 `~/.profile` 加载。greetd 的 `source_profile` 默认开启，用 `/bin/sh -c` 执行 `. /etc/profile; . $HOME/.profile; exec <会话命令>`，所以合成器一启动就带着这一份；`on-first-login` 在同一次加载里拉起用户 Shepherd，守护进程拿到的是同一份；TTY/ssh 的登录 fish 经 `fenv source ~/.profile` 继承。它只在登录时求值，改了声明要 `guix home reconfigure` 再登出登入。合成器的 `environment {}`、fish 的 `fish_add_path`、脚本里的 `export PATH=…` 都是重复写入点，只会让不同启动路径下的 `PATH` 不一致。
 
-运行期变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）合成器启动后才有，经三条路分发：合成器的子进程自动继承；合成器配置里一条 `herd set-environment graphical-session VAR=VAL …` 交给 Shepherd，该动作同时启动闸门与依赖它的已启用服务；niri `--session` 自己在启动时执行 `dbus-update-activation-environment`，把显示变量交给 D-Bus 激活环境（`config.kdl` 不再手工 spawn 该命令，`DBUS_SESSION_BUS_ADDRESS` 由会话总线在激活时自动注入）。
+运行期变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）合成器启动后才有，经三条路分发：合成器的子进程自动继承；合成器配置里一条 `herd set-environment graphical-session VAR=VAL …` 交给 Shepherd，该动作启动闸门并反向遍历已注册服务的 requirement 链启动图形依赖；niri `--session` 自己在启动时执行 `dbus-update-activation-environment`，把显示变量交给 D-Bus 激活环境（`config.kdl` 不再手工 spawn 该命令，`DBUS_SESSION_BUS_ADDRESS` 由会话总线在激活时自动注入）。
 
 Shepherd 侧三条规则：
 
@@ -200,7 +200,7 @@ rm -rf ~/.var/app/com.tencent.WeChat/cache/fontconfig
 spawn-sh-at-startup "herd set-environment graphical-session WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY XDG_SESSION_TYPE=$XDG_SESSION_TYPE XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP NIRI_SOCKET=$NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
 ```
 
-这是 niri 配置里唯一的 `spawn-sh-at-startup`：图形会话应用由 `lib/home/desktop.scm` 的 Shepherd 服务管理，Fcitx5 由 `home-fcitx5-service-type` 管理，依赖图形会话的服务由 Shepherd 的 requirement 链启动。
+这是 niri 配置里唯一的 `spawn-sh-at-startup`：图形会话应用由 `lib/home/desktop.scm` 的 Shepherd 服务管理，Fcitx5 由 `home-fcitx5-service-type` 管理，依赖图形会话的服务由交接动作反向遍历 requirement 链后启动。
 
 缺少交接时闸门启动失败（`herd status graphical-session` 显示「已停止（失败中）」），依赖图形会话的服务不会启动；portal 的 ScreenCast 与 Screenshot 接口和 flatpak 应用的截图、文件选择器依赖被激活的服务拿到显示变量，同样受影响。
 

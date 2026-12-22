@@ -9,11 +9,11 @@
 
 全局静态变量集中在 `lib/home/environment.scm`，经 `~/.profile`（Guix Home 生成的 `setup-environment`）进入会话根、Shepherd 守护进程与登录 shell；具体服务类型可在自己的 Guix Home 声明中补充协议变量，例如 Fcitx5 的输入法变量。greetd 的 `source_profile` 默认开启，所以合成器启动时已经带着全局静态变量。合成器启动后才知道的变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`、`DBUS_SESSION_BUS_ADDRESS`）由 niri 配置里唯一一条 `spawn-sh-at-startup "herd set-environment graphical-session …"` 交给 Shepherd。niri `--session` 自己在启动时执行 `dbus-update-activation-environment` 导出显示变量（`WAYLAND_DISPLAY`、`DISPLAY`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`、`NIRI_SOCKET`），不包含 `DBUS_SESSION_BUS_ADDRESS`（会话总线在激活时自动注入），因此 `config.kdl` 不再手工 spawn 该命令。依赖 `graphical-session` 的服务用 `session-start` 在启动时读 Shepherd 的进程环境。
 
-`graphical-session` 是闸门：start 发现 Shepherd 环境里没有 `WAYLAND_DISPLAY` 就立即失败，所以守护进程启动时依赖它的服务不会进入运行态；交接动作把变量写进守护进程环境后启动闸门，Shepherd 按 requirement 链启动依赖它的服务，`auto-start? #f` 的 `kdeconnect` 保持手动启动。合成器退出时监视进程停掉闸门，依赖服务随之停止，下一次交接再以新环境启动。
+`graphical-session` 是闸门：start 发现 Shepherd 环境里没有 `WAYLAND_DISPLAY` 就立即失败，所以守护进程启动时依赖它的服务不会进入运行态；交接动作把变量写进守护进程环境，启动闸门后反向遍历已注册服务的 requirement 链，把启用且未运行的图形依赖交给后台启动，`auto-start? #f` 的 `kdeconnect` 保持手动启动。合成器退出时监视进程停掉闸门，依赖服务随之停止，下一次交接再以新环境启动。
 
 Niri 配置不承载拉起软件的职责，当前图形会话应用都由各自的 Shepherd 服务启动并跟踪：`flclash-app`、`magpie-tray`、`kdeconnectd` 与 Fcitx5（`home-fcitx5-service-type`）；`kdeconnect` 指示器保留手动启动。`oo7-daemon` 由 `files/scripts/oo7-daemon-start` 启动并由 secrets 解锁（见 [oo7-daemon.md](oo7-daemon.md)）；`nosd-portal` 常驻 `nosd-helpers portal run`；`clipsync`、`mpris-proxy`、`poweralertd` 等同理。`dotfiles/immutable/desktop/.config/niri/config.kdl` 只保留上述环境握手行。
 
-闸门的 start 不等待交接：Shepherd 取消不了阻塞中的 start，服务被重新注册（`herd load root`）时只会「尝试终止控制器」，旧的 start 照样跑完，拉起的进程不再受任何服务对象跟踪。登录流程里因此不出现 `herd load root`，交接动作只用 `(shepherd service)` 导出的 `lookup-service` 与 `start-service`。`flatpak-profile-install` 与 `adhoc-services` 两个 one-shot 的 requirement 为空，只在 shepherd 启动与配置重载时运行，登出再登录不会重跑。依赖 `graphical-session` 的常驻服务随合成器 socket 失联而停止，下一次交接时用新环境重新启动。
+闸门的 start 不等待交接：Shepherd 取消不了阻塞中的 start，服务被重新注册（`herd load root`）时只会「尝试终止控制器」，旧的 start 照样跑完，拉起的进程不再受任何服务对象跟踪。登录流程里因此不出现 `herd load root`，交接动作只用 `(shepherd service)` 导出的 `lookup-service`、`start-service` 与 `for-each-service`。`flatpak-profile-install` 的 requirement 为空，只在 shepherd 启动与配置重载时运行，登出再登录不会重跑。依赖 `graphical-session` 的常驻服务随合成器 socket 失联而停止，下一次交接时用新环境重新启动。
 
 ## niri-session-launch
 
@@ -28,7 +28,7 @@ Niri 配置不承载拉起软件的职责，当前图形会话应用都由各自
 
 `guile --no-auto-compile graphical-session-watch <wayland-socket> <herd>`，由 `graphical-session` 的 start 在交接后拉起，是该服务的进程。
 
-每 2 秒连接一次合成器的 Wayland socket，连续 3 次连不上就执行 `herd stop graphical-session`，失败则重试：监视进程自行退出只会把闸门置为「已禁用」，显式 stop 才会连带停掉依赖服务并把闸门置为「已停止」。受跟踪的监视进程会在这次 stop 期间被杀，命令返回即说明本进程是失去跟踪的多余副本，直接退出。闸门的 stop 顺带清掉 Shepherd 环境里的 `WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`，下一次交接前闸门的 start 一律失败。
+每 2 秒连接一次合成器的 Wayland socket，连续 3 次连不上就执行 `herd stop graphical-session`，失败则重试：监视进程自行退出只会把闸门置为「已禁用」，显式 stop 才会连带停掉依赖服务并把闸门置为「已停止」。受跟踪的监视进程会在这次 stop 期间被杀，命令返回即说明本进程是失去跟踪的多余副本，直接退出。闸门的 stop 顺带清掉 Shepherd 环境里的 `WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`，下一次交接前闸门的 start 一律失败；私有总线地址也会从 Shepherd 环境清除。
 
 ## 已知取舍
 

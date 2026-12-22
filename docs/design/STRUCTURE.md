@@ -12,15 +12,15 @@
 
 ## 零点五、从 org 文学化配置汲取的方法论
 
-原 config.org 的价值不在 org 语法，而在五条方法论。程序原生格式把它们逐条吸收为结构与产品能力，而不是抛弃：
+早期 org 配置承载的五条方法论由当前程序原生格式承接：
 
-1. **文学化文档与代码同处**：org 里每个块有散文解释为什么——mihomo 一节写清了渲染管线、降级容错设计、更换订阅的操作命令。这些知识是纯 Scheme 注释承载不住的。**吸收方式**：每个 define 上方的前导注释块是它的正式文档位，机器可读（位置确定）、可编辑（字节替换注释区间）、人可写；UI 把这段散文渲染在实体的展开区。文档不再是可有可无的注释，是实体的组成部分。
+1. **文档与代码同处**：每个 define 上方的前导注释块是它的正式文档位，机器可读（位置确定）、可编辑（字节替换注释区间）、人可写；UI 把这段散文渲染在实体的展开区。更长的说明留在 docs/ 对应文档。
 2. **命名块作为语义单元**：`#+NAME:` 让每块可寻址。Scheme 侧的对等物本来就是 define——命名纪律因此更重要，名字即地址。
-3. **noweb 装配与逐模块开关**：骨架里注释掉一行 `<<ref>>` 就停用一个功能——用户本来就在用特性开关思考。**吸收方式**：开关成为程序的一等能力（服务条目的注释化启停，toggles 机制），装配根由程序生成、逐项可开关，而不是一坨 append。
+3. **逐模块开关**：开关成为程序的一等能力（服务条目的注释化启停，toggles 机制），装配根由程序生成、逐项可开关，而不是一坨 append。
 4. **层级叙事结构**：org 大纲就是领域分类学（系统层→Kernel→内核服务→模块加载）。**吸收方式**：大纲变成目录与文件布局（见下），UI 侧栏由它生成，不再手写导航表。
-5. **脚本资产的构建期注入**：`@GUILE_BIN@` 占位符加构建期替换，脚本独立成块、带着自己的散文。**吸收方式**：脚本进 `files/scripts/`，注入从 sed 式替换升级为 gexp `#$` 插值（类型安全、参与 derivation），脚本文件头部保留散文文档。org 本来就把脚本拆成独立 tangle 目标——S4 的脚本外置不是新发明，是回归 org 原本的组织方式，只是去掉了文本替换这个脆弱环节。
+5. **脚本资产的构建期注入**：脚本进 `files/scripts/`，构建期路径通过 gexp 插值（类型安全、参与 derivation），脚本文件头部保留用途说明。
 
-明确不吸收的部分：tangle 本身（文本生成文本，无类型无验证）、任务运行器、org 语法依赖。配置的真源是 Scheme 文件本身，不再是任何文学化外层。
+配置的真源是 Scheme 文件本身，没有文学化外层。
 
 ## 一、机器对仓库的四类操作
 
@@ -103,7 +103,7 @@
 ```
 
 - 程序逻辑一律在 `files/scripts/` 资产文件里，gexp 里只有引用。脚本资产是 UI 里可编辑的文本实体，服务定义是纯结构数据——这就是 issue 里「start 体给个编辑按钮」的答案：编辑的对象是脚本文件，服务定义本身每个字段都是原子位。
-- `start` 只允许两种形状：`#~(make-forkexec-constructor …)`，以及依赖图形会话的服务用的 `(session-start #~(make-forkexec-constructor …))`（`lib/home/session.scm` 提供，环境在服务 start 时才求值）；`stop` 只允许 `make-kill-destructor`；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死）。唯一例外是 `lib/home/session.scm` 的 `graphical-session` 闸门：`start`、`stop` 与 `set-environment` 动作以该文件顶层命名变量（`graphical-session-start`、`graphical-session-stop`、`graphical-session-set-environment`）提供，交接动作启动闸门后由 Shepherd 按 requirement 链启动依赖服务。
+- `start` 只允许两种形状：`#~(make-forkexec-constructor …)`，以及依赖图形会话的服务用的 `(session-start #~(make-forkexec-constructor …))`（`lib/home/session.scm` 提供，环境在服务 start 时才求值）；`stop` 只允许 `make-kill-destructor`；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死）。唯一例外是 `lib/home/session.scm` 的 `graphical-session` 闸门：`start`、`stop` 与 `set-environment` 动作以该文件顶层命名变量（`graphical-session-start`、`graphical-session-stop`、`graphical-session-set-environment`）提供，交接动作启动闸门后遍历已注册服务，按 requirement 链找出图形依赖并交给后台启动；auto-start 为 #f 的 kdeconnect 保持手动启动。
 - provision/requirement 是 quoted symbol list，直接可编辑。
 
 ### S5 机器维度
@@ -220,10 +220,10 @@ G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：shepherd start 以 `make
 ## 五点六、G4 七项裁决（2026-12-04，基于 SHEPHERD-SCAN.md）
 
 1. **argv 口径放宽**：判「脚本相关部分」——脚本内容逐字节（gexp 插值展开后）、脚本收到的参数、退出码/退出语义。argv[0] 与解释器前缀（`guile --no-auto-compile`、shell）属表示层，不比。理由：外置的本质就是表示变化，行为等价判据必须落在行为上。
-2. **服务环境的求值时机**：shepherd 1.0.9 里 `make-forkexec-constructor` 不传 `#:environment-variables` 时继承守护进程**启动时**的环境；在服务定义顶层写 `(environ)` 得到的是服务文件**加载时**的快照；只有在 start 过程里求值的 `(environ)` 才含合成器之后经 `herd set-environment graphical-session …` 交接进来的显示变量。规则：不依赖图形会话的服务不写 `#:environment-variables`；依赖图形会话的服务写成 `(session-start #~(make-forkexec-constructor … #:environment-variables (environ) …))`。闸门协议（交接前 start 立即失败，`set-environment` 动作写入环境后启动闸门与依赖它的已启用服务（`auto-start? #f` 的 `kdeconnect` 除外，仍需手动 `herd start`），监视进程在合成器退出时停掉闸门、连带停掉依赖服务并清掉运行期变量）由 `lib/home/session.scm` 与 `files/scripts/graphical-session-watch` 实现。
+2. **服务环境的求值时机**：shepherd 1.0.9 里 `make-forkexec-constructor` 不传 `#:environment-variables` 时继承守护进程**启动时**的环境；在服务定义顶层写 `(environ)` 得到的是服务文件**加载时**的快照；只有在 start 过程里求值的 `(environ)` 才含合成器之后经 `herd set-environment graphical-session …` 交接进来的显示变量。规则：不依赖图形会话的服务不写 `#:environment-variables`；依赖图形会话的服务写成 `(session-start #~(make-forkexec-constructor … #:environment-variables (environ) …))`。闸门协议（交接前 start 立即失败，`set-environment` 动作写入环境后启动闸门并反向遍历 requirement 链启动图形依赖（`auto-start? #f` 的 `kdeconnect` 除外），监视进程在合成器退出时停掉闸门、连带停掉依赖服务并清掉运行期变量）由 `lib/home/session.scm` 与 `files/scripts/graphical-session-watch` 实现。
 3. **日志字面量**：可以写死 `/home/brokenshine/.local/state/shepherd/<名>.log`。多机档案共享同一用户，机器差异走 machines.scm，用户名不在其列。
 4. **路径助手**：G4 不引入 `%repo-file`，沿用现有 `(dirname (current-filename))` 词法相对路径；参数化是 G6 的事。
-5. **org 归档**：`docs/archive/guix/config.org` 是历史档案，tangle 工作流已冻结删除。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。
+5. **脚本源**：tangle 工作流已删除，脚本源在 `files/scripts/`，说明随脚本头部和对应文档维护。
 6. **共享脚本**：udev 与 shepherd 共用的（switch-script）保留为 hardware.scm 里的 program-file/computed-file define，脚本内容外置到 files/scripts/ 后 define 只做引用拼装，消费点不动。
 7. **构建期求值**：`spec->pkg` 保留在配置层，解析结果经 gexp 插值进脚本/argv；运行时脚本里禁止出现包名解析。
 

@@ -1,4 +1,4 @@
-# Shepherd 服务扫描报告（G4 T1 输入）
+# Shepherd 服务历史扫描记录
 
 - 扫描对象：`Guix-configs` 仓库 `lib/` 下全部 `(shepherd-service …)` 块
 - 仓库分支：`migration/pure-scheme`，扫描时 HEAD `4b76e3b0`
@@ -6,7 +6,9 @@
 - 范围：只读扫描。本文件是 G4 变换规则的输入，不是变换本身。
 - 依据：`guix-center/docs/tasks/G4-shepherd-standardization.md` T1；目标形状见 `STRUCTURE.md` §S4。
 
-## 0. 扫描方法与计数
+## 0. 当前核对方法
+
+以 lib/ 源码和 Home/System 构建产物为准；下列历史分类与计数只描述当时的扫描对象，不代表当前服务集合。
 
 `grep -rn "(shepherd-service" lib/` 得到 22 个块（`grep shepherd-service` 的 31 处里另 9 处是 `shepherd-service-type` 等类型引用）。用保留位置的括号扫描（跳过字符串、`;` 注释、`#| |#`）逐个切出完整块，核对 provision、start、`#:log-file`、`#$#~` 与程序来源。
 
@@ -117,7 +119,7 @@
 
 | 形状 | 数量 | 服务 |
 | --- | --- | --- |
-| D0 直接 forkexec | 4 | nftables-reconciler、mihomo-daemon、beesd、smartd |
+| D0 直接 forkexec | 4 | nftables-reconciler、beesd、smartd |
 | L lambda 包装 forkexec | 11 | home/desktop 的 oo7-daemon、kdeconnect、mpris-proxy、poweralertd、clipsync；home/services 的 winapps-watchdog、flatpak-profile-install、adhoc-services、cpu-dma-latency、ac-cpu-dma-policy、logind-lock-bridge |
 | D1 内嵌 lambda（Guile 逻辑） | 3 | cleanup-/tmp、trash-utab、zswap-zstd |
 | D2 内嵌 lambda（调外部程序） | 3 | ppd-profile-init、lock-root-password、user-password |
@@ -189,6 +191,8 @@
 - `lib/system/networking.scm` 的 `dispatcher-script`（nm-dispatcher）与 `nftables.conf` 等其他脚本资产不在此清单。
 - `lib/home/services.scm` 的 `flatpak-update`、`kb-backup` 两个 program-file 只被 shepherd-timer 引用，不在 22 个块内。
 
-## 7. 一句话结论
+## 7. 当前核对
+
+历史分类、计数与 derivation 哈希随服务增删失效。当前核对读 lib/ 源码中的 provision、requirement 与 auto-start，再从 guix home build 和 guix system build 生成的 shepherd.conf 提取实际加载的服务文件，核对 #:requirement、#:start 与参数。普通服务形状约束见 STRUCTURE.md §S4；图形会话闸门例外见 lib/home/session.scm。
 
 22 个块里只有 4 个（nftables-reconciler、mihomo-daemon、beesd、smartd）已经是“直接 forkexec”形状；11 个是机械 lambda 包装，6 个是进程内 lambda，1 个是 `const` 占位。脚本来源集中在 10 个块：4 个以 `tmp/` 为源（2 个直接引用，2 个由 `render-script` 从 `tmp/` 模板生成）、2 个在 `dotfiles/`、4 个是内嵌 `program-file`，11 个块带 `#$#~` 双 gexp，日志只有 4 个字面量。G4 的规则设计应先裁决 argv 与环境变量口径，再按“拆包装 → 收脚本 → 日志字面化”的顺序分批落地。

@@ -129,12 +129,13 @@ winapps、adhoc、logind 的脚本 store 路径前后相同（内容寻址）；
 4. `beesd` 的 program-file 原本依赖 `(guix build utils)` 的 `mkdir-p`，外置用本地实现；`spec->pkg` 保留在配置层作为 argv 传入。
 5. nftables/mihomo 的旧脚本用 `env-or` 允许环境覆盖；新包装先 `setenv` 再 execl，脚本内的环境读取路径不变，环境变量值已逐项核对。
 
-## 6. 复现命令
+## 6. 当前核对命令
+
+历史 derivation 哈希、服务计数与 mihomo 条目不再对应当前源码。当前用下面的命令生成配置，再从 shepherd.conf 列出的服务文件中核对 provision、requirement、start 与参数。
 
 ```sh
 /gnu/store/c6ha2q0cyd0jk4xqpkxqczbikhfs4prp-guix-command \
-  time-machine -C source/channel.lock -- system build config.scm
+  time-machine -C channel.lock -- system build config.scm -d
 /gnu/store/c6ha2q0cyd0jk4xqpkxqczbikhfs4prp-guix-command \
-  time-machine -C source/channel.lock -- home build \
-  -e '(begin (use-modules (gnu system) (gnu services) (gnu system shadow)) (load "config.scm") %home)'
+  time-machine -C channel.lock -- home build home.scm
 ```
