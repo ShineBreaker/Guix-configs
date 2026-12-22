@@ -239,9 +239,9 @@
                               ap-interface ssid channel psk))
           (run (string-append hostapd-root "/sbin/hostapd") "-B" "-P"
                hostapd-pid hostapd-conf)
-          (step "5/6 启动 dnsmasq（DHCP + DNS → mihomo 的 127.0.0.1:53）")
+          (step "5/6 启动 dnsmasq（DHCP + DNS → 223.5.5.5:53，经 FlClash TUN 劫持）")
           (write-file dnsmasq-conf #o600
-                      (format #f "interface=~a~%listen-address=~a~%except-interface=lo~%bind-interfaces~%user=root~%dhcp-range=10.42.0.50,10.42.0.150,255.255.255.0,12h~%dhcp-option=3,~a~%dhcp-option=6,~a~%no-resolv~%server=127.0.0.1#53~%"
+                      (format #f "interface=~a~%listen-address=~a~%except-interface=lo~%bind-interfaces~%user=root~%dhcp-range=10.42.0.50,10.42.0.150,255.255.255.0,12h~%dhcp-option=3,~a~%dhcp-option=6,~a~%no-resolv~%server=223.5.5.5#53~%"
                               ap-interface gateway gateway gateway))
           (kill-pid dnsmasq-pid)
           (run (string-append dnsmasq-root "/sbin/dnsmasq") "--conf-file=" dnsmasq-conf
@@ -256,7 +256,7 @@
           (set! committed #t)
           (format #t "~%热点 ~a 已启动：2.4G ch~a / WPA2 / 网关 ~a~%"
                   ssid channel gateway)
-          (display "客户端流量 → mihomo TUN → 代理；关闭：hotspot off\n")))
+          (display "客户端流量 → FlClash TUN → 代理；关闭：hotspot off\n")))
       (lambda ()
         (unless committed
           (catch #t (lambda () (stop)) (lambda _ #t)))))))

@@ -43,7 +43,7 @@
                                            (string-append "--max-jobs="
                                                           (number->string (machine-required 'guix-max-jobs)))
                                            "--gc-keep-outputs=no"))
-                      ;; 首次装机 age 私钥未就位且 mihomo 未起时档案置 #f，否则 substitute 全部失败
+                      ;; 首次装机 age 私钥未就位且 FlClash 未起时代理置 #f，否则 substitute 全部失败
                       (http-proxy (machine-ref 'guix-http-proxy))
                       (discover? #f)
                       (tmpdir "/var/tmp")))

@@ -89,7 +89,7 @@ sudo blkid <luks> <esp> <swap> /dev/mapper/root
 
 再按新机改 `machines.scm` 的 `%machine-id`（指向新档案）与 `machines/<host>.scm`：`host-name`、`cpu-cores`/`microcode`、`kernel-hardware-arguments`、`tuned-profiles`、`ppd-ac`/`ppd-battery`、外设 `VID:PID`、`guix-http-proxy`、`btrfs-label`。
 
-**首次装机时 `guix-http-proxy` 必须置 `#f`**：此时 age 私钥未就位、mihomo 未起，代理不存在会让所有 substitute 下载失败。密钥导入并 `guix-center rebuild` 后再翻回 `"http://127.0.0.1:7890"`。
+**首次装机时 `guix-http-proxy` 必须置 `#f`**：此时代理尚未配置（FlClash 订阅在桌面端手动导入），代理端口不存在会让所有 substitute 下载失败。首次开机后在 FlClash 中启用代理，再将 `machines/<host>.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`，rebuild 后生效。
 
 运行检查脚本核对：
 
@@ -117,8 +117,8 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 严格按此顺序，前一步不完成则后一步会静默降级：
 
 1. **联网**：`nmtui` 连 WiFi。NM 连接持久化在 `SYSTEM/Guix/@etc/NetworkManager` 子卷，新盘是空的。
-2. **导入 age 私钥**：`~/.local/share/keys/age`（600）。没有它，mihomo 订阅、oo7 钥匙环、WiFi 信任名单全部解不开。`secrets list` 验证公钥就位。
-3. **切回代理**：把 `machines/<host>.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`，`herd restart mihomo-daemon`，确认 `curl -x http://127.0.0.1:7890 -I https://example.com` 通。
+2. **导入 age 私钥**：`~/.local/share/keys/age`（600）。没有它，oo7 钥匙环、WiFi 信任名单与 WiFi 热点凭据全部解不开。`secrets list` 验证公钥就位。
+3. **启用代理**：在 FlClash 应用中导入订阅并开启代理，确认 `curl -x http://127.0.0.1:7890 -I https://example.com` 通；把 `machines/<host>.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`（随步骤 4 的 rebuild 生效）。
 4. **重构建**：`guix-center rebuild`（系统层）→ `guix-center home`（用户态）→ `guix-center mutable-stow deploy package=all`（可变层）。
 5. **认证类收尾**：`tailscale login`、Syncthing 设备配对、`fprintd-enroll`、Flatpak/应用扫码登录。
 

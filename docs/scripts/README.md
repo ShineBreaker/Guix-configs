@@ -73,7 +73,7 @@ niri 窗口切换与面板、非 NixOS GPU 链接、KeePassXC 凭据、ALSA 解�
 
 `winapps-watchdog` 位于 `dotfiles/immutable/utilities/.local/bin/`，由 Home Shepherd 服务启动，负责探测 WinApps guest 并在冻结时执行 NMI / `system_reset`；改源后须 `guix-center home`。
 
-mutable 侧另有 `hotspot`（WiFi 热点启停，仅 2.4G（AP 与 STA 同信道），客户端流量走 mihomo TUN 代理；`guix-center mutable-stow deploy package=tools/hotspot`，改源即生效）：[hotspot.md](desktop/hotspot.md)。
+mutable 侧另有 `hotspot`（WiFi 热点启停，仅 2.4G（AP 与 STA 同信道），客户端流量走 FlClash TUN 代理；`guix-center mutable-stow deploy package=tools/hotspot`，改源即生效）：[hotspot.md](desktop/hotspot.md)。
 
 ## emacs
 

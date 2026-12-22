@@ -10,14 +10,14 @@
              (guix gexp)
              (guix modules)
              (ice-9 match)
-             (rosenthal packages networking)
              (rosenthal services networking)
              (gnu packages base)
              (gnu packages golang-crypto)
              (gnu packages linux)
              (gnu services dns)
              (gnu services ssh)
-             (gnu services base))
+             (gnu services base)
+             (jeans services networking))
 
 ;; 网络栈
 ;; 三份脚本经 local-file 与 computed-file 渲染并赋 0555，@VAR@ 占位符拼错不会在构建期报错
@@ -93,37 +93,8 @@
                                                         "--no-auto-compile"
                                                         #$(local-file
                                                            "../../files/scripts/nftables-reconcile")
-                                                        (cdr (command-line)))))]
+                                                        (cdr (command-line)))))])
 
-         ;; mihomo：解密订阅按 KEY="value" 提取（不 eval），原子写 config.yaml 后 execl，私钥缺失或字段不全即退出，绝不静默直连
-         [mihomo-run-script (program-file "mihomo-run"
-                                          #~(begin
-                                              (setenv "AGE_BIN"
-                                                      #$age-bin)
-                                              (setenv "AGE_IDENTITY"
-                                                      #$age-key)
-                                              (setenv "MIHOMO_BIN"
-                                                      #$(file-append mihomo
-                                                         "/bin/mihomo"))
-                                              (setenv "MIHOMO_TEMPLATE"
-                                                      #$(string-append
-                                                         "/home/" username
-                                                         "/.config/mihomo/config.yaml"))
-                                              (setenv "SUBS_CIPHER"
-                                                      #$(secret
-                                                         "mihomo-subscriptions"))
-                                              (setenv "MKDIR_BIN"
-                                                      #$(file-append coreutils
-                                                         "/bin/mkdir"))
-                                              (apply execl
-                                                     #$(file-append guile-3.0
-                                                        "/bin/guile")
-                                                     "guile"
-                                                     "--no-auto-compile"
-                                                     #$(local-file
-                                                        "../../files/scripts/mihomo-run")
-                                                     (cdr (command-line)))))])
-    
     (list system-special-files
           (simple-service 'nftables-reconciler shepherd-root-service-type
                           (list (shepherd-service (provision (list 'nftables-reconciler))
@@ -140,23 +111,6 @@
                                                             "/var/log/nftables-reconciler.log"))
                                                   (stop #~(make-kill-destructor)))))
 
-          ;; 换订阅：secrets set mihomo-subscriptions MIHOMO_SUB_ONE "<url>"，再 herd restart mihomo-daemon
-          (simple-service 'mihomo-daemon shepherd-root-service-type
-                          (list (shepherd-service (provision (list 'mihomo-daemon))
-                                                  (requirement '(user-processes
-                                                                 nftables))
-                                                  (documentation
-                                                   "Run the mihomo daemon.")
-                                                  (one-shot? #f)
-                                                  (respawn? #t)
-                                                  (start #~(make-forkexec-constructor
-                                                            (list #$@(list
-                                                                      mihomo-run-script))
-                                                            #:log-file
-                                                            "/var/log/mihomo.log"))
-                                                  (stop #~(make-kill-destructor)))))
-
-          ;; 规则 files/rules/nftables.conf：入站默认 drop，放行已建立连接、回环、DHCP/ICMP 与 Tailscale，virbr0 与 waydroid0 转发
           (service nftables-service-type
                    (nftables-configuration (ruleset (local-file
                                                      "../../files/rules/nftables.conf"))))
@@ -210,5 +164,7 @@
                                                                                "virbr0")
                                                                               
                                                                               (value
-                                                                               "192.168.10.1/24"))))))))))
+                                                                               "192.168.10.1/24")))))))
+          (service flclash-service-type (flclash-configuration
+            (user "brokenshine"))))))
 

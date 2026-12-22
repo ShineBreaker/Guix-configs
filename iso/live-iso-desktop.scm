@@ -103,7 +103,6 @@
              "guile-parted"
 
              ;; 网络
-             "mihomo"
              "network-manager"
              "bind:utils"
 

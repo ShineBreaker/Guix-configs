@@ -50,7 +50,7 @@ secrets decrypt oo7-keyring >/dev/null && echo "私钥可用"
 
 冲突处理：默认拒绝覆盖并列出冲突项；确认后加 `--force`，脚本会先备份到 `~/.keyring-backup-<时间戳>/`。
 
-> **age 私钥是单点**：仓库里全部 `.age` 密文（mihomo 订阅、oo7 钥匙环、sudo 密码、WiFi 信任名单等）都只能用它解。导出后把口令包放进与口令分离的介质（如 KeePass 经 Syncthing 同步到手机）。
+> **age 私钥是单点**：仓库里全部 `.age` 密文（oo7 钥匙环、sudo 密码、WiFi 信任名单、WiFi 热点凭据等）都只能用它解。导出后把口令包放进与口令分离的介质（如 KeePass 经 Syncthing 同步到手机）。
 
 ## 3. WiFi：首次开机即联网
 
@@ -106,6 +106,6 @@ Flatpak 应用本体不要搬：`files/flatpak/apps.list` 会在登录时自动�
 
 迁移完成后按 [`machine-provision.md`](machine-provision.md) §8 逐条勾选，另外补三条：
 
-- [ ] `secrets list` 与 `secrets decrypt` 正常，mihomo 订阅能渲染
+- [ ] `secrets list` 与 `secrets decrypt oo7-keyring` 正常
 - [ ] 旧机 `git rev-list --count @{u}..HEAD` 全部为 0（没有只存在于旧机的提交）
 - [ ] 抽查三个唯一副本数据：VM 能启动、游戏存档能读、知识库最新提交在新机可见

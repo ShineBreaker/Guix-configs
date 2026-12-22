@@ -1,7 +1,7 @@
 
 # WiFi 热点（AP+STA 并发 + 流量自动过代理）
 
-给手机等设备一次性开热点。本机栈：Guix + NetworkManager + mihomo(TUN) + nftables 信任模型。
+给手机等设备一次性开热点。本机栈：Guix + NetworkManager + FlClash(TUN) + nftables 信任模型。
 现成脚本：`references/hotspot/hotspot-2g4.sh`（已验证可用，start/stop 两子命令）。
 
 ## When to Use
@@ -17,8 +17,8 @@
 2. **频段选择**：`iw dev <wifi-if> info`（channel/freq）+ `iw phy` 的频段 flags。
    本卡（Intel CNVi，LAR 固件自管监管域）5G 全段永远 `no IR` → AP 起不来，`iw reg set` 也救不了；
    **把 STA 切到 2.4G，AP 同信道起** —— 这是最省事路径（2.4G 有 IR）。用户连 2.4G 要密码，让其手动 `nmcli device wifi connect <ssid-2.4G>`。
-3. **代理接管不用配置**：mihomo auto-route 已加 `ip rule 9002: not from all iif lo lookup 2022` → 任何非 lo 入接口的转发流量自动进 Meta TUN，热点客户端天然过代理（`ip rule` 可确认）。
-4. **防火墙**：规则集 input/forward 默认 drop；热点接口加入 `forward_ifaces` 允许转发，加入 `hotspot_ifaces` 只允许本机 DNS 入口（真相源：Guix-configs `source/config.org` 的 `nftables-conf` 块）。不要把热点接口加入 `trusted_ifaces`，否则会扩大主机入站暴露面。
+3. **代理接管不用配置**：FlClash TUN（auto-route）把公共目的地经 `ip rule` 导向表 2022 → `FlClash` 接口，任何非 lo 入接口的转发流量天然过代理（`ip rule` 与 `ip route show table 2022` 可确认）。
+4. **防火墙**：规则集 input/forward 默认 drop；热点接口加入 `forward_ifaces` 允许转发，加入 `hotspot_ifaces` 只允许本机 DNS 入口（真相源：Guix-configs `files/rules/nftables.conf`）。不要把热点接口加入 `trusted_ifaces`，否则会扩大主机入站暴露面。
 
 ## 执行
 
@@ -34,7 +34,7 @@
 
 - **NM 抢新接口**（最贵的一个）：uap0 一出现，NM/wpa_supplicant 立刻抓去当 station，把 type 从 AP 强转 managed 并独占打开，之后 `ip link set up` 报 `RTNETLINK answers: Device or resource busy`。修法：**创建接口前**写好 udev 规则 `/run/udev/rules.d/*.rules`（`SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="<uap0 MAC>", ENV{NM_UNMANAGED}="1"`）+ `udevadm control --reload`。规则放 /run（重启即消失），别落 /etc —— /etc 是持久子卷，坏配置跨重启存活（历史断网事故的根因）。运行时兜底可加 `nmcli device set <apif> managed no`，但它有 race，不能替代 udev。
 - **type 判定**：`iw dev <apif> info` 打印 `type AP`；`__ap` 只是 `interface add` 的语法。校验按 `AP` 判，等 `__ap` 会误报失败。
-- **dnsmasq 撞 mihomo DNS**：不加限制时 dnsmasq 还要绑 `127.0.0.1:53`（被 mihomo 占），报 `failed to create listening socket for 127.0.0.1: Address already in use`。配 `listen-address=<gw>` + `except-interface=lo` + `user=root`，只绑热点网关；上游用 `server=127.0.0.1#53` 交给 mihomo（fake-ip）。
+- **dnsmasq 只绑网关地址、上游交给 TUN 劫持**：FlClash 不监听本机 53 端口，DNS 由 TUN 的 `dns-hijack: any:53` 拦截；配 `listen-address=<gw>` + `except-interface=lo` + `user=root` 只绑热点网关，上游设 `server=223.5.5.5#53` 经 TUN 劫持得到 fake-ip。
 - **hostapd/dnsmasq 不在系统 profile**：`guix build hostapd dnsmasq` 取 store 路径直接调用（禁持久安装）。store 路径会随世代/GC 变化，脚本用具名环境变量（`HOSTAPD=`/`DNSMASQ=`）覆盖并在失效时报错提示重取。
 - **hostapd 必须显式 `hw_mode`**：缺省只覆盖 2.4G 信道 1-14，5G 信道报 `Could not determine operating frequency`。
 - 重跑 start 前要先清场：旧 hostapd 运行中时 `iw dev del` 删不掉接口。脚本 start 首步自带 stop 清理。

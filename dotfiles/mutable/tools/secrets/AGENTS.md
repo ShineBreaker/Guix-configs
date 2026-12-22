@@ -20,7 +20,6 @@ secrets/
 │       │   ├── .gitignore
 │       │   └── age.pub
 │       └── secrets-encrypted/
-│           ├── mihomo-subscriptions.age
 │           ├── oo7-keyring.age
 │           ├── sudo-password.age
 │           ├── twitter-x.age
@@ -60,9 +59,9 @@ git add dotfiles/mutable/tools/secrets/.local/share/secrets-encrypted/example.ag
 secrets edit example
 
 # KEY="value" 型条目的单字段操作（无需开编辑器）
-secrets set mihomo-subscriptions MIHOMO_SUB_ONE "https://..."
-secrets get mihomo-subscriptions MIHOMO_SUB_ONE
-source <(secrets env mihomo-subscriptions)   # 不落盘加载为环境变量
+secrets set wifi-hotspot SSID "热点名"
+secrets get wifi-hotspot SSID
+source <(secrets env wifi-hotspot)   # 不落盘加载为环境变量
 
 # 复制到剪贴板（45s 后自动清空）/ 管理操作
 secrets clip example

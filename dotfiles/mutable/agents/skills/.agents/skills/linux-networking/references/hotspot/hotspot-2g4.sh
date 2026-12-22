@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 2.4G 热点：udev 隔离 uap0 -> hostapd + dnsmasq + nft 放行；客户端流量由 mihomo TUN 接管
+# 2.4G 热点：udev 隔离 uap0 -> hostapd + dnsmasq + nft 放行；客户端流量由 FlClash TUN 接管
 # 用法: sudo bash hotspot-2g4.sh [start|stop]
 #
 # 关键：新接口一出现 NM/wpa_supplicant 就会抢去当 station（强转 type、独占接口，
@@ -98,7 +98,7 @@ dhcp-range=10.42.0.50,10.42.0.150,255.255.255.0,12h
 dhcp-option=3,$GW
 dhcp-option=6,$GW
 no-resolv
-server=127.0.0.1#53
+server=223.5.5.5#53
 EOF
   "$DNSMASQ/sbin/dnsmasq" --conf-file="$DNS_CONF" --pid-file=/tmp/hotspot-dnsmasq.pid
 
@@ -107,7 +107,7 @@ EOF
 
   echo
   echo "热点 $SSID 已启动: ch$ch / WPA2 / 密码 $PSK / 网关 $GW"
-  echo "手机连上后流量 -> mihomo TUN -> 代理。关闭: sudo bash $0 stop"
+  echo "手机连上后流量 -> FlClash TUN -> 代理。关闭: sudo bash $0 stop"
 }
 
 case "${1:-start}" in

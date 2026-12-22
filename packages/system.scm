@@ -26,7 +26,6 @@
                                       "kitty:terminfo"
                                       "libnotify"
                                       "libsecret"
-                                      "mihomo"
                                       "ncurses"
                                       "netcat-openbsd"
                                       "niri"
