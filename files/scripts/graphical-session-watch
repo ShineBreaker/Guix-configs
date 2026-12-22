@@ -19,7 +19,7 @@
 
 (let loop ([failures 0])
   (cond [(reachable?) (sleep poll-seconds) (loop 0)]
-        [(>= failures failures-allowed)
+        [(>= (+ failures 1) failures-allowed)
          ;; 停不掉闸门就继续重试（自行退出会把闸门判为异常终止并禁用）；受跟踪的本进程会在 stop 期间被杀，停掉后还能走到这里的只有失去跟踪的副本，退出即可
          (if (zero? (system* herd-binary "stop" "graphical-session"))
              (exit 0)
