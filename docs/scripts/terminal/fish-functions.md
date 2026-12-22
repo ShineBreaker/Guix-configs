@@ -3,7 +3,7 @@
 
 # fish 自定义函数速查 — 构建派发、桌面动作、Git 签名与 Java 学习工具
 
-`dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `guix-center home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jdk`/`jbuild`/`jrun` 三个）
+`dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `guix-center home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jbuild`/`jrun` 两个）
 
 本篇覆盖 `functions/` 下的日常小函数。`denv`（1575 行、9 个 provider、6 个子命令）自成子系统，不并入本篇，见 [denv.md](denv.md)。
 
@@ -70,24 +70,14 @@ git log --format='%h %G? %s' $base..HEAD
 
 ## Java 学习工具
 
-### jdk / jbuild / jrun
+### jbuild / jrun
 
 ```text
-jdk set <version>   # 切 JDK（经 __set_jdk → guix build openjdk@<ver>）
-jdk current         # 显示记录版本与 JAVA_HOME
-jdk                 # 用法
-
 jbuild <Class>      # javac -d bin src/<Class>.java（自动建 bin/）
 jrun <Class>        # java -cp bin <Class>（要求 bin/<Class>.class 存在）
 ```
 
-`jdk` 的持久化在 `conf.d/05-java.fish`：`__set_jdk` 校验纯数字版本号，经 `guix build openjdk@<ver>` 取 `-jdk` 结尾的 store 路径（管道内 `command grep` 直调外部命令，不写会被 `alias grep rg` 替换的裸命令名，见 [fish-conf-d.md](fish-conf-d.md) §99-command-not-found），设 `JAVA_HOME` + `fish_add_path` 后写两个记录文件。启动回放优先级固定为**缓存路径 > 记录版本 > 默认版本**：
-
-| 变量                  | 默认 | 回放行为                     |
-| --------------------- | ---- | ---------------------------- |
-| `JDK_PATH_FILE`       | —    | 直接读缓存路径设 `JAVA_HOME` |
-| `JDK_VERSION_FILE`    | —    | 读版本号重新构建路径         |
-| `JDK_DEFAULT_VERSION` | `25` | 用默认版本构建               |
+JDK 来自 home profile 的 `openjdk:jdk`；`JAVA_HOME` 与 `PATH` 在 `lib/home/environment.scm` 声明，对整个会话生效，fish 不再切换版本。需要别的版本用 `guix shell openjdk@<ver>` 或 direnv，按项目决定。
 
 三个文件不传 `.java` / `.class` 扩展名：`jbuild Hello` 对应 `src/Hello.java`，`jrun Hello` 对应 `bin/Hello.class`。
 

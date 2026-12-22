@@ -53,10 +53,10 @@
 
 | 脚本                                                                        | 源码                                                    | 部署                               | 手册                                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------- |
-| 自定义函数（run/retry/screen-off/git-resign/java_tools（jdk·jbuild·jrun）） | `dotfiles/immutable/terminal/.config/fish/functions/`   | immutable（须 `guix-center home`） | [fish-functions.md](terminal/fish-functions.md)      |
+| 自定义函数（run/retry/screen-off/git-resign/java_tools（jbuild·jrun）    ） | `dotfiles/immutable/terminal/.config/fish/functions/`   | immutable（须 `guix-center home`） | [fish-functions.md](terminal/fish-functions.md)      |
 | denv                                                                        | 同上                                                    | 同上                               | [denv.md](terminal/denv.md)                          |
-| conf.d/*.fish（10 个启动碎片）                                              | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                               | [fish-conf-d.md](terminal/fish-conf-d.md)            |
-| completions/*.fish（17 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                               | [fish-completions.md](terminal/fish-completions.md)  |
+| conf.d/*.fish（8 个启动碎片）                                               | `dotfiles/immutable/terminal/.config/fish/conf.d/`      | 同上                               | [fish-conf-d.md](terminal/fish-conf-d.md)            |
+| completions/*.fish（16 个补全）                                             | `dotfiles/immutable/terminal/.config/fish/completions/` | 同上                               | [fish-completions.md](terminal/fish-completions.md)  |
 | livecd fish_greeting / fish_prompt                                          | `files/livecd/.config/fish/functions/`                  | Live ISO 内经 `local-file` 引用    | [misc-scripts.md](desktop/misc-scripts.md) §Live ISO |
 
 ## 主题

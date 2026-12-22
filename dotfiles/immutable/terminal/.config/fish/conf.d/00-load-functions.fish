@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 
-# 提前 source functions/：fish 惰性 autoload，但 conf.d 之间会互调函数内部实现
-# （如 05-java 的 __set_jdk），等 autoload 会错过初始化时机。
+# 提前 source functions/：fish 惰性 autoload，conf.d 碎片在加载期调用自定义函数时，
+# 等 autoload 会错过初始化时机。
 set -l functions_dir
 
 if set -q XDG_CONFIG_HOME

@@ -9,20 +9,22 @@
 
 | 文件                        | 作用                                                                 |
 | --------------------------- | -------------------------------------------------------------------- |
-| `00-load-functions.fish`    | 提前 source `functions/*.fish`（**必须存在**，见下）                 |
+| `00-load-functions.fish`    | 提前 source `functions/*.fish`（见下）                               |
 | `01-guix.fish`              | 登录 shell 经 `fenv` 继承 `~/.profile`（guix profile 环境）          |
 | `05-gpg.fish`               | 交互 shell 导出 `GPG_TTY=$(tty)`，供 git 调 gpg 与 pinentry 定位终端 |
-| `05-java.fish`              | JDK 切换器 `__set_jdk` 与启动回放，细节见 fish-functions.md          |
-| `05-path.fish`              | `~/.local/bin` 路径注册（PNPM 不设 PNPM_HOME）                       |
-| `10-github-token.fish`      | `type -q gh` 守卫后动态导出 `GITHUB_TOKEN` / `GH_TOKEN`              |
+| `10-github-token.fish`      | `type -q gh` 守卫后动态导出 `GITHUB_TOKEN` / `GH_TOKEN`（shell 局部） |
 | `10-settings.fish`          | alias / abbr 集中登记（纯表，无逻辑）                                |
 | `20-greeting.fish`          | 首个 prompt 前跑 fastfetch + lolcat 格言                             |
 | `99-command-not-found.fish` | `fish_command_not_found` → `guix locate` → `guix shell`              |
 | `99-herdr-entry.fish`       | quick-access 面板首个提示符前 `exec herdr`（仅面板 socket，见下）     |
 
+## 会话环境
+
+fish 不向 `PATH` 追加任何目录，也不设置 `JAVA_HOME`：会话级变量只在 `lib/home/environment.scm` 声明（含 `PATH` 末尾的 `~/.local/bin` 与指向 home profile 的 `JAVA_HOME`），由 `01-guix.fish` 经 `~/.profile` 继承。需要别的 JDK 版本用 `guix shell openjdk@<ver>` 或 direnv，按项目决定。
+
 ## 00-load-functions.fish
 
-**这个文件必须存在。** fish 对 `functions/` 是惰性 autoload，但 `conf.d/` 之间会**互调函数内部实现**（典型如 `05-java.fish` 的启动回放直接调 `__set_jdk`）——等 autoload 会错过初始化时机。
+fish 对 `functions/` 是惰性 autoload；`conf.d/` 碎片若在加载期调用自定义函数，等 autoload 会错过初始化时机，所以这里提前逐文件 `source`。
 
 `XDG_CONFIG_HOME` 缺省回退 `$HOME/.config`；逐文件 `source`（字母序 glob），目录不存在时静默跳过。
 
@@ -38,7 +40,7 @@
 
 ## 10-github-token.fish
 
-单一事实源是 gh 凭据，`gh auth token` 动态读取、不落盘；`type -q gh` 守卫后导出 `GITHUB_TOKEN` / `GH_TOKEN`。token 轮换入口统一为 `gh auth login`，本文件无需改动；github.com 的 git 推拉同样走 gh（见 misc-scripts.md §凭据）。已知副作用：环境里有 `GH_TOKEN` 时 `gh auth status` 会额外显示一条 `Active account: false` 的同名账号条目，属 gh 对环境变量凭据的正常呈现，非登录态损坏。
+单一事实源是 gh 凭据，`gh auth token` 动态读取、不落盘；`type -q gh` 守卫后导出 `GITHUB_TOKEN` / `GH_TOKEN`。两个变量是**有意的 shell 局部变量**，不进会话环境：niri 启动的 GUI、Shepherd 服务与 emacs 都拿不到，需要认证的 REST 工具从 fish 里运行。token 轮换入口统一为 `gh auth login`，本文件无需改动；github.com 的 git 推拉同样走 gh（见 misc-scripts.md §凭据）。已知副作用：环境里有 `GH_TOKEN` 时 `gh auth status` 会额外显示一条 `Active account: false` 的同名账号条目，属 gh 对环境变量凭据的正常呈现，非登录态损坏。
 
 **守卫不可省**：gh 缺失时 `command gh` 走 fish 的 command-not-found 路径，其诊断输出走 shell 自身 stderr、**绕过硬重定向 `2>/dev/null`**（实测 fish 4.7），没装 gh 的机器每次启动都刷一条错。`type -q gh` 让查找根本不发生，是唯一有效的静默手段。
 
@@ -48,7 +50,7 @@
 
 **`$history[1]` 是关键 hack，也是已知限制**：fish 的 not-found handler 拿不到用户输入的原始参数，只能从 `$history[1]` 取回整条命令行再按空格重拆——**复杂引号参数会被二次拆分**。参数需要原样保留时用脚本里的另一个函数 `try <cmd> [args...]`，它是显式入口，`$argv` 完整透传，无此限制；找不到包时返回 `127`。
 
-**`command <name>` 前缀是 not-found 路径的铁律**：handler 与 `try` 的 `guix locate` 管道只认 `command grep` 这类外部命令直调，**严禁裸写会 alias 化的命令名**。`10-settings.fish` 的 `alias grep rg` / `alias cat bat` / `alias ls eza` 在 fish 4.7 是**运行时展开**（函数先定义、alias 后登记，调用时照样替换）——handler 自己就活在 command-not-found 事件里：裸 `grep` 被换成 `rg`，rg 缺失又触发 handler 找 `rg`，形成无限递归，栈耗尽前刷出数十层 backtrace（实测 64 轮 / 740+ 行）。`05-java.fish` 的 `__set_jdk` 管道与回放同理：登录态加载时 alias 尚未登记（`05-` 先于 `10-settings`）不会触发，但交互态 `jdk set <ver>` 时 alias 已生效，裸 `grep` / `cat` 一样递归，故同加 `command` 前缀。同类暴露但不在登录路径、暂未处理：`functions/denv.fish` 的 `cat`/`find`/`ls` 与 `functions/java_tools.fish:21` 的 `cat`，按需调用不刷登录屏，触及时同法加 `command` 前缀。
+**`command <name>` 前缀是 not-found 路径的铁律**：handler 与 `try` 的 `guix locate` 管道只认 `command grep` 这类外部命令直调，**严禁裸写会 alias 化的命令名**。`10-settings.fish` 的 `alias grep rg` / `alias cat bat` / `alias ls eza` 在 fish 4.7 是**运行时展开**（函数先定义、alias 后登记，调用时照样替换）——handler 自己就活在 command-not-found 事件里：裸 `grep` 被换成 `rg`，rg 缺失又触发 handler 找 `rg`，形成无限递归，栈耗尽前刷出数十层 backtrace（实测 64 轮 / 740+ 行）。同类暴露但不在登录路径、暂未处理：`functions/denv.fish` 的 `cat`/`find`/`ls`，按需调用不刷登录屏，触及时同法加 `command` 前缀。
 
 ## 99-herdr-entry.fish
 

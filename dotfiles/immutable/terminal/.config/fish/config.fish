@@ -8,6 +8,3 @@ set -g fish_greeting ''
 if status is-interactive
     # 交互会话专属设置
 end
-
-# MiniMax Code CLI（用 $HOME 而非绝对路径，换用户名不必改）
-fish_add_path -g "$HOME/.minimax-code/bin"
