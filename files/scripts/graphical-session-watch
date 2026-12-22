@@ -1,0 +1,27 @@
+;; graphical-session-watch — 图形会话监视进程：合成器的 Wayland socket 失联时请求 Shepherd 停掉图形会话闸门，依赖它的服务随之停止
+;; 文档：docs/scripts/desktop/niri-session-launch.md §graphical-session-watch
+
+(define socket-path (list-ref (command-line) 1))
+(define herd-binary (list-ref (command-line) 2))
+
+(define poll-seconds 2)
+(define failures-allowed 3)
+
+(define (reachable?)
+  (catch #t
+    (lambda ()
+      (let ([sock (socket PF_UNIX SOCK_STREAM 0)])
+        (dynamic-wind (const #f)
+                      (lambda () (connect sock AF_UNIX socket-path))
+                      (lambda () (close sock)))
+        #t))
+    (const #f)))
+
+(let loop ([failures 0])
+  (cond [(reachable?) (sleep poll-seconds) (loop 0)]
+        [(>= failures failures-allowed)
+         ;; 停不掉闸门就继续重试（自行退出会把闸门判为异常终止并禁用）；受跟踪的本进程会在 stop 期间被杀，停掉后还能走到这里的只有失去跟踪的副本，退出即可
+         (if (zero? (system* herd-binary "stop" "graphical-session"))
+             (exit 0)
+             (loop 0))]
+        [else (sleep 1) (loop (+ failures 1))]))

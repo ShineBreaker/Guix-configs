@@ -24,7 +24,8 @@
 (load "packages/home-custom.scm")
 
 ;; home 层
-;; 按域分文件，default-apps 最先（它只依赖 guix home services）
+;; 按域分文件，session 最先（desktop 与 services 用它的 session-start），其次 default-apps
+(load "lib/home/session.scm")
 (load "lib/home/default-apps.scm")
 (load "lib/home/desktop.scm")
 (load "lib/home/services.scm")
@@ -40,7 +41,8 @@
                       %home-devtools-packages %home-user-packages
                       %home-custom-packages))
     (services
-     (append %home-default-apps-services
+     (append %home-session-services
+             %home-default-apps-services
              %home-desktop-services
              %home-tool-services
              %home-dotfiles-services

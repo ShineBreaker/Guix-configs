@@ -4,7 +4,8 @@
 ;; SPDX-License-Identifier: MIT
 ;; lib/home/desktop.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
-(use-modules (gnu home services shepherd)
+(use-modules (gnu home services desktop)
+             (gnu home services shepherd)
              (gnu home services sound)
              (gnu home services syncthing)
              (gnu packages freedesktop)
@@ -15,8 +16,6 @@
              (jeans home services hardware)
              (jeans home services tools)
              (jeans packages desktop)
-             (nosd home services desktop)
-             (rosenthal home services desktop)
              (rosenthal services desktop)
              (gnu packages fcitx5)
              (gnu packages kde-internet)
@@ -25,10 +24,7 @@
 ;; 桌面服务
 ;; Home 桌面会话服务集合：dbus、音频、输入法与同步等。
 (define %home-desktop-services
-  (list (simple-service 'dbus home-shepherd-service-type
-                        (list (shepherd-service (provision '(dbus))
-                                                (start #~(const #t))
-                                                (stop #~(const #f)))))
+  (list (service home-dbus-service-type)
 
         (service home-fcitx5-service-type
                  (home-fcitx5-configuration (themes (list
@@ -36,10 +32,6 @@
                                             (input-method-editors (list
                                                                    msime-bin))
                                             (utilities (list fcitx5-configtool))))
-
-        (service home-graphical-session-service-type
-                 (home-graphical-session-configuration (wayland? #t)
-                                                       (x11? #t)))
 
         (service home-msime-service-type
                  (home-msime-configuration (online? #t)
@@ -60,28 +52,29 @@
                                                 (requirement '(graphical-session))
                                                 (documentation
                                                  "freedesktop Secret Service 服务端（org.freedesktop.secrets）")
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$@(list (file-append
-                                                                          oo7
-                                                                          "/libexec/oo7-daemon")))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/oo7-daemon.log"))
+                                                (start (session-start #~(make-forkexec-constructor
+                                                            (list #$@(list (file-append
+                                                                            oo7
+                                                                            "/libexec/oo7-daemon")))
+                                                            #:environment-variables
+                                                            (environ)
+                                                            #:log-file
+                                                            "/home/brokenshine/.local/state/shepherd/oo7-daemon.log")))
                                                 (stop #~(make-kill-destructor))
                                                 (one-shot? #t)
                                                 (respawn? #t))
 
+                              ;; auto-start? #f：交接不自动拉起，需手动 herd start，与 lib/home/session.scm 的 %graphical-session-manual 同步
                               (shepherd-service (provision (list 'kdeconnect))
                                                 (requirement '(graphical-session))
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$@(list (file-append
-                                                                          kdeconnect
-                                                                          "/bin/kdeconnect-indicator")))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/kdeconnect.log"))
+                                                (start (session-start #~(make-forkexec-constructor
+                                                            (list #$@(list (file-append
+                                                                            kdeconnect
+                                                                            "/bin/kdeconnect-indicator")))
+                                                            #:environment-variables
+                                                            (environ)
+                                                            #:log-file
+                                                            "/home/brokenshine/.local/state/shepherd/kdeconnect.log")))
                                                 (stop #~(make-kill-destructor))
                                                 (auto-start? #f)
                                                 (one-shot? #f)
@@ -89,29 +82,29 @@
 
                               (shepherd-service (provision (list 'mpris-proxy))
                                                 (requirement '(graphical-session))
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$@(list (file-append
-                                                                          bluez
-                                                                          "/bin/mpris-proxy")))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/mpris-proxy.log"))
+                                                (start (session-start #~(make-forkexec-constructor
+                                                            (list #$@(list (file-append
+                                                                            bluez
+                                                                            "/bin/mpris-proxy")))
+                                                            #:environment-variables
+                                                            (environ)
+                                                            #:log-file
+                                                            "/home/brokenshine/.local/state/shepherd/mpris-proxy.log")))
                                                 (stop #~(make-kill-destructor))
                                                 (one-shot? #f)
                                                 (respawn? #t))
 
                               (shepherd-service (provision (list 'poweralertd))
                                                 (requirement '(graphical-session))
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$@(list (file-append
-                                                                          poweralertd
-                                                                          "/bin/poweralertd")
-                                                                         "-s"))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/poweralertd.log"))
+                                                (start (session-start #~(make-forkexec-constructor
+                                                            (list #$@(list (file-append
+                                                                            poweralertd
+                                                                            "/bin/poweralertd")
+                                                                           "-s"))
+                                                            #:environment-variables
+                                                            (environ)
+                                                            #:log-file
+                                                            "/home/brokenshine/.local/state/shepherd/poweralertd.log")))
                                                 (stop #~(make-kill-destructor))
                                                 (one-shot? #f)
                                                 (respawn? #t))
@@ -120,18 +113,17 @@
                                                 (requirement '(graphical-session))
                                                 (documentation
                                                  "X11 与 Wayland CLIPBOARD 双向同步")
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$@(list (file-append
-                                                                          guile-3.0
-                                                                          "/bin/guile")
-                                                                    "--no-auto-compile"
-                                                                    (local-file
-                                                                     "../../files/scripts/clipsync.scm")))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/clipsync.log"))
+                                                (start (session-start #~(make-forkexec-constructor
+                                                            (list #$@(list (file-append
+                                                                            guile-3.0
+                                                                            "/bin/guile")
+                                                                      "--no-auto-compile"
+                                                                      (local-file
+                                                                       "../../files/scripts/clipsync.scm")))
+                                                            #:environment-variables
+                                                            (environ)
+                                                            #:log-file
+                                                            "/home/brokenshine/.local/state/shepherd/clipsync.log")))
                                                 (stop #~(make-kill-destructor))
                                                 (one-shot? #f)
                                                 (respawn? #t))))))
-

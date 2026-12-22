@@ -103,7 +103,7 @@
 ```
 
 - 程序逻辑一律在 `files/scripts/` 资产文件里，gexp 里只有引用。脚本资产是 UI 里可编辑的文本实体，服务定义是纯结构数据——这就是 issue 里「start 体给个编辑按钮」的答案：编辑的对象是脚本文件，服务定义本身每个字段都是原子位。
-- `start`/`stop` 只允许 `make-forkexec-constructor`/`make-kill-destructor` 两种形状；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死；现状 `#$#~(environ)` 双 gexp 技巧全部消除）。
+- `start` 只允许两种形状：`#~(make-forkexec-constructor …)`，以及依赖图形会话的服务用的 `(session-start #~(make-forkexec-constructor …))`（`lib/home/session.scm` 提供，环境在服务 start 时才求值）；`stop` 只允许 `make-kill-destructor`；`#:log-file` 用字面绝对路径（单用户仓库，`/home/brokenshine` 可写死）。唯一例外是 `lib/home/session.scm` 的 `graphical-session` 闸门：`start`、`stop` 与 `set-environment` 动作以该文件顶层命名变量（`graphical-session-start`、`graphical-session-stop`、`graphical-session-set-environment`）提供，动作体内按 requirement 链现算依赖并启动服务。
 - provision/requirement 是 quoted symbol list，直接可编辑。
 
 ### S5 机器维度
@@ -169,8 +169,8 @@ lib/
     substitutes.scm networking.scm virtualization.scm hardware.scm
     services.scm fs-services.scm desktop.scm
   home/              用户层，按域分文件
-    default-apps.scm desktop.scm services.scm environment.scm
-    fonts.scm dotfiles.scm
+    session.scm default-apps.scm desktop.scm services.scm
+    environment.scm fonts.scm dotfiles.scm
   shared/            公共计算与自定义包定义
     packages.scm linux-cachyos.scm
 packages/            包集合（量大高频，独立成目录）
@@ -211,7 +211,7 @@ files/               文件资产，路径即 ABI
 
 ## 五点五补、G4 完成态与非 G4 遗留（2026-12-04）
 
-G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：全部 shepherd start 已无 lambda 包装、无 #$#~ 双 gexp、无动态 log-file、无 (modules …) 闭包，start 只剩构造函数；脚本资产 14 件在 files/scripts/。smartd 基线锚点全程逐字节不变。
+G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：shepherd start 以 `make-forkexec-constructor` 与 `session-start` 包装两种形状为主（闸门例外见 S4），无 #$#~ 双 gexp、无动态 log-file、无 (modules …) 闭包；脚本资产在 files/scripts/。smartd 基线锚点全程逐字节不变。
 
 非 G4 遗留（G6/后续处理）：
 - winapps-watchdog 与 adhoc 的脚本仍在 dotfiles 包资产里，未复制到 files/scripts/。
@@ -220,7 +220,7 @@ G4 三个批次完成（19590a8a/5c8f0f6c/cf11cb32）：全部 shepherd start �
 ## 五点六、G4 七项裁决（2026-12-04，基于 SHEPHERD-SCAN.md）
 
 1. **argv 口径放宽**：判「脚本相关部分」——脚本内容逐字节（gexp 插值展开后）、脚本收到的参数、退出码/退出语义。argv[0] 与解释器前缀（`guile --no-auto-compile`、shell）属表示层，不比。理由：外置的本质就是表示变化，行为等价判据必须落在行为上。
-2. **`#$#~(environ)` 处置（2026-12-04 修正，初版错误）**：shepherd 1.0.9 的 make-forkexec-constructor 默认 `(default-environment-variables)` 是**空表参数**，不传关键字等于清空服务环境（worker 按锁定版源码取证推翻初版「不写即继承」的假设）。规则：消除双 gexp 时**保留 `#:environment-variables (environ)`**，直接在构造函数的 gexp 里写 `(environ)` 调用，不嵌套不双 gexp——构造函数的关键字参数是构造函数的合法组成部分，不违背「start 只剩构造函数」。`(environ)` 求值时机与原 load 时刻快照在同一 shepherd 会话内等价。
+2. **服务环境的求值时机**：shepherd 1.0.9 里 `make-forkexec-constructor` 不传 `#:environment-variables` 时继承守护进程**启动时**的环境；在服务定义顶层写 `(environ)` 得到的是服务文件**加载时**的快照；只有在 start 过程里求值的 `(environ)` 才含合成器之后经 `herd set-environment graphical-session …` 交接进来的显示变量。规则：不依赖图形会话的服务不写 `#:environment-variables`；依赖图形会话的服务写成 `(session-start #~(make-forkexec-constructor … #:environment-variables (environ) …))`。闸门协议（交接前 start 立即失败，`set-environment` 动作写入环境后启动闸门与依赖它的已启用服务（`auto-start? #f` 的 `kdeconnect` 除外，仍需手动 `herd start`），监视进程在合成器退出时停掉闸门、连带停掉依赖服务并清掉运行期变量）由 `lib/home/session.scm` 与 `files/scripts/graphical-session-watch` 实现。
 3. **日志字面量**：可以写死 `/home/brokenshine/.local/state/shepherd/<名>.log`。多机档案共享同一用户，机器差异走 machines.scm，用户名不在其列。
 4. **路径助手**：G4 不引入 `%repo-file`，沿用现有 `(dirname (current-filename))` 词法相对路径；参数化是 G6 的事。
 5. **org 归档**：`docs/archive/guix/config.org` 是历史档案，tangle 工作流已冻结删除。`tmp/` 脚本移到 `files/scripts/` 后 org 不回写；org 里的脚本块文字在 G4c 散文迁移时注明「实迁 files/scripts/」。

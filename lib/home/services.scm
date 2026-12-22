@@ -34,13 +34,12 @@
                                                                "--no-auto-compile"
                                                                (local-file
                                                                 "../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog")))
-                                                     #:environment-variables (environ)
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/winapps-watchdog.log"))
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #f)
                                            (respawn? #t))))
-   ;; files/flatpak/apps.list 登记用户级 flatpak 应用。本服务每次登录做差集，只装尚未存在的条目，幂等；离线或 flathub remote 缺失时不阻塞会话，可 herd start flatpak-profile-install重试。应用更新归 auto-update 里的定时器，职责不重叠。
+   ;; files/flatpak/apps.list 登记用户级 flatpak 应用。shepherd 启动与配置重载（herd load root）时做差集，只装尚未存在的条目，幂等；离线或 flathub remote 缺失时不阻塞会话，可 herd start flatpak-profile-install 重试。应用更新归 auto-update 里的定时器，职责不重叠。
    (simple-service 'flatpak-profile-install home-shepherd-service-type
                    (list (shepherd-service (provision (list 'flatpak-profile-install))
                                            (requirement '())
@@ -58,13 +57,12 @@
                                                                 "/bin/flatpak")
                                                                (local-file
                                                                 "../../files/flatpak/apps.list")))
-                                                     #:environment-variables (environ)
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/flatpak-profile-install.log"))
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #t)
                                            (respawn? #f))))
-   ;; 只用于无法仅靠 Guix 安装与管理的服务：$ADHOC_SERVICES_DIR（默认~/.local/share/adhoc-services）下 <名称>.scm 即 shepherd 原生服务定义，有定义就交给 shepherd，没有就什么都不发生，不留永久故障态。会话启动后跑一次 reload；安装用 adhoc-services enable <名称> < <定义>。
+   ;; 只用于无法仅靠 Guix 安装与管理的服务：$ADHOC_SERVICES_DIR（默认~/.local/share/adhoc-services）下 <名称>.scm 即 shepherd 原生服务定义，有定义就交给 shepherd，没有就什么都不发生，不留永久故障态。shepherd 启动与配置重载（herd load root）时跑一次 reload；安装用 adhoc-services enable <名称> < <定义>。
    (simple-service 'adhoc-services home-shepherd-service-type
                    (list (shepherd-service (provision (list 'adhoc-services))
                                            (requirement '(dbus))
@@ -78,7 +76,6 @@
                                                                (local-file
                                                                 "../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
                                                                "reload"))
-                                                     #:environment-variables (environ)
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/adhoc-services.log"))
                                            (stop #~(make-kill-destructor))
@@ -97,7 +94,6 @@
                                                                "--no-auto-compile"
                                                                (local-file
                                                                 "../../files/scripts/cpu-dma-latency")))
-                                                     #:environment-variables (environ)
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/cpu-dma-latency.log"))
                                            (stop #~(make-kill-destructor))
@@ -118,7 +114,6 @@
                                                                (file-append
                                                                 shepherd
                                                                 "/bin/herd")))
-                                                     #:environment-variables (environ)
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/ac-cpu-dma-policy.log"))
                                            (stop #~(make-kill-destructor))
@@ -130,16 +125,16 @@
                                            (requirement '(graphical-session))
                                            (documentation
                                             "Bridge logind Lock/PrepareForSleep signals to nosdshell lock.")
-                                           (start #~(make-forkexec-constructor
-                                                     (list #$@(list (file-append
-                                                                     guile-3.0
-                                                                     "/bin/guile")
-                                                               "--no-auto-compile"
-                                                               (local-file
-                                                                "../../files/scripts/logind-lock-bridge.scm")))
-                                                     #:environment-variables (environ)
-                                                     #:log-file
-                                                     "/home/brokenshine/.local/state/shepherd/logind-lock-bridge.log"))
+                                           (start (session-start #~(make-forkexec-constructor
+                                                       (list #$@(list (file-append
+                                                                       guile-3.0
+                                                                       "/bin/guile")
+                                                                 "--no-auto-compile"
+                                                                 (local-file
+                                                                  "../../files/scripts/logind-lock-bridge.scm")))
+                                                       #:environment-variables (environ)
+                                                       #:log-file
+                                                       "/home/brokenshine/.local/state/shepherd/logind-lock-bridge.log")))
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #f)
                                            (respawn? #t))))

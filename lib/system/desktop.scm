@@ -4,13 +4,16 @@
 ;; SPDX-License-Identifier: MIT
 ;; lib/system/desktop.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
-(use-modules (gnu services desktop)
+(use-modules (gnu packages admin)
+             (gnu packages guile)
+             (gnu services desktop)
              (gnu services networking)
              (gnu system pam)
              (guix gexp)
              (jeans packages hardware)
              (jeans services tools)
              (rosenthal services base)
+             (rosenthal utils packages)
              (rosenthal services games)
              (gnu services dbus)
              (gnu services xorg)
@@ -54,6 +57,19 @@
                                                                              ("iburst")))))))
     (delete screen-locker-service-type)))
 
+;; 图形会话登录器
+;; greetd 的会话命令：经 Guile 运行 files/scripts/niri-session-launch，依赖以 store 路径经 argv 传入。
+(define %system-niri-session-launcher
+  (program-file "niri-session-launch"
+                #~(apply execl #$(file-append guile-3.0 "/bin/guile")
+                         #$(file-append guile-3.0 "/bin/guile")
+                         "--no-auto-compile"
+                         #$(local-file "../../files/scripts/niri-session-launch")
+                         (list #$(file-append shepherd-for-home "/bin/herd")
+                               #$(file-append (spec->pkg "niri") "/bin/niri")
+                               #$(file-append (spec->pkg "dbus")
+                                              "/bin/dbus-run-session")))))
+
 ;; 桌面附加服务
 ;; 指纹 PAM、greetd 登录、休眠 polkit 规则与游戏串流等
 (define %system-desktop-services
@@ -84,7 +100,7 @@
                                                                   pam)))))))
         (service gamemode-service-type)
         (service gvfs-service-type)
-        ;; greetd 在 TTY7 拉起 dbus-run-session niri --session，登出回落 tuigreet
+        ;; greetd 在 TTY7 经登录器拉起 niri 会话（files/scripts/niri-session-launch），登出回落 tuigreet
         (service greetd-service-type
                  (greetd-configuration (greeter-supplementary-groups '("video"
                                                                        "audio"))
@@ -96,7 +112,7 @@
                                                          (initial-session-user
                                                           username)
                                                          (initial-session-command
-                                                          "dbus-run-session niri --session"))))))
+                                                          %system-niri-session-launcher))))))
         ;; 本地活跃会话用户免密执行 suspend、hibernate 与 hybrid-sleep，规则见 files/rules/50-hibernate.rules
         (simple-service 'hibernate-polkit polkit-service-type
                         (list (file-union "polkit-hibernate-rules"

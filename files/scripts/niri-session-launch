@@ -1,0 +1,60 @@
+;; niri-session-launch — 图形会话登录器：等会话总线就绪，然后 exec niri
+;; 文档：docs/scripts/desktop/niri-session-launch.md
+
+(define bus-wait-attempts 15)
+
+(define herd-binary (list-ref (command-line) 1))
+(define niri-binary (list-ref (command-line) 2))
+(define dbus-run-session (list-ref (command-line) 3))
+
+(define runtime-dir
+  (or (getenv "XDG_RUNTIME_DIR")
+      (begin (format (current-error-port)
+                     "niri-session-launch: XDG_RUNTIME_DIR 未设置~%")
+             (exit 1))))
+
+(define bus-socket
+  (string-append runtime-dir "/bus"))
+
+(define (die message)
+  (format (current-error-port) "niri-session-launch: ~a~%" message)
+  (force-output (current-error-port))
+  (exit 1))
+
+(define (herd . args)
+  ;; Shepherd 未运行时命令直接失败，去向由随后的轮询决定
+  (catch #t
+    (lambda () (apply system* herd-binary args))
+    (const #f)))
+
+(define (bus-listening?)
+  (catch #t
+    (lambda ()
+      (let ([sock (socket PF_UNIX SOCK_STREAM 0)])
+        (dynamic-wind (const #f)
+                      (lambda () (connect sock AF_UNIX bus-socket))
+                      (lambda () (close sock)))
+        #t))
+    (const #f)))
+
+(define (wait-for-bus attempts)
+  (let loop ([attempts attempts])
+    (cond [(bus-listening?) #t]
+          [(zero? attempts) #f]
+          [else (sleep 1) (loop (- attempts 1))])))
+
+(define (fallback-to-private-bus)
+  (format (current-error-port)
+          "niri-session-launch: 会话总线未就绪，回退到 dbus-run-session 私有总线~%")
+  (force-output (current-error-port))
+  (execl dbus-run-session dbus-run-session niri-binary "--session")
+  (die "dbus-run-session 无法执行"))
+
+(herd "start" "dbus")
+;; dbus 服务在运行而总线不可连接（登出后 runtime 目录被清、旧 socket 消失）：重启服务重新建 socket 再等一次
+(unless (wait-for-bus bus-wait-attempts)
+  (herd "restart" "dbus")
+  (unless (wait-for-bus bus-wait-attempts)
+    (fallback-to-private-bus)))
+(execl niri-binary niri-binary "--session")
+(die "niri 无法执行")

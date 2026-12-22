@@ -18,7 +18,8 @@
 
 ## 用户层与自定义包
 
-- **D-Bus 总线**：声明空 `dbus` Home 服务承接依赖，避免与 Niri 启动时的 `dbus-run-session` 会话总线冲突。
+- **D-Bus 总线**：`home-dbus-service-type` 在用户 Shepherd 里跑固定地址的会话总线（`$XDG_RUNTIME_DIR/bus`）并声明 `DBUS_SESSION_BUS_ADDRESS`，图形会话、Shepherd 服务与 TTY/ssh 登录共用一条；greetd 的会话命令是登录器 `files/scripts/niri-session-launch`，等总线可连接后再 exec niri（总线不可连接时先 `herd restart dbus` 再等一轮，两轮各 15 秒都未就绪则回退 `dbus-run-session`）。
+- **会话环境**：静态变量只在 `lib/home/environment.scm` 声明，经 `~/.profile` 进入会话根、Shepherd 守护进程与登录 shell；合成器的运行期变量由 niri 配置里的一条 `herd set-environment graphical-session …` 交给 Shepherd 闸门 `graphical-session`（`lib/home/session.scm`），该动作写入环境后启动闸门与依赖它的已启用服务；依赖服务经 `session-start` 在启动时读取，登出时随闸门一并停止。
 - **Emacs 服务**：以 `emacs --fg-daemon` 常驻，相关包隔离在 Emacs 专属 profile。
 - **自定义包**：自定义替换包变量在 `lib/shared/packages.scm`，包集合在 `packages/home-custom.scm`。
 - **指纹识别栈**：Goodix `27c6:689a` 需要 libfprint ≥1.94.9 的 `goodixmoc` 驱动，故定制了 libfprint 与 fprintd 变体包；PAM 层面把 `pam_fprintd.so` 作为 sufficient 规则插在 `pam_unix` 之前，实现指纹优先、密码兜底。

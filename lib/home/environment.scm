@@ -10,7 +10,7 @@
              (jeans packages java))
 
 ;; 家目录附加文件
-;; 链入多版本 OpenJDK 到 PrismLauncher，投放 .guile 与 .Xdefaults，并设置 XDG 环境变量。
+;; 链入多版本 OpenJDK 到 PrismLauncher，投放 .guile 与 .Xdefaults，并声明会话级环境变量。
 (define %home-file-extras
   (list (simple-service 'prism-jdks home-files-service-type
                         (map (lambda (jdk)
@@ -24,8 +24,10 @@
         ;; 能改道的上游目录一律收进 XDG，写死 $HOME 的留在原位；迁移用 tools/xdg-migrate.sh
         (simple-service 'environment-variables
                         home-environment-variables-service-type
-                        ;; 值里 $HOME 与 $XDG_* 是 Shell 字面量，登录时再展开
-                        (append '(("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
+                        ;; 值里 $HOME 与 $XDG_* 是 Shell 字面量，登录时展开；PATH 与 JDK 只在这里声明，会话根、Shepherd 与登录 shell 取到同一份
+                        (append '(("PATH" . "$PATH:$HOME/.local/bin")
+                                  ("JAVA_HOME" . "$HOME/.guix-home/profile")
+                                  ("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
                                   ("BROWSER" . "zen")
                                   ("EDITOR" . "emacsclient")
                                   ("FREERDP_ASKPASS" . "1")

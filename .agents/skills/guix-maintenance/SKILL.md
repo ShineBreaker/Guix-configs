@@ -21,7 +21,7 @@ description: "Guix System / Guix Home 的配置维护与排障：改了配置不
 ## 硬规则
 
 1. **改源，不改部署位。** Guix Home 的 `~/.config` 是 store 只读副本的软链，改它不持久；要先判断 immutable 还是 Stow 直链。验证用 `readlink` + `md5sum`，不要只重启服务。
-2. **服务环境在 start 时求值。** 直接传 `(make-forkexec-constructor ...)` 的求值结果会把 `(environ)` 固化成快照，登录期的 `DISPLAY` / `WAYLAND_DISPLAY` 全部丢失；`herd set-environment` 回填不了。
+2. **服务环境在 start 时求值。** 依赖图形会话的服务必须写成 `(session-start #~(make-forkexec-constructor ... #:environment-variables (environ)))`；顶层写 `(environ)` 是服务文件加载时的快照，合成器后来交接的 `DISPLAY` / `WAYLAND_DISPLAY` 全部缺失，`herd restart` 也救不回来。
 3. **不要用 `pgrep -f` 抓服务 PID。** 终端命令自身会命中模式；按端口 `ss -tlnpH` 或 `pgrep -x`。
 4. **cached PID 不可信。** `make-forkexec-constructor` 不 wait 子进程；服务是否活着看 `/proc/<pid>` 与日志。
 5. **多 home-shepherd 并存时先清理。** `herd restart` 只作用于当前连接的 daemon；旧 daemon 仍持有旧定义。
@@ -31,7 +31,7 @@ description: "Guix System / Guix Home 的配置维护与排障：改了配置不
 
 ## 图形会话变量
 
-只认三处来源：合成器 `environment {}`、会话脚本里的 `dbus-update-activation-environment`、`herd set-environment`。`~/.profile` / `~/.bashrc` 只管 login shell；`~/.config/environment.d/*.conf` 在 Guix 上不生效。改完要重启整个图形会话（多数合成器不支持热重载主配置）。
+分两类。静态变量只在 `lib/home/environment.scm` 声明：greetd 的 `source_profile` 默认开启，会话根经 `~/.profile` 带着同一份，Shepherd 守护进程（`on-first-login`）与登录 shell 也是这一份，`reconfigure` 后要登出登入才刷新。合成器启动后才知道的变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）由 niri 配置里的一条 `herd set-environment graphical-session …` 交给 Shepherd 的 `graphical-session` 闸门（动作同时启动闸门与依赖它的已启用服务，协议见 `docs/scripts/desktop/niri-session-launch.md`）、紧随的 `dbus-update-activation-environment` 交给 D-Bus 激活环境。fish、合成器配置与脚本都不要再各自追加 `PATH`；`~/.config/environment.d/*.conf` 在 Guix 上不生效。改完要重启整个图形会话（多数合成器不支持热重载主配置）。
 
 ## 延伸
 

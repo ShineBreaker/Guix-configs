@@ -12,9 +12,10 @@ include optional=true "nosdshell.kdl"
 
 prefer-no-csd
 
-spawn-sh-at-startup "herd set-environment graphical-session XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP XDG_SESSION_TYPE=$XDG_SESSION_TYPE NIRI_SOCKET=$NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY=$WAYLAND_DISPLAY PATH=$PATH:$XDG_STATE_HOME/nix/profile/bin:$HOME/.local/bin"
-spawn-sh-at-startup "wl-paste --watch cliphist store &"
-spawn-sh-at-startup "fish -c 'dex -a'"
+// 把运行期会话环境交给 Shepherd 图形会话闸门，由它把依赖图形会话的服务重新排队；PATH 等静态变量来自 ~/.profile，不在这里追加
+spawn-sh-at-startup "herd set-environment graphical-session XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP XDG_SESSION_TYPE=$XDG_SESSION_TYPE NIRI_SOCKET=$NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY"
+// 同一组变量交给 D-Bus 激活环境，被激活的服务才拿得到显示信息
+spawn-at-startup "dbus-update-activation-environment" "XDG_CURRENT_DESKTOP" "XDG_SESSION_TYPE" "NIRI_SOCKET" "DBUS_SESSION_BUS_ADDRESS" "WAYLAND_DISPLAY" "DISPLAY"
 
 // 由 nosd-helpers portal 来接管 darkman
 spawn-sh-at-startup "$HOME/.local/libexec/nosd-portal-run"

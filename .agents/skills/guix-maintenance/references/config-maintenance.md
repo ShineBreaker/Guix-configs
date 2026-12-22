@@ -84,40 +84,28 @@ shepherd 日志按 locale 输出。grep 英文 `Respawning` 常为空，改 grep
 
 双击 `.desktop` 启动的应用缺环境变量（输入法不弹、Electron 打不了字、Qt 字体不对、代理不生效）时，先问：它启动时谁在喂它环境。
 
-在 Guix 加 niri、greetd 这类非 systemd 启动链里，变量来源只有三处：
+在 Guix 加 niri、greetd 这类非 systemd 启动链里，变量分两类，各有唯一来源。
 
-1. 合成器配置的 `environment { ... }` 块，对它启动的所有子进程生效。
-2. 会话启动脚本里的 `dbus-update-activation-environment`，喂给经 D-Bus 激活的服务。
-3. `herd set-environment`，喂给 shepherd 启动的服务。
+静态变量（`PATH`、`EDITOR`、XDG 目录、各工具变量）：`home-environment-variables-service-type` 生成 `~/.guix-home/setup-environment`，由 `~/.profile` 加载。greetd 的 `source_profile` 默认开启，用 `/bin/sh -c` 执行 `. /etc/profile; . $HOME/.profile; exec <会话命令>`，所以合成器一启动就带着这一份；`on-first-login` 在同一次加载里拉起用户 Shepherd，守护进程拿到的是同一份；TTY/ssh 的登录 fish 经 `fenv source ~/.profile` 继承。它只在登录时求值，改了声明要 `guix home reconfigure` 再登出登入。合成器的 `environment {}`、fish 的 `fish_add_path`、脚本里的 `export PATH=…` 都是重复写入点，只会让不同启动路径下的 `PATH` 不一致。
 
-不在链里的：`~/.profile`、`~/.bashrc` 只影响 login shell；`~/.config/environment.d/*.conf` 需要 systemd 的用户会话管理器，Guix 上不生效；`systemctl --user show-environment` 同理查不到东西。
+运行期变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）合成器启动后才有，经三条路分发：合成器的子进程自动继承；合成器配置里一条 `herd set-environment graphical-session VAR=VAL …` 交给 Shepherd，该动作同时启动闸门与依赖它的已启用服务；紧随的一条 `dbus-update-activation-environment VAR…` 交给 D-Bus 激活环境。后一条只列变量名，不要 `--all`，否则谁最后调用，谁的整份环境就污染激活环境。
 
-### 标准做法
+Shepherd 侧三条规则：
 
-合成器配置里三处一起改：
+- `graphical-session` 闸门只在收到交接后才能启动：守护进程启动时它因缺少 `WAYLAND_DISPLAY` 立即启动失败，依赖它的服务不会提前启动；交接动作写入环境、启动闸门并把依赖它的已启用服务一并启动（`auto-start? #f` 的 `kdeconnect` 除外，仍需手动 `herd start`）；合成器退出时监视进程停掉闸门，依赖服务随之停止，stop 清掉五个运行期变量。闸门的 start 不得改成等待交接，原因见 `docs/scripts/desktop/niri-session-launch.md`。
+- 依赖图形会话的服务用 `session-start` 包装，即 `#~(lambda args ((make-forkexec-constructor … #:environment-variables (environ)) args))`，环境在服务 start 时求值。
+- 不依赖图形会话的服务不传 `#:environment-variables`，继承守护进程启动时的环境。
 
-```kdl
-environment {
-  XDG_CURRENT_DESKTOP "niri"
-  GTK_IM_MODULE "fcitx"
-  QT_IM_MODULE "fcitx"
-  XMODIFIERS "@im=fcitx"
-  SDL_IM_MODULE "fcitx"
-  GLFW_IM_MODULE "ibus"
-}
+`~/.config/environment.d/*.conf` 需要 systemd 的用户会话管理器，Guix 上不生效；`systemctl --user show-environment` 同理查不到东西；elogind 没有 `SetEnvironment` / `UpdateEnvironment`，会话建立后无法再经 login1 推变量。
 
-spawn-sh-at-startup "herd set-environment graphical-session DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_SESSION_TYPE=$XDG_SESSION_TYPE GTK_IM_MODULE=$GTK_IM_MODULE QT_IM_MODULE=$QT_IM_MODULE XMODIFIERS=$XMODIFIERS SDL_IM_MODULE=$SDL_IM_MODULE GLFW_IM_MODULE=$GLFW_IM_MODULE"
-
-spawn-sh-at-startup "dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP GTK_IM_MODULE QT_IM_MODULE XMODIFIERS SDL_IM_MODULE GLFW_IM_MODULE"
-```
-
-`$VAR` 在这条启动命令里可能还是空，因为合成器自己的环境没有这些变量。要么保证 `environment` 块先求值，要么把值写成字面量。
-
-改完重跑 `guix home reconfigure`，再重启整个图形会话。多数合成器不支持热重载主配置。验证：
+### 排查
 
 ```bash
-tr '\0' '\n' < /proc/$(pgrep -f <app>)/environ | grep GTK_IM_MODULE
+tr '\0' '\n' < /proc/$(pgrep -x <comm>)/environ | command grep -E '^(PATH|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS)='
+herd status graphical-session
 ```
+
+改完重跑 `guix home reconfigure`，再重启整个图形会话。多数合成器不支持热重载主配置。
 
 ### 常见变量
 
@@ -178,13 +166,14 @@ rm -rf ~/.var/app/com.tencent.WeChat/cache/fontconfig
 
 ## 4. XDG 与环境变量的注入分层
 
-不同层次的进程用不同机制。没有单一手段覆盖全部。
+静态变量只有一个来源，运行期变量按进程类各有一条分发路径；下表按进程类列出该看哪里。
 
 | 层次               | 机制                                                            | 用途                            |
 | ------------------ | --------------------------------------------------------------- | ------------------------------- |
-| 用户 session       | `home-environment-variables-service-type`                       | XDG 基础目录、`EDITOR`、`PAGER` |
-| Wayland session    | `home-graphical-session-service-type`                           | `XDG_SESSION_TYPE` 等会话标记   |
-| GUI 应用           | 合成器 `environment {}` 加 `dbus-update-activation-environment` | 输入法、Wayland、桌面集成       |
+| 用户 session       | `home-environment-variables-service-type`                       | `PATH`、`JAVA_HOME`、XDG 基础目录、`EDITOR` |
+| 会话总线           | `home-dbus-service-type`                                        | 固定地址的 `DBUS_SESSION_BUS_ADDRESS` |
+| 图形会话服务       | `graphical-session` 闸门加 `herd set-environment`               | `WAYLAND_DISPLAY` 等合成器运行期变量 |
+| GUI 应用           | 合成器子进程继承，加 `dbus-update-activation-environment`       | 输入法、Wayland、桌面集成       |
 | Portal 路由        | `xdg-desktop-portal` 的 `portals.conf`                          | 截图、文件选择器、通知后端      |
 | 系统服务           | `#:environment-variables`                                       | 服务进程自身的环境              |
 | 定时器与 gexp 脚本 | gexp 里 `setenv`                                                | 运行时补变量                    |
@@ -201,18 +190,18 @@ rm -rf ~/.var/app/com.tencent.WeChat/cache/fontconfig
 (simple-service 'xdg-env home-environment-variables-service-type %xdg-env)
 ```
 
-加一项再重跑 `guix home reconfigure` 即生效。
+加一项后重跑 `guix home reconfigure`，再登出登入才进入会话根与 Shepherd 守护进程。
 
-### Wayland 会话标记
+### 图形会话闸门
 
-```scheme
-(service home-graphical-session-service-type
-  (home-graphical-session-configuration
-    (wayland? #t)
-    (x11? #t)))
+`lib/home/session.scm` 提供 `graphical-session` 与它的别名 `wayland-display`、`x11-display`：闸门只有在收到合成器交接的环境后才能启动，依赖它的服务用 `session-start` 包装。合成器配置里必须有交接行，`herd set-environment` 动作写入环境后启动闸门与依赖它的已启用服务（`auto-start? #f` 的 `kdeconnect` 除外）：
+
+```kdl
+spawn-sh-at-startup "herd set-environment graphical-session WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY XDG_SESSION_TYPE=$XDG_SESSION_TYPE XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP NIRI_SOCKET=$NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+spawn-at-startup "dbus-update-activation-environment" "WAYLAND_DISPLAY" "DISPLAY" "XDG_SESSION_TYPE" "XDG_CURRENT_DESKTOP" "NIRI_SOCKET" "DBUS_SESSION_BUS_ADDRESS"
 ```
 
-缺少这个标记时，portal 的 ScreenCast 与 Screenshot 接口会静默失败，flatpak 应用的截图和文件选择器不好使。
+缺少交接时闸门启动失败（`herd status graphical-session` 显示「已停止（失败中）」），依赖图形会话的服务不会启动；portal 的 ScreenCast 与 Screenshot 接口和 flatpak 应用的截图、文件选择器依赖被激活的服务拿到显示变量，同样受影响。
 
 ### Portal 后端
 
