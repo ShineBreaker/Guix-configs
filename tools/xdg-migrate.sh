@@ -34,7 +34,7 @@ usage() {
   -a, --apply   执行迁移：旧目录并入 XDG 目标，被替换或丢弃的条目移入备份目录
   -h, --help    显示本帮助
 
-依赖 xdg-basedir-env-vars 已生效（./apply.scm home 后重新登录）。
+依赖 Home 环境变量已生效（./apply.scm home 后重新登录）。
 EOF
 }
 
@@ -81,6 +81,12 @@ backup() {
 migrate() {
   local src=$1 dst=$2
   exists "$src" || return 0
+  # 源是指向同一目标的软链时只清理链接，避免把目标拷贝进自身。
+  if [ -L "$src" ] && exists "$dst" && [ "$(readlink -f "$src")" = "$(readlink -f "$dst")" ]; then
+    report "清理" "$src" "已是指向 ${dst#"$HOME"/} 的软链"
+    if [ "$MODE" = apply ]; then backup "$src"; fi
+    return 0
+  fi
   if is_empty_dir "$src"; then
     report "丢弃" "$src" "空目录"
     if [ "$MODE" = apply ]; then backup "$src"; fi
@@ -101,6 +107,18 @@ migrate() {
       mkdir -p "$(dirname "$dst")"
       mv -- "$src" "$dst"
     fi
+  fi
+}
+
+# 只补目标缺失的文件，不覆盖 XDG 侧已有内容；随后把源移入备份。
+merge_missing() {
+  local src=$1 dst=$2
+  exists "$src" || return 0
+  report "并入" "$src" "$dst（只补缺）"
+  if [ "$MODE" = apply ]; then
+    mkdir -p "$dst"
+    cp -a -n -- "$src/." "$dst/"
+    backup "$src"
   fi
 }
 
@@ -134,36 +152,46 @@ check_var() {
 
 plan_moves() {
   check_var CARGO_HOME "$xdg_data/cargo"
+  check_var CC_SAFETY_NET_AUDIT_HOME "$xdg_state"
+  check_var CC_SAFETY_NET_HOME "$xdg_config/cc-safety-net"
   check_var CLAUDE_CONFIG_DIR "$xdg_config/claude"
   check_var CODEX_HOME "$xdg_config/codex"
   check_var CUA_DRIVER_RS_HOME "$xdg_config/cua-driver"
+  check_var DSH_LAYERFS_FOLDER "$xdg_data/layerfs"
   check_var GNUPGHOME "$xdg_data/gnupg"
   check_var GRADLE_USER_HOME "$xdg_data/gradle"
   check_var IPYTHONDIR "$xdg_config/ipython"
   check_var JUPYTER_DATA_DIR "$xdg_data/jupyter"
+  check_var LAYERFS_ROOT "$xdg_data/layerfs"
   check_var MYSQL_HISTFILE "$xdg_state/mysql_history"
   check_var PUB_CACHE "$xdg_cache/pub"
   check_var RUSTUP_HOME "$xdg_data/rustup"
 
+  migrate "$HOME/.cc-safety-net/logs" "$xdg_state/.cc-safety-net/logs"
+  migrate "$HOME/.cc-safety-net" "$xdg_config/cc-safety-net"
   migrate "$HOME/.claude" "$xdg_config/claude"
-  migrate "$HOME/.codex" "$xdg_config/codex"
-  migrate "$HOME/.cua-driver" "$xdg_config/cua-driver"
+  # .codex 曾与 .config/codex 并行写入，旧路径较新的 state 库不能覆盖 XDG 侧现有库，只补缺。
+  merge_missing "$HOME/.codex" "$xdg_config/codex"
   migrate "$HOME/.gnupg" "$xdg_data/gnupg"
   migrate "$HOME/.gradle" "$xdg_data/gradle"
   migrate "$HOME/.ipython" "$xdg_config/ipython"
+  migrate "$HOME/.java/.userPrefs" "$xdg_config/java/.java/.userPrefs"
   migrate "$HOME/.jupyter" "$xdg_config/jupyter"
+  migrate "$HOME/.layerfs" "$xdg_data/layerfs"
   migrate "$HOME/.mysql_history" "$xdg_state/mysql_history"
+  migrate "$HOME/.pki" "$xdg_data/pki"
   migrate "$HOME/.pub-cache" "$xdg_cache/pub"
+  migrate "$HOME/.putty" "$xdg_config/putty"
 
   # .pi 旧布局把配置根嵌在 agent/ 下，直接并会并成 .config/pi/agent。
   # agent/ 子目录缺失时 .pi 里可能只有无关内容，跳过而不是 cp 一个不存在目录报错终止。
   if exists "$HOME/.pi" && [ ! -d "$HOME/.pi/agent" ]; then
     note "跳过" "$HOME/.pi" "缺少 agent/ 子目录，不符合旧 pi 布局，请人工确认"
   elif exists "$HOME/.pi"; then
-    report "并入" "$HOME/.pi/agent" "$xdg_config/pi"
+    report "并入" "$HOME/.pi/agent" "$xdg_config/pi（只补缺）"
     if [ "$MODE" = apply ]; then
       mkdir -p "$xdg_config/pi"
-      cp -a -u -- "$HOME/.pi/agent/." "$xdg_config/pi/"
+      cp -a -n -- "$HOME/.pi/agent/." "$xdg_config/pi/"
       backup "$HOME/.pi"
     fi
   fi
@@ -240,11 +268,13 @@ plan_keep() {
   cat <<'EOF'
 
 以下条目上游写死 $HOME 或不提供开关，脚本不动它们：
-  .android         Android SDK 的 adb 密钥（adb 1.0.36 不读 ANDROID_USER_HOME）
+  .android         adb 不读 ANDROID_USER_HOME，始终写 $HOME/.android/adbkey
   .var             Flatpak 的每应用数据，flatpak 无重定位开关
-  .pki             NSS 证书库，Chromium 系固定 $HOME/.pki
+  .gemini          Antigravity CLI 硬编码 $HOME/.gemini，无环境变量开关
+  .zcode           ZCODE_DATA_BASE_DIR 只改数据根，AGENTS.md 另写死 $HOME
+  .cua-driver      配置与 version_check 写死 $HOME，CUA_DRIVER_RS_HOME 只覆盖部分子树
   .mozilla         Firefox 原生消息宿主清单
-  .java            JDK 字体缓存，路径由 user.home 决定
+  .java            JDK 字体缓存，路径由 user.home 决定（.userPrefs 已走 _JAVA_OPTIONS）
   .dartServer      Dart 分析服务器缓存
   .dart-tool       Flutter/Dart 遥测与配置
   .minecraft       Astral Sorcery 等模组直接写 $HOME
