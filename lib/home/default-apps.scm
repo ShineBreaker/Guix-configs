@@ -24,7 +24,7 @@
                                  "x-scheme-handler/unknown"
                                  "text/html"
                                  "application/xhtml+xml")
-                                ("pcmanfm-qt.desktop" "inode/directory")
+                                ("com.thisisgm.flea.desktop" "inode/directory")
                                 ("org.nomacs.ImageLounge.desktop" "image/png"
                                  "image/jpeg"
                                  "image/gif"
