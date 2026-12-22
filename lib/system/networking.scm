@@ -144,8 +144,6 @@
                                           (permit-root-login 'prohibit-password)
                                           (x11-forwarding? #f)))
 
-          (service tailscale-service-type
-                   (tailscale-configuration (verbosity 1)))
           (service dnsmasq-service-type
                    (dnsmasq-configuration (shepherd-provision '(dnsmasq-virbr0))
                                           (extra-options (list

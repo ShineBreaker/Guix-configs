@@ -120,7 +120,7 @@ sudo chmod 600 /mnt/var/lib/accounts/brokenshine.password-hash
 2. **导入 age 私钥**：`~/.local/share/keys/age`（600）。没有它，oo7 钥匙环、WiFi 信任名单与 WiFi 热点凭据全部解不开。`secrets list` 验证公钥就位。
 3. **启用代理**：在 FlClash 应用中导入订阅并开启代理，确认 `curl -x http://127.0.0.1:7890 -I https://example.com` 通；把 `machines/<host>.scm` 的 `guix-http-proxy` 改回 `"http://127.0.0.1:7890"`（随步骤 4 的 rebuild 生效）。
 4. **重构建**：`guix-center rebuild`（系统层）→ `guix-center home`（用户态）→ `guix-center mutable-stow deploy package=all`（可变层）。
-5. **认证类收尾**：`tailscale login`、Syncthing 设备配对、`fprintd-enroll`、Flatpak/应用扫码登录。
+5. **认证类收尾**：Syncthing 设备配对、`fprintd-enroll`、Flatpak/应用扫码登录。
 
 ## 7. 数据导入
 
