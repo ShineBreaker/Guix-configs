@@ -70,7 +70,7 @@
 
 niri 窗口切换与面板、非 NixOS GPU 链接、KeePassXC 凭据、ALSA 解静音兜底、只读家目录体检、Live ISO 的 fish 载荷合成一篇：[misc-scripts.md](desktop/misc-scripts.md)。全部在 `dotfiles/immutable/`，改源后须 `guix-center home`。
 
-`niri-session-launch` 与 `graphical-session-watch` 位于 `files/scripts/`，经 gexp 以 store 路径引用，分别是 greetd 的会话命令与 `graphical-session` 闸门的监视进程（会话环境模型见该篇首节）：[niri-session-launch.md](desktop/niri-session-launch.md)。
+`niri-session-launch` 与 `graphical-session-watch` 位于 `files/scripts/`，经 gexp 以 store 路径引用，分别是 greetd 的会话命令与 `graphical-session` 闸门的监视进程（会话环境模型见该篇首节）：[niri-session-launch.md](desktop/niri-session-launch.md)。`oo7-daemon-start` 同目录，是 `oo7-daemon` Shepherd 服务的主进程，负责启动 `oo7-daemon --login` 并从 `secrets` 喂入钥匙环密码：[oo7-daemon.md](desktop/oo7-daemon.md)。
 
 `winapps-watchdog` 位于 `dotfiles/immutable/utilities/.local/bin/`，由 Home Shepherd 服务启动，负责探测 WinApps guest 并在冻结时执行 NMI / `system_reset`；改源后须 `guix-center home`。
 

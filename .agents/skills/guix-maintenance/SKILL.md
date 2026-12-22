@@ -31,7 +31,7 @@ description: "Guix System / Guix Home 的配置维护与排障：改了配置不
 
 ## 图形会话变量
 
-分两类。静态变量只在 `lib/home/environment.scm` 声明：greetd 的 `source_profile` 默认开启，会话根经 `~/.profile` 带着同一份，Shepherd 守护进程（`on-first-login`）与登录 shell 也是这一份，`reconfigure` 后要登出登入才刷新。合成器启动后才知道的变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）由 niri 配置里的一条 `herd set-environment graphical-session …` 交给 Shepherd 的 `graphical-session` 闸门（动作同时启动闸门与依赖它的已启用服务，协议见 `docs/scripts/desktop/niri-session-launch.md`）、紧随的 `dbus-update-activation-environment` 交给 D-Bus 激活环境。fish、合成器配置与脚本都不要再各自追加 `PATH`；`~/.config/environment.d/*.conf` 在 Guix 上不生效。改完要重启整个图形会话（多数合成器不支持热重载主配置）。
+分两类。静态变量只在 `lib/home/environment.scm` 声明：greetd 的 `source_profile` 默认开启，会话根经 `~/.profile` 带着同一份，Shepherd 守护进程（`on-first-login`）与登录 shell 也是这一份，`reconfigure` 后要登出登入才刷新。合成器启动后才知道的变量（`WAYLAND_DISPLAY`、`DISPLAY`、`NIRI_SOCKET`、`XDG_CURRENT_DESKTOP`、`XDG_SESSION_TYPE`）由 niri 配置里的一条 `herd set-environment graphical-session …` 交给 Shepherd 的 `graphical-session` 闸门（动作同时启动闸门与依赖它的已启用服务，协议见 `docs/scripts/desktop/niri-session-launch.md`），niri `--session` 自己会把显示变量交给 D-Bus 激活环境，不再手工 spawn `dbus-update-activation-environment`。fish、合成器配置与脚本都不要再各自追加 `PATH`；`~/.config/environment.d/*.conf` 在 Guix 上不生效。改完要重启整个图形会话（多数合成器不支持热重载主配置）。
 
 ## 延伸
 

@@ -81,7 +81,7 @@ Exec=qq --ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindo
 
 ## 通用修复范式
 
-当三件套（niri environment + herd set-environment + dbus-update-activation-environment）已确认生效，但特定 Electron 应用仍 `focus:0`：
+当三件套（niri environment + herd set-environment + D-Bus 激活环境）已确认生效，但特定 Electron 应用仍 `focus:0`：
 
 1. **查 Electron 版本**：< 37 → 加 `UseOzonePlatform`；37–40 → 加 `UseOzonePlatform` + `--ozone-platform=wayland`；41+ → 通常不需要
 2. **查当前 cmdline**：看是否只有 `--ozone-platform-hint=auto`（不是 `=wayland`）

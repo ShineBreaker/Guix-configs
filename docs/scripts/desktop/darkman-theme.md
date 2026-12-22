@@ -3,7 +3,7 @@
 
 # 主题切换链路 — nosd-helpers portal 后端、mode.d 入口 shim 与共享刷新实现
 
-`dotfiles/immutable/nosdshell/` · immutable → `~/.local/libexec/`、`~/.local/share/{dark,light}-mode.d/` 与 `~/.local/share/dbus-1/services/`（改后须 `guix-center home`） · 守护进程 `nosd-helpers portal run` 按 mode.d 约定扫描执行
+`dotfiles/immutable/nosdshell/` · immutable → `~/.local/libexec/`、`~/.local/share/{dark,light}-mode.d/` 与 `~/.local/share/dbus-1/services/`（改后须 `guix-center home`） · 守护进程 `nosd-helpers portal run` 由 Shepherd 服务 `nosd-portal` 拉起并按 mode.d 约定扫描执行
 
 系统主题切换（portal/darkman 事件驱动）时刷新整套桌面外观。两个 mode.d 入口各是一行 `exec` 的薄壳，真正的刷新逻辑集中在共享脚本里，两者共用同一套流程，只在开头的一个 `case` 分支上分叉。模板渲染器 `set-theme.sh` 是另一支，自成一篇见 [set-theme.md](set-theme.md)。
 
@@ -25,14 +25,14 @@
 
 ## nosd-portal-run
 
-`~/.local/libexec/nosd-portal-run` 是 daemon 的唯一启动入口，本体只有两段：PATH 补齐 Guix profile bin → `exec nosd-helpers portal run`。单实例逻辑全在 daemon 内部，wrapper 只为解决 activation 环境缺 PATH 的问题（mode.d 钩子要调 gsettings/dbus-send/jq）。
+`~/.local/libexec/nosd-portal-run` 是 D-Bus 激活路径的启动入口，本体只有两段：PATH 补齐 Guix profile bin → `exec nosd-helpers portal run`。单实例逻辑全在 daemon 内部，wrapper 只为解决 activation 环境缺 PATH 的问题（mode.d 钩子要调 gsettings/dbus-send/jq）。图形会话里 daemon 由 Shepherd 服务 `nosd-portal`（`lib/home/desktop.scm`，`requirement '(graphical-session)`）直接以 store 路径拉起 `nosd-helpers portal run`，不经过 wrapper。
 
 四处部署配合：
 
 - `~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.nosdshell.service` 让 portal 后端名可激活。
 - `…/{nl.whynothugo.darkman,org.freedesktop.impl.portal.desktop.darkman}.service` 提供 darkman 的两个兼容总线名（`darkman` 包已不再安装），旧 `Settings=darkman` 的 portals.conf 与按 D-Bus 名订阅的消费者零改动迁移。
 - `~/.local/share/xdg-desktop-portal/portals/nosdshell.portal` 描述符（`UseIn=niri;`）配合 `portals.conf` 的 `Settings=nosdshell` 让 xdg-desktop-portal 找到后端。
-- `~/.config/niri/config.kdl` 的 `spawn-sh-at-startup` 会话启动时提前拉起——否则没有任何应用查询 portal 或手动 toggle 的会话里，定时切换不会发生（daemon 尚未激活）。nosdshell 的 DarkModeService 在 helpers 就绪后也会幂等拉起一次（重复 spawn 由锁收敛）。
+- Shepherd 服务 `nosd-portal` 在图形会话交接后拉起——否则没有任何应用查询 portal 或手动 toggle 的会话里，定时切换不会发生（daemon 尚未激活）。nosdshell 的 DarkModeService 在 helpers 就绪后也会幂等拉起一次（重复 spawn 由锁收敛）。
 
 **`darkman` 包已不安装**（daemon 与 CLI 均已退役）：模式查询与切换用 `nosd-helpers portal get|set|toggle`；要手动拉起 daemon 就跑 `nosd-portal-run` 或 `nosd-helpers portal run`。
 
@@ -93,5 +93,5 @@ theme-common.sh <dark|light>   # 参数不对 → usage + exit 1
 
 ### 时序与环境
 
-- **wayland socket 自取兜底**：daemon 可经 D-Bus activation 拉起，会话变量取决于激活路径（`spawn-sh-at-startup`/`nosd-portal-run` 拉起时是规整后的环境），hook 里的 wayland 客户端不能依赖 `WAYLAND_DISPLAY` 在场——缺失时从 `${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wayland-*` 扫一个 socket 出来，跳过 `.lock`、只取 `-S`。
+- **wayland socket 自取兜底**：daemon 可经 D-Bus activation 拉起，会话变量取决于激活路径（Shepherd 的 `nosd-portal` 服务经 `session-start` 在交接后求值环境，D-Bus activation 继承会话总线激活环境），hook 里的 wayland 客户端不能依赖 `WAYLAND_DISPLAY` 在场——缺失时从 `${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wayland-*` 扫一个 socket 出来，跳过 `.lock`、只取 `-S`。
 - **shell→daemon 下推**：nosdshell `DarkModeService` 在任何 `darkMode` 变更（调度、IPC、设置 UI）时 `nosd-helpers portal set` 同步给 daemon，保证 portal 订阅者看到所有来源的切换；daemon 判重，不会回声。

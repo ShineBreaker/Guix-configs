@@ -49,7 +49,7 @@
                   (pam-limits-entry "*"
                                     'both
                                     'nofile 1048576)))
-   ;; pam_oo7.so 挂进 greetd/login 的 auth/session 链（带 auto_start 等 120s）与 passwd 链同步重加密；自动登录由 niri 脚本解锁
+   ;; pam_oo7.so 挂进 greetd/login 的 auth/session 链（带 auto_start 等 120s）与 passwd 链同步重加密；无 PAM 密码的自动登录由 oo7-daemon Shepherd 服务经 secrets 解锁
    (simple-service 'oo7-pam pam-root-service-type
                    (list (pam-extension (transformer (lambda (pam)
                                                        (let ([oo7-module (file-append
