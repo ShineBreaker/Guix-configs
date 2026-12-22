@@ -17,13 +17,7 @@ spawn-sh-at-startup "herd set-environment graphical-session XDG_CURRENT_DESKTOP=
 // 同一组变量交给 D-Bus 激活环境，被激活的服务才拿得到显示信息
 spawn-at-startup "dbus-update-activation-environment" "XDG_CURRENT_DESKTOP" "XDG_SESSION_TYPE" "NIRI_SOCKET" "DBUS_SESSION_BUS_ADDRESS" "WAYLAND_DISPLAY" "DISPLAY"
 
-// 由 nosd-helpers portal 来接管 darkman
-spawn-sh-at-startup "$HOME/.local/libexec/nosd-portal-run"
-
-// 登录后解锁钥匙环。集合路径不能写死：旧 gnome-keyring 的 Default 在 oo7 下会迁移成
-// default2（迁不动时只剩锁定占位集合），必须按 alias default 反查当前集合。
-// 优先用 secrets 工具里的钥匙环密码喂给 oo7-daemon --login 静默解锁（密码只走管道，
-// 不落盘、不进命令行）；取不到密码或解锁失败时，退回 nosDShell SystemPrompter 弹窗。
+// 登录后解锁钥匙环
 spawn-sh-at-startup r##"
 secrets_bin="$HOME/.local/bin/secrets"
 oo7d="$HOME/.guix-home/profile/libexec/oo7-daemon"
@@ -94,12 +88,6 @@ case "$locked" in
 esac
 "##
 
-// 开机自启 Cindy。前面的钥匙环段会先把 org.freedesktop.secrets 交给带 --login
-// 的 oo7-daemon，这里等它接管完再拉 Cindy，免得 Cindy 抢先启动
-// gnome-keyring-daemon 跟 oo7 抢总线名。窗口由 window-rules.kdl 的启动规则
-// 送到 Work 工作区且不抢焦点，登录后不遮挡当前工作区。
-spawn-sh-at-startup "sleep 3; exec cindy"
-
 // 清理 at-spi 的旧会话残留
 spawn-sh-at-startup r##"
 for p in $(pgrep -f 'libexec/at-spi-bus-launcher( |$)') \
@@ -108,6 +96,10 @@ for p in $(pgrep -f 'libexec/at-spi-bus-launcher( |$)') \
   kill "$p" 2>/dev/null
 done
 "##
+
+spawn-sh-at-startup "wl-paste --watch cliphist store &"
+spawn-sh-at-startup "fish -c 'dex -a'"
+spawn-sh-at-startup "$HOME/.local/libexec/nosd-portal-run"
 
 blur {
   passes 4
