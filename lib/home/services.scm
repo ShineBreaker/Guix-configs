@@ -6,6 +6,7 @@
 
 (use-modules (gnu home services shepherd)
              (gnu packages admin)
+             (gnu packages containers)
              (gnu packages emacs)
              (gnu packages guile)
              (gnu packages package-management)
@@ -13,6 +14,7 @@
              (gnu services shepherd)
              (guix gexp)
              (jeans home services telemetry)
+             (jeans packages agent)
              (jeans packages emacs-xyz)
              (gnu packages)
              (rosenthal home services emacs))
@@ -244,5 +246,37 @@
                                                                             "emacs-treemacs"
                                                                             "emacs-treemacs-nerd-icons"
                                                                             "emacs-colorful-mode")))))
+   ;; DeepSeek Harness Web 服务：随图形会话启动 dsh web（127.0.0.1:3080，信任尾网主机名），异常退出由 Shepherd 重启。
+   (simple-service 'dsh-web-service home-shepherd-service-type
+                   (list (shepherd-service (provision (list 'dsh-web))
+                                           (requirement '(graphical-session))
+                                           (documentation
+                                            "DeepSeek Harness Web server on 127.0.0.1:3080.")
+                                           (start (session-start #~(make-forkexec-constructor
+                                                       (list #$(file-append deepseek-harness-bin "/bin/dsh")
+                                                             "web" "--no-open" "--port" "3080"
+                                                             "--trusted-host" "brokenshine-laptop.tail3889e8.ts.net")
+                                                       #:environment-variables
+                                                       (append (environ)
+                                                               (list "DSH_TELEMETRY_DISABLED=1"))
+                                                       #:log-file
+                                                       "/home/brokenshine/.local/state/dsh/web.log")))
+                                           (stop #~(make-kill-destructor))
+                                           (one-shot? #f)
+                                           (respawn? #t))))
+   ;; layerfs 的 docker 机器经 docker 别名与 podman 兼容套接字访问 Engine。
+   (simple-service 'podman-api-socket home-shepherd-service-type
+                   (list (shepherd-service (provision (list 'podman-api-socket))
+                                           (requirement '())
+                                           (documentation
+                                            "Podman Docker-compatible API socket at $XDG_RUNTIME_DIR/podman/podman.sock.")
+                                           (start #~(make-forkexec-constructor
+                                                     (list #$(file-append podman "/bin/podman")
+                                                           "system" "service" "--time" "0")
+                                                     #:log-file
+                                                     "/home/brokenshine/.local/state/shepherd/podman-api-socket.log"))
+                                           (stop #~(make-kill-destructor))
+                                           (one-shot? #f)
+                                           (respawn? #t))))
    (service home-telemetry-service-type)))
 
