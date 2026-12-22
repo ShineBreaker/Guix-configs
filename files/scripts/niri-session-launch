@@ -1,5 +1,10 @@
-;; niri-session-launch — 图形会话登录器：等会话总线就绪，然后 exec niri
-;; 文档：docs/scripts/desktop/niri-session-launch.md
+;; niri-session-launch — 图形会话登录器：清理旧 at-spi 会话进程，等会话总线就绪，然后 exec niri
+;; 文档：docs/scripts/desktop/niri-session-launch.md §niri-session-launch
+
+(use-modules (ice-9 ftw)
+             (ice-9 textual-ports)
+             (srfi srfi-1)
+             (srfi srfi-13))
 
 (define bus-wait-attempts 15)
 
@@ -27,6 +32,60 @@
     (lambda () (apply system* herd-binary args))
     (const #f)))
 
+(define (read-cmdline pid)
+  ;; /proc/<pid>/cmdline 以 NUL 分隔参数，转成空格拼接便于匹配
+  (catch #t
+    (lambda ()
+      (call-with-input-file (string-append "/proc/" pid "/cmdline")
+        (lambda (port)
+          (string-map (lambda (c) (if (char=? c #\nul) #\space c))
+                      (get-string-all port)))))
+    (const "")))
+
+(define (read-environ pid)
+  ;; /proc/<pid>/environ 以 NUL 分隔，拆成 VAR=VAL 列表
+  (catch #t
+    (lambda ()
+      (call-with-input-file (string-append "/proc/" pid "/environ")
+        (lambda (port)
+          (string-split (get-string-all port) #\nul))))
+    (const '())))
+
+(define (at-spi-residue? pid)
+  ;; 只清理与本次登录共用 XDG_RUNTIME_DIR 的 at-spi 进程：按 argv0 识别 launcher 与 registryd，at-spi 自己的 dbus-daemon 另需命令行含 at-spi2/accessibility.conf，不误杀会话总线
+  (catch #t
+    (lambda ()
+      (and (not (= (string->number pid) (getpid)))
+           (= (stat:uid (stat (string-append "/proc/" pid))) (getuid))
+           (member (string-append "XDG_RUNTIME_DIR=" runtime-dir)
+                   (read-environ pid))
+           (let* ([cmdline (read-cmdline pid)]
+                  [program (car (string-split cmdline #\space))])
+             (or (string-suffix? program "/libexec/at-spi-bus-launcher")
+                 (string-suffix? program "/libexec/at-spi2-registryd")
+                 (and (string-suffix? program "/bin/dbus-daemon")
+                      (string-contains cmdline "at-spi2/accessibility.conf"))))))
+    (const #f)))
+
+(define (alive? pid)
+  (catch #t (lambda () (kill pid 0) #t) (const #f)))
+
+(define (cleanup-at-spi)
+  ;; 会话总线跨登出存活时旧会话的 at-spi 总线/注册表会带着旧显示变量继续被沿用，新会话启动前先清掉并等它们退出
+  (let ([targets (filter at-spi-residue?
+                          (scandir "/proc"
+                                   (lambda (name)
+                                     (and (string->number name) #t))))])
+    (for-each (lambda (pid)
+                 (catch #t (lambda () (kill (string->number pid) SIGTERM))
+                        (const #f)))
+              targets)
+    (let loop ([attempts 10])
+      (when (and (> attempts 0)
+                 (any (lambda (pid) (alive? (string->number pid))) targets))
+        (usleep 100000)
+        (loop (- attempts 1))))))
+
 (define (bus-listening?)
   (catch #t
     (lambda ()
@@ -50,9 +109,10 @@
   (execl dbus-run-session dbus-run-session niri-binary "--session")
   (die "dbus-run-session 无法执行"))
 
+(cleanup-at-spi)
 (herd "start" "dbus")
-;; dbus 服务在运行而总线不可连接（登出后 runtime 目录被清、旧 socket 消失）：重启服务重新建 socket 再等一次
 (unless (wait-for-bus bus-wait-attempts)
+  ;; dbus 服务在运行而总线不可连接（登出后 runtime 目录被清、旧 socket 消失）：重启服务重新建 socket 再等一次
   (herd "restart" "dbus")
   (unless (wait-for-bus bus-wait-attempts)
     (fallback-to-private-bus)))
