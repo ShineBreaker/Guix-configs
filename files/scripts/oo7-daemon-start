@@ -1,0 +1,178 @@
+;; oo7-daemon-start — 启动 oo7-daemon 并用 secrets 中的钥匙环密码经 stdin 自动解锁，解锁兜底交给系统 prompter
+;; 文档：docs/scripts/desktop/oo7-daemon.md
+
+(use-modules (ice-9 iconv)
+             (ice-9 popen)
+             (ice-9 regex)
+             (ice-9 binary-ports)
+             (ice-9 textual-ports)
+             (srfi srfi-13))
+
+(define daemon-binary (list-ref (command-line) 1))
+(define dbus-send-binary (list-ref (command-line) 2))
+
+(define secrets-binary
+  (string-append (or (getenv "HOME") "/home/brokenshine")
+                 "/.local/bin/secrets"))
+
+(define (log line)
+  (format (current-error-port) "oo7-daemon-start: ~a~%" line)
+  (force-output (current-error-port)))
+
+(define (child-alive? pid)
+  ;; SIGKILL 兜底时 PID 可能已不存在，kill 0 失败即视为已退出
+  (catch #t (lambda () (kill pid 0) #t) (const #f)))
+
+(define (run-capture command . args)
+  ;; stderr 丢弃，避免 secrets 的 age 警告与 D-Bus 查询失败刷进日志
+  (with-error-to-file "/dev/null"
+    (lambda ()
+      (let* ([port (apply open-pipe* OPEN_READ command args)]
+             [output (get-string-all port)]
+             [status (close-pipe port)])
+        (cons status output)))))
+
+(define (dbus-send . args)
+  (apply run-capture dbus-send-binary "--session" "--print-reply" args))
+
+(define (match-group pattern text)
+  (and text (let ([match (string-match pattern text)])
+              (and match (match:substring match 1)))))
+
+(define (name-has-owner? name)
+  (let ([output (cdr (dbus-send "--dest=org.freedesktop.DBus"
+                                "/org/freedesktop/DBus"
+                                "org.freedesktop.DBus.NameHasOwner"
+                                (string-append "string:" name)))])
+    (and output (string-contains output "boolean true") #t)))
+
+(define (secrets-owner-pid)
+  (let* ([output (cdr (dbus-send "--dest=org.freedesktop.DBus"
+                                 "/org/freedesktop/DBus"
+                                 "org.freedesktop.DBus.GetConnectionUnixProcessID"
+                                 "string:org.freedesktop.secrets"))]
+         [pid (match-group "uint32 ([0-9]+)" output)])
+    (and pid (string->number pid))))
+
+(define (wait-gone pid attempts)
+  (when (and (> attempts 0) (child-alive? pid))
+    (usleep 100000)
+    (wait-gone pid (- attempts 1))))
+
+(define (kill-existing-owner)
+  ;; D-Bus 激活或上次会话遗留的实例可能不带 --login 抢占总线名；先 SIGTERM，不退再 SIGKILL，确认退出后由本服务接管
+  (let ([pid (secrets-owner-pid)])
+    (when (and pid (not (= pid (getpid))))
+      (catch #t (lambda () (kill pid SIGTERM)) (const #f))
+      (wait-gone pid 10)
+      (when (child-alive? pid)
+        (catch #t (lambda () (kill pid SIGKILL)) (const #f))
+        (wait-gone pid 10)))))
+
+(define (secrets-output . args)
+  (if (access? secrets-binary X_OK)
+      (let ([output (cdr (apply run-capture secrets-binary args))])
+        (string-trim-right output #\newline))
+      ""))
+
+(define (read-keyring-password)
+  ;; secrets get 取 KEY="value" 条目的字段，取不到再试裸密码条目
+  (let ([field (secrets-output "get" "oo7-keyring" "OO7_KEYRING_PASSWORD")])
+    (if (string-null? field)
+        (secrets-output "show" "oo7-keyring")
+        field)))
+
+(define (run-daemon)
+  (let* ([password (read-keyring-password)]
+         [pid (spawn-daemon password)])
+    (unless (wait-unlocked pid 30)
+      ;; 与旧 shell 脚本一致：等 prompter 至多 30 秒后尝试 Unlock 弹窗，不管 prompter 是否已出现
+      (unless child-status
+        (wait-for-prompter pid 60)
+        (unless child-status
+          (prompt-unlock))))
+    (if child-status
+        (exit (or (status:exit-val child-status) 1))
+        (let ([result (waitpid pid 0)])
+          (exit (or (and (pair? result) (status:exit-val (cdr result))) 1))))))
+
+(define child-status #f)
+
+(define (check-child pid)
+  (or child-status
+      (let ([result (waitpid pid WNOHANG)])
+        (if (and (pair? result) (> (car result) 0))
+            (set! child-status (cdr result))
+            #f))))
+
+(define (spawn-daemon password)
+  (let* ([pipe-pair (pipe)]
+         [read-port (car pipe-pair)]
+         [write-port (cdr pipe-pair)])
+    (put-bytevector write-port (string->bytevector password "UTF-8"))
+    (close-port write-port)
+    (let ([pid (primitive-fork)])
+      (if (zero? pid)
+          (begin
+            (dup2 (fileno read-port) 0)
+            (close-port read-port)
+            (execl daemon-binary daemon-binary "--login")
+            (log "无法执行 oo7-daemon")
+            (primitive-exit 1))
+          (begin
+            (close-port read-port)
+            pid)))))
+
+(define (login-unlocked?)
+  (and (name-has-owner? "org.freedesktop.secrets")
+       (let ([output (cdr (dbus-send "--dest=org.freedesktop.secrets"
+                                     "/org/freedesktop/secrets/collection/login"
+                                     "org.freedesktop.DBus.Properties.Get"
+                                     "string:org.freedesktop.Secret.Collection"
+                                     "string:Locked"))])
+         (and output (string-contains output "boolean false") #t))))
+
+(define (wait-unlocked pid attempts)
+  (let loop ([remaining attempts])
+    (cond
+     [(check-child pid) #f]
+     [(login-unlocked?) #t]
+     [(zero? remaining) #f]
+     [else (usleep 500000) (loop (- remaining 1))])))
+
+(define (wait-for-prompter pid attempts)
+  (let loop ([remaining attempts])
+    (cond
+     [(check-child pid) #f]
+     [(<= remaining 0) #f]
+     [(name-has-owner? "org.gnome.keyring.SystemPrompter") #t]
+     [else (usleep 500000) (loop (- remaining 1))])))
+
+(define (prompt-unlock)
+  (let* ([alias-output (cdr (dbus-send "--dest=org.freedesktop.secrets"
+                                       "/org/freedesktop/secrets"
+                                       "org.freedesktop.Secret.Service.ReadAlias"
+                                       "string:default"))]
+         [collection (or (match-group
+                          "object path \"(/org/freedesktop/secrets/collection/[^\"]+)\""
+                          alias-output)
+                         "/org/freedesktop/secrets/collection/login")])
+    (let ([locked-output (cdr (dbus-send "--dest=org.freedesktop.secrets"
+                                         collection
+                                         "org.freedesktop.DBus.Properties.Get"
+                                         "string:org.freedesktop.Secret.Collection"
+                                         "string:Locked"))])
+      (unless (and locked-output (string-contains locked-output "boolean false"))
+        (let* ([unlock-output (cdr (dbus-send "--dest=org.freedesktop.secrets"
+                                              "/org/freedesktop/secrets"
+                                              "org.freedesktop.Secret.Service.Unlock"
+                                              (string-append "array:objpath:" collection)))]
+               [prompt (match-group
+                        "object path \"(/org/freedesktop/secrets/prompt/[^\"]+)\""
+                        unlock-output)])
+          (when prompt
+            (dbus-send "--dest=org.freedesktop.secrets" prompt
+                       "org.freedesktop.Secret.Prompt.Prompt" "string:")))))))
+
+(kill-existing-owner)
+(run-daemon)
