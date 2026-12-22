@@ -36,12 +36,11 @@
 
 > `dsh` 由 Guix 包 `deepseek-harness-desktop-bin` 提供，`~/.local/bin/dsh` 是该应用的生成 shim，不在仓库纳管范围内。
 
-## agent 闸门与钩子
+## agent 钩子
 
 | 脚本                          | 源码                                 | 部署                                              | 手册                                          |
 | ----------------------------- | ------------------------------------ | ------------------------------------------------- | --------------------------------------------- |
-| gate-core.sh + anchors-lib.sh | `dotfiles/immutable/agents/.agents/` | immutable → `~/.agents/`（须 `guix-center home`） | [gate-core.md](agents/gate-core.md)           |
-| context-select.sh             | 同上                                 | 同上                                              | [context-select.md](agents/context-select.md) |
+| context-select.sh             | `dotfiles/immutable/agents/.agents/` | immutable → `~/.agents/`（须 `guix-center home`） | [context-select.md](agents/context-select.md) |
 
 ## Git 钩子
 

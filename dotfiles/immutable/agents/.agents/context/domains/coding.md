@@ -18,7 +18,7 @@
 边界约束：
 - 严禁整文件重写实现局部小改动。
 - 严禁在 commit 流程中自动执行 `git push`。
-- 全量回滚已由 anchors 机器冻结（`git clean`、`git checkout -- .`、`git checkout HEAD*` 全量形态），不要尝试改写绕过；回滚只能逐文件明确执行。
+- 全量回滚（`git clean`、`git checkout -- .`、`git checkout HEAD*`）破坏面不可控；回滚只能逐文件明确执行。
 
 执行流程：
 
