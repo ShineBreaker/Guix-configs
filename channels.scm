@@ -34,15 +34,6 @@
                   (openpgp-fingerprint
                    "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
               (channel
-                (name 'nosd)
-                (url "https://github.com/nosDshell/nosd-pkgs")
-                (branch "main")
-                (introduction
-                 (make-channel-introduction
-                  "ffed3941b88829b250a67ce6f8ff0fc6c5d189a0"
-                  (openpgp-fingerprint
-                   "62711D5E9CCDEC6907CADBF88637132222571907"))))
-              (channel
                 (name 'rosenthal)
                 (url "https://codeberg.org/hako/rosenthal.git")
                 (branch "trunk")
