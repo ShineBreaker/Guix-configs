@@ -84,8 +84,14 @@
 
 (define (run-daemon)
   (let* ([password (read-keyring-password)]
-         [pid (spawn-daemon password)])
+         [pid (spawn-daemon password #t)])
     (unless (wait-unlocked pid 30)
+      (when (and child-status (not (string-null? password)))
+        ;; 登录启动进程在注册 Secret Service 前退出时，保留无密码的锁定服务供弹窗解锁。
+        (log "带密码的 --login 未能启动，改以锁定模式启动 oo7-daemon")
+        (set! child-status #f)
+        (set! pid (spawn-daemon "" #f))
+        (wait-unlocked pid 30))
       ;; 与旧 shell 脚本一致：等 prompter 至多 30 秒后尝试 Unlock 弹窗，不管 prompter 是否已出现
       (unless child-status
         (wait-for-prompter pid 60)
@@ -105,22 +111,26 @@
             (set! child-status (cdr result))
             #f))))
 
-(define (spawn-daemon password)
-  (let* ([pipe-pair (pipe)]
-         [read-port (car pipe-pair)]
-         [write-port (cdr pipe-pair)])
-    (put-bytevector write-port (string->bytevector password "UTF-8"))
-    (close-port write-port)
+(define (spawn-daemon password login?)
+  (let* ([pipe-pair (and login? (pipe))]
+         [read-port (and pipe-pair (car pipe-pair))]
+         [write-port (and pipe-pair (cdr pipe-pair))])
+    (when login?
+      (put-bytevector write-port (string->bytevector password "UTF-8"))
+      (close-port write-port))
     (let ([pid (primitive-fork)])
       (if (zero? pid)
           (begin
-            (dup2 (fileno read-port) 0)
-            (close-port read-port)
-            (execl daemon-binary daemon-binary "--login")
+            (when login?
+              (dup2 (fileno read-port) 0)
+              (close-port read-port))
+            (if login?
+                (execl daemon-binary daemon-binary "--login")
+                (execl daemon-binary daemon-binary))
             (log "无法执行 oo7-daemon")
             (primitive-exit 1))
           (begin
-            (close-port read-port)
+            (when login? (close-port read-port))
             pid)))))
 
 (define (login-unlocked?)
