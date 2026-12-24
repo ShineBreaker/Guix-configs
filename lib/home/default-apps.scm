@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/home/default-apps.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/home/default-apps.scm — MIME 默认应用映射。
 
 (use-modules (gnu home services)
              (guix gexp)

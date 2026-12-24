@@ -2,7 +2,6 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/home/dotfiles.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
 (use-modules (gnu home services)
              (gnu home services dotfiles)
@@ -61,8 +60,10 @@
                                                           "\\.github"
                                                           "\\.gitignore"
                                                           "\\.mypy_cache($|/.*)"
+                                                          "\\.mimosa($|/.*)"
                                                           "\\.venv($|/.*)"
                                                           "__pycache__($|/.*)"
+                                                          "\\.pyc$"
                                                           "bun\\.lock"
                                                           "fcitx5/conf/cached_layouts"
                                                           "fcitx5/crash\\.log"
