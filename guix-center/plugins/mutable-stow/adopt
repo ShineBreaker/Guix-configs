@@ -1,16 +1,1 @@
-#!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
-#
-# SPDX-License-Identifier: MIT
-"""mutable-stow adopt：对 stow 包执行 adopt。插件模式读 stdin JSON，直接模式用 --direct。"""
-import sys
-
-import mutable_stow
-
-
-def main():
-    return mutable_stow.action_entry("adopt")
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+mutable_stow.py

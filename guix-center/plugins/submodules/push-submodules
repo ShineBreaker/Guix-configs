@@ -1,11 +1,9 @@
 #!/bin/sh
 exec guile --no-auto-compile -e main -s "$0" "$@"
 !#
-;; submodules push-submodules — 推送子模块的动作入口
-;; 文档：docs/scripts/repo/guix-center-plugins.md §submodules
+;; submodules push-submodules — 推送子模块的动作入口；文档：docs/scripts/repo/guix-center-plugins.md §submodules
 
 (define plugin-dir (canonicalize-path (dirname (current-filename))))
 (load (string-append plugin-dir "/../_lib/plugin-runtime"))
 (load (string-append plugin-dir "/submodules-actions"))
-
 (define (main argv) (runtime-init plugin-dir) (run-action 'push-submodules))

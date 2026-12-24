@@ -2,11 +2,25 @@
 ;;;
 ;;; SPDX-License-Identifier: MIT
 
-;; plugin-runtime — guix-center 插件共享运行时，只用 Guile 自带模块
+;; plugin-runtime — guix-center 插件共享运行时，依赖 guile-json 的 (json) 模块
 ;; 入口以 (load "<插件目录>/../_lib/plugin-runtime") 引入并调 runtime-init；
 ;; 插件模式读 stdin JSON，直接模式带 --direct，参数用位置形式。
 ;; 变长参数约定 key=a,b（逗号分隔），secret-scan 的正则模式用空白分隔。
 ;; 文档：docs/scripts/repo/guix-center-plugins.md §_lib/plugin-runtime
+
+;; 在干净/root 环境下自动补齐 Guix 系统与 Home profile 的 Guile 搜索路径，确保 (json) 始终可解析
+(eval-when (expand load eval)
+  (let ([home (or (getenv "HOME") "")])
+    (for-each (lambda (prefix)
+                (let ([scm (string-append prefix "/share/guile/site/3.0")]
+                      [go (string-append prefix "/lib/guile/3.0/site-ccache")])
+                  (when (and (file-exists? scm) (not (member scm %load-path)))
+                    (set! %load-path (append %load-path (list scm))))
+                  (when (and (file-exists? go) (not (member go %load-compiled-path)))
+                    (set! %load-compiled-path (append %load-compiled-path (list go))))))
+              (filter (lambda (p) (not (string=? p "")))
+                      (list "/run/current-system/profile"
+                            (if (string=? home "") "" (string-append home "/.guix-home/profile")))))))
 
 (use-modules (ice-9 ftw)
              (ice-9 format)
@@ -14,10 +28,9 @@
              (ice-9 popen)
              (ice-9 rdelim)
              (ice-9 textual-ports)
+             (json)
              (srfi srfi-1)
              (srfi srfi-13))
-
-;; --- 失败与端口 ---
 
 ;; 插件失败出口
 ;; 插件的错误只打一行并退出：guix-center 把 stdout/stderr 合并进作业日志
@@ -32,191 +45,31 @@
   (set-port-encoding! (current-output-port) "UTF-8")
   (set-port-encoding! (current-error-port) "UTF-8"))
 
-;; --- JSON ---
-
-(define (json-skip-ws port)
-  (let loop ()
-    (let ([c (peek-char port)])
-      (when (and (char? c) (memv c '(#\space #\tab #\newline #\return)))
-        (read-char port)
-        (loop)))))
-
-(define (json-read-hex4 port)
-  (let loop ([i 0] [acc 0])
-    (if (= i 4)
-        acc
-        (let ([c (read-char port)])
-          (let ([d (and (char? c) (string-index "0123456789abcdefABCDEF" c))])
-            (if d
-                (loop (+ i 1) (+ (* acc 16) d))
-                (plugin-fail "JSON \\u 转义非法")))))))
-
-(define (json-read-unicode-char port)
-  (let ([code (json-read-hex4 port)])
-    ;; 代理对：高代理后必须紧跟 \uXXXX 低代理
-    (when (and (>= code #xD800) (<= code #xDBFF))
-      (unless (and (eqv? (read-char port) #\\) (eqv? (read-char port) #\u))
-        (plugin-fail "JSON 代理对非法"))
-      (let ([low (json-read-hex4 port)])
-        (unless (and (>= low #xDC00) (<= low #xDFFF))
-          (plugin-fail "JSON 代理对非法"))
-        (set! code (+ #x10000 (* (- code #xD800) #x400) (- low #xDC00)))))
-    (integer->char code)))
-
-(define (json-read-string port)
-  (read-char port)
-  (let loop ([chars '()])
-    (let ([c (read-char port)])
-      (cond
-       [(eof-object? c) (plugin-fail "JSON 字符串未闭合")]
-       [(char=? c #\") (list->string (reverse chars))]
-       [(char=? c #\\)
-        (let ([escaped (read-char port)])
-          (case escaped
-            [(#\") (loop (cons #\" chars))]
-            [(#\\) (loop (cons #\\ chars))]
-            [(#\/) (loop (cons #\/ chars))]
-            [(#\b) (loop (cons (integer->char 8) chars))]
-            [(#\f) (loop (cons (integer->char 12) chars))]
-            [(#\n) (loop (cons #\newline chars))]
-            [(#\r) (loop (cons #\return chars))]
-            [(#\t) (loop (cons #\tab chars))]
-            [(#\u) (loop (cons (json-read-unicode-char port) chars))]
-            [else (plugin-fail "JSON 非法转义")]))]
-       [else (loop (cons c chars))]))))
-
-(define (json-read-number port)
-  (let loop ([chars '()])
-    (let ([c (peek-char port)])
-      (if (and (char? c) (string-index "-+.eE0123456789" c))
-          (begin
-            (read-char port)
-            (loop (cons c chars)))
-          (let ([text (list->string (reverse chars))])
-            (or (string->number text)
-                (plugin-fail "JSON 数字非法: ~a" text)))))))
-
-(define (json-read-object port)
-  (read-char port)
-  (json-skip-ws port)
-  (if (eqv? (peek-char port) #\})
-      (begin
-        (read-char port)
-        '())
-      (let loop ([fields '()])
-        (json-skip-ws port)
-        (let ([key (json-read-string port)])
-          (json-skip-ws port)
-          (unless (eqv? (read-char port) #\:)
-            (plugin-fail "JSON 对象缺少冒号"))
-          (let ([value (json-read-value port)])
-            (json-skip-ws port)
-            (let ([sep (read-char port)])
-              (cond
-               [(eqv? sep #\,) (loop (cons (cons key value) fields))]
-               [(eqv? sep #\})
-                (reverse (cons (cons key value) fields))]
-               [else (plugin-fail "JSON 对象分隔符非法")])))))))
-
-(define (json-read-array port)
-  (read-char port)
-  (json-skip-ws port)
-  (if (eqv? (peek-char port) #\])
-      (begin
-        (read-char port)
-        '())
-      (let loop ([items '()])
-        (let ([value (json-read-value port)])
-          (json-skip-ws port)
-          (let ([sep (read-char port)])
-            (cond
-             [(eqv? sep #\,) (loop (cons value items))]
-             [(eqv? sep #\]) (reverse (cons value items))]
-             [else (plugin-fail "JSON 数组分隔符非法")]))))))
-
-(define (json-read-value port)
-  (json-skip-ws port)
-  (let ([c (peek-char port)])
-    (cond
-     [(eqv? c #\{) (json-read-object port)]
-     [(eqv? c #\[) (json-read-array port)]
-     [(eqv? c #\") (json-read-string port)]
-     [(eqv? c #\t) (json-expect port "true") #t]
-     [(eqv? c #\f) (json-expect port "false") #f]
-     [(eqv? c #\n) (json-expect port "null") 'null]
-     [else (json-read-number port)])))
-
-(define (json-expect port text)
-  (let loop ([i 0])
-    (unless (= i (string-length text))
-      (unless (eqv? (read-char port) (string-ref text i))
-        (plugin-fail "JSON 字面量非法"))
-      (loop (+ i 1)))))
-
+;; 用 guile-json 解析与序列化；json-object 标记的对象保留成 alist
 (define (json-parse text)
-  (let ([port (open-input-string text)])
-    (let ([value (json-read-value port)])
-      (json-skip-ws port)
-      (unless (eof-object? (read-char port))
-        (plugin-fail "JSON 后还有多余内容"))
-      value)))
-
-(define (json-quote text)
-  (let ([out (open-output-string)])
-    (write-char #\" out)
-    (string-for-each
-     (lambda (c)
-       (cond
-        [(char=? c #\") (display "\\\"" out)]
-        [(char=? c #\\) (display "\\\\" out)]
-        [(char=? c #\newline) (display "\\n" out)]
-        [(char=? c #\return) (display "\\r" out)]
-        [(char=? c #\tab) (display "\\t" out)]
-        [(< (char->integer c) 32)
-         (display "\\u" out)
-         (display (string-pad (number->string (char->integer c) 16) 4 #\0) out)]
-        [else (write-char c out)]))
-     text)
-    (write-char #\" out)
-    (get-output-string out)))
-
-(define (json-key-string key)
-  (cond
-   [(string? key) key]
-   [(symbol? key) (symbol->string key)]
-   [else (format #f "~a" key)]))
+  (catch 'json-invalid
+    (lambda () (json-string->scm text))
+    (lambda _ (plugin-fail "JSON 非法"))))
 
 (define (json-object . fields)
   (cons 'json-object fields))
 
-(define (json-encode value)
+(define (json-normalize value)
   (cond
-   [(string? value) (json-quote value)]
-   [(number? value) (number->string value)]
-   [(boolean? value) (if value "true" "false")]
-   [(eq? value 'null) "null"]
-   ;; 对象必须用 json-object 标记，否则 list-of-objects 会被误判成 alist
    [(and (pair? value) (eq? (car value) 'json-object))
-    (string-append
-     "{"
-     (string-join
-      (map (lambda (field)
-             (string-append (json-quote (json-key-string (car field)))
-                            ":"
-                            (json-encode (cdr field))))
-           (cdr value))
-      ",")
-     "}")]
-   [(list? value)
-    (string-append "[" (string-join (map json-encode value) ",") "]")]
-   [(symbol? value) (json-quote (symbol->string value))]
-   [else (json-quote (format #f "~a" value))]))
+    (map (lambda (field)
+           (cons (car field) (json-normalize (cdr field))))
+         (cdr value))]
+   [(list? value) (list->vector (map json-normalize value))]
+   [(vector? value) (vector-map json-normalize value)]
+   [else value]))
+
+(define (json-encode value)
+  (scm->json-string (json-normalize value)))
 
 (define (emit-json value)
   (display (json-encode value))
   (newline))
-
-;; --- 运行模式 ---
 
 (define *mode* 'plugin)
 (define *repo-root* #f)
@@ -333,8 +186,6 @@
     (chdir *repo-root*)
     (set! *repo-root* (getcwd))
     *repo-root*))
-
-;; --- 子进程与文件原语 ---
 
 (define (nonzero? n)
   (not (zero? n)))
