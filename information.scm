@@ -35,12 +35,12 @@
   "root")
 
 ;; Btrfs 挂载选项
-;; 与系统日常挂载一致
+;; zstd:1 压缩与异步 discard，挂载时与子卷选项合并
 (define %btrfs-mount-opts
-  "compress=zstd:3")
+  "compress=zstd:1,discard=async")
 
 ;; 数据子卷
-;; 本机第二块盘上的共享数据子卷
+;; 同一块 NVMe 上的共享数据子卷（单块 NVMe，无第二块盘）
 (define %btrfs-subvol-data
   "DATA/Share")
 

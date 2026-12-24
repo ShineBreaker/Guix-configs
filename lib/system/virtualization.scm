@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/virtualization.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; 虚拟化与容器系统服务配置
 
 (use-modules (gnu system accounts)
              (guix gexp)
@@ -55,8 +55,7 @@
    \"/dev/random\", \"/dev/urandom\",
    \"/dev/ptmx\", \"/dev/kvm\", \"/dev/kqemu\",
    \"/dev/rtc\", \"/dev/hpet\", \"/dev/vfio/vfio\",
-   \"/dev/net/tun\", \"/dev/net/tap\",
-   \"/dev/kvmfr0\"
+   \"/dev/net/tun\", \"/dev/net/tap\"
  ]
  "))))
 

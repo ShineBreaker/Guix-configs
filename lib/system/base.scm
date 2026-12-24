@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/base.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/system/base.scm — 时区、主机名、语言与 NSS 配置。
 
 (use-modules (gnu system nss))
 
@@ -22,6 +22,11 @@
   "zh_CN.utf8")
 
 ;; 名称服务切换
-;; 启用 mDNS 主机名解析
+;; hosts 仅走 files、mdns_minimal（NOTFOUND=return）与 dns，保留 .local 解析并避免尾部 mdns 超时
 (define %name-service-switch
-  %mdns-host-lookup-nss)
+  (name-service-switch
+   (hosts (list %files
+                (name-service
+                 (name "mdns_minimal")
+                 (reaction (lookup-specification (not-found => return))))
+                %dns))))

@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/hardware.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/system/hardware.scm — udev 规则、模块加载与硬件外设服务。
 
 (use-modules (gnu packages freedesktop)
              (gnu services linux)
@@ -17,13 +17,49 @@
              (gnu packages hardware)
              (gnu packages linux)
              (gnu services authentication)
-             (gnu services dbus)
              (gnu services pm)
-             (gnu services base)
-             (gnu packages guile))
+             (gnu services base))
 
-;; 外设节点权限
-;; 手柄、背光、cpu_dma_latency、Intel VPU、罗技接收器与客制化键盘的节点权限
+;; 音频中断隔离脚本
+;; 扫描 /proc/interrupts，按机器档案将 AudioDSP 绑到独立核并移开 iwlwifi/xhci_hcd 中断。
+(define %audio-irq-affinity-script
+  (program-file
+   "audio-irq-affinity"
+   #~(begin
+       (use-modules (ice-9 rdelim)
+                    (ice-9 regex))
+       (define (write-affinity irq value)
+         (catch #t
+           (lambda ()
+             (call-with-output-file
+                 (string-append "/proc/irq/" irq "/smp_affinity_list")
+               (lambda (port)
+                 (display value port))))
+           (lambda args #f)))
+       (catch #t
+         (lambda ()
+           (call-with-input-file
+               "/proc/interrupts"
+             (lambda (port)
+               (let loop ([line (read-line port)])
+                 (unless (eof-object? line)
+                   (let ([match (string-match
+                                 "^ *([0-9]+):.* (AudioDSP|iwlwifi[^ ]*|xhci_hcd) *$"
+                                 line)])
+                     (when match
+                       (let ([irq (match:substring match 1)]
+                             [name (match:substring match 2)])
+                         (write-affinity
+                          irq
+                          (if (string=? name "AudioDSP")
+                              #$(machine-required 'audio-irq-cpu)
+                              #$(machine-required 'non-audio-irq-cpus))))))
+                   (loop (read-line port)))))))
+         (lambda args #f))
+       (exit 0))))
+
+;; 外设与电源服务
+;; 外设节点权限，tuned 电源档位与蓝牙、指纹、earlyoom、thermald、音频中断隔离服务。
 (define %system-hardware-services
   (list (udev-rules-service 'android android-udev-rules
                             #:groups '("adbusers"))
@@ -39,10 +75,6 @@
                                         "\", ATTRS{idProduct}==\""
                                         (machine-required 'controller-pid)
                                         "\", MODE=\"0660\", GROUP=\"users\"")))
-
-        (udev-rules-service 'cpu-dma
-                            (udev-rule "99-cpu-dma-latency.rules"
-                             "DEVPATH==\"/devices/virtual/misc/cpu_dma_latency\", OWNER=\"root\", GROUP=\"audio\", MODE=\"0660\""))
 
         (udev-rules-service 'intel-vpu
                             (udev-rule "60-intel-vpu.rules"
@@ -69,6 +101,22 @@
                             (spec->pkg "solaar"))
 
         (udev-rules-service 'steam-devices steam-devices-udev-rules)
+
+        ;; NVMe 调度器固定 none，减少多队列块层额外调度
+        (udev-rules-service 'nvme-scheduler
+                            (udev-rule "60-nvme-scheduler.rules"
+                                       "ACTION==\"add|change\", KERNEL==\"nvme[0-9]*n[0-9]*\", ATTR{queue/scheduler}=\"none\"\n"))
+
+        ;; FlClash TUN 接口创建时根队列切 fq，避免默认队列缓冲膨胀
+        (udev-rules-service 'flclash-fq
+                            (file->udev-rule
+                             "80-flclash-fq.rules"
+                             (mixed-text-file
+                              "80-flclash-fq.rules"
+                              "ACTION==\"add\", SUBSYSTEM==\"net\", KERNEL==\"FlClash\", RUN+=\""
+                              (file-append iproute "/sbin/tc")
+                              " qdisc replace dev FlClash root fq\"\n")))
+
         ;; tuned 来自 jeans 频道，tuned-ppd 承接 powerprofilesctl，与 power-profiles-daemon 同名不可共存
         (service tuned-service-type
                  (tuned-configuration (tuned tuned)
@@ -105,47 +153,19 @@
 
                         '("ip_tables" "iptable_nat"
                           "kvm_intel"
-                          "kvmfr"
                           "ntsync"
-                          "sch_fq"
-                          "tcp_bbr"
                           "uhid"
                           "uinput"
                           "v4l2loopback"
-                          "vfio-pci"
-                          "zstd"))
+                          "vfio-pci"))
 
         (simple-service 'modprobe-configs etc-service-type
                         (list `("modprobe.d/v4l2loopback.conf" ,(local-file
                                                                  "../../files/rules/v4l2loopback.conf"))
-                              `("modprobe.d/kvmfr.conf" ,(plain-file
-                                                          "kvmfr.conf"
-                                                          "options kvmfr static_size_mb=128\n"))))
+                              `("modprobe.d/iwlmvm.conf" ,(plain-file
+                                                           "iwlmvm.conf"
+                                                           "options iwlmvm power_scheme=1\n"))))
 
-        (udev-rules-service 'kvmfr
-                            (udev-rule "99-kvmfr.rules"
-                                       (string-append
-                                        "# Looking Glass 共享内存设备：QEMU 以 nobody:kvm 运行，属组对齐 kvm\n"
-                                        "KERNEL==\"kvmfr[0-9]*\", GROUP=\"kvm\", MODE=\"0660\"\n")))
-
-        (simple-service 'zswap-zstd shepherd-root-service-type
-                        (list (shepherd-service (provision (list 'zswap-zstd))
-                                                (requirement '(kernel-module-loader))
-                                                (documentation
-                                                 "zstd 模块加载后把 zswap 压缩器切到 zstd。")
-                                                (one-shot? #t)
-                                                (respawn? #t)
-                                                (start #~(make-forkexec-constructor
-                                                          (list #$(file-append
-                                                                   guile-3.0
-                                                                   "/bin/guile")
-                                                           "--no-auto-compile"
-                                                           #$(local-file
-                                                              "../../files/scripts/zswap-zstd"))
-                                                          #:environment-variables
-                                                          (environ)
-                                                          #:log-file
-                                                          "/home/brokenshine/.local/state/shepherd/zswap-zstd.log")))))
         (service kanata-service-type
                  (kanata-configuration (keymaps (list (local-file
                                                        "../../files/rules/kanata-laptop.kbd")))))
@@ -164,56 +184,16 @@
         (service fprintd-service-type
                  (fprintd-configuration (fprintd fprintd-next)))
         (service opentabletdriver-service-type)
-        (service rtkit-service-type)
+        ;; 启动时把 AudioDSP 中断绑到 CPU 10，并将 iwlwifi 与 xhci_hcd 中断移出 CPU 10，失败静默降级不阻塞启动。
+        (simple-service 'audio-irq-affinity shepherd-root-service-type
+                        (list (shepherd-service (provision (list 'audio-irq-affinity))
+                                                (requirement '(udev))
+                                                (documentation
+                                                 "Pin AudioDSP IRQ to CPU 10 and move WiFi/USB IRQs off it.")
+                                                (one-shot? #t)
+                                                (respawn? #f)
+                                                (start #~(make-forkexec-constructor
+                                                          (list #$%audio-irq-affinity-script))))))
         (service thermald-service-type
                  (thermald-configuration (adaptive? (machine-required 'thermald-adaptive?))
                                          (ignore-cpuid-check? (machine-required 'thermald-ignore-cpuid?))))))
-
-;; 插拔电源的档位联动
-;; udev 插拔电源时插电写 balanced、电池写 power-saver，开机由一次性服务初始化
-(define %system-ppd-switch-service
-  (let* ([ppdctl (file-append power-profiles-daemon "/bin/powerprofilesctl")]
-         ;; performance 不随电源切换（对应 EC FULL_SPEED 风扇全速），需要时手动 powerprofilesctl set performance
-         [switch-script (program-file "ppd-profile-switch"
-                                      #~(begin
-                                          (setenv "PPDCTL"
-                                                  #$ppdctl)
-                                          (apply execl
-                                                 #$(file-append guile-3.0
-                                                                "/bin/guile")
-                                                 "guile"
-                                                 "--no-auto-compile"
-                                                 #$(local-file
-                                                    "../../files/scripts/ppd-profile-switch")
-                                                 (cdr (command-line)))))]
-         [rules (file->udev-rule "90-ppd-profile-switch.rules"
-                                 (mixed-text-file
-                                  "90-ppd-profile-switch.rules"
-                                  "ACTION==\"add|change\", SUBSYSTEM==\"power_supply\", "
-                                  "ATTR{type}==\"Mains\", ATTR{online}==\"1\", "
-                                  "RUN+=\""
-                                  switch-script
-                                  " on\"\n"
-                                  "ACTION==\"add|change\", SUBSYSTEM==\"power_supply\", "
-                                  "ATTR{type}==\"Mains\", ATTR{online}==\"0\", "
-                                  "RUN+=\""
-                                  switch-script
-                                  " off\"\n"))])
-    ;; 电源状态按 /sys/class/power_supply 里 type 为 Mains 的节点判定
-    (list (simple-service 'ppd-profile-init shepherd-root-service-type
-                          (list (shepherd-service (provision (list 'ppd-profile-init))
-                                                  (requirement '(tuned-ppd
-                                                                 user-processes))
-                                                  (documentation
-                                                   "按当前电源状态初始化 PPD 档位。")
-                                                  (one-shot? #t)
-                                                  (respawn? #t)
-                                                  (start #~(make-forkexec-constructor
-                                                            (list #$switch-script
-                                                                  "init")
-                                                            #:environment-variables
-                                                            (environ)
-                                                            #:log-file
-                                                            "/home/brokenshine/.local/state/shepherd/ppd-profile-init.log")))))
-          (udev-rules-service 'ppd-profile-switch rules))))
-

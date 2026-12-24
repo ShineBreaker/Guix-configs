@@ -9,6 +9,8 @@
 (define %machine
   '((id . "redmibook-laptop") (host-name . "BrokenShine-Laptop")
     (cpu-cores . 22)
+    (audio-irq-cpu . "10")
+    (non-audio-irq-cpus . "0-9,11-21")
     (guix-max-jobs . 6)
     ;; microcode：微码种类；none 表示这台机不用微码 initrd。initrd 是求值产物，选择分支留在 lib/system/kernel.scm 的 %system-initrd，换机改这个键时要一并看那段 if。
     (microcode . intel)
@@ -40,10 +42,10 @@
     (swap-uuid . "169557cc-00a4-448c-9bb6-7bd80fc2b023")
     ;; btrfs-label：LUKS 内的 Btrfs 卷标，挂载点靠它定位设备。
     (btrfs-label . "Linux")
-    ;; btrfs-uuid：LUKS 内 Btrfs 卷 UUID，bees 去重等按 UUID 寻址的消费者共用。
+    ;; btrfs-uuid：LUKS 内 Btrfs 卷 UUID，装机与救急核对脚本按 UUID 定位设备。
     (btrfs-uuid . "2f6b6499-2a27-4583-847f-dd70b9fcb036")
 
-    ;; 挂载布局：data-root 为第二块盘挂载点，data-dirs 从它 bind 到 $HOME，repo-path 是仓库在其中的位置（救急 chroot 靠它找仓库）
+    ;; 挂载布局：data-root 为同盘 NVMe 子卷的共享数据挂载点，data-dirs 从它 bind 到 $HOME，repo-path 是仓库在其中的位置（救急 chroot 靠它找仓库）
     (data-root . "/data")
     (data-dirs . ("Desktop"
                  "Documents"

@@ -2,10 +2,9 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/services.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/system/services.scm — 系统核心服务（账户、持久化与 MySQL）。
 
 (use-modules (gnu packages admin)
-             (gnu packages video)
              (gnu services shepherd)
              (guix gexp)
              (guix modules)
@@ -25,6 +24,9 @@
              (gnu packages tls)
              (gnu packages webkit)
              (gnu services databases)
+             (gnu services)
+             (gnu system accounts)
+             (gnu system shadow)
              (gnu services base)
              (gnu packages guile))
 
@@ -39,11 +41,10 @@
                                         (font-size 24))))
        '("tty2" "tty3" "tty4" "tty5" "tty6")))
 
-;; 存储守护
-;; 需要 root 的系统级存储维护守护。
+;; 基础守护
+;; 启动期注入用户密码，并注册 fstrim、guix-gc 与 smartd 维护任务。
 (define %system-base-daemons
-  (let ([bees-uuid (machine-required 'btrfs-uuid)])
-    (list
+  (list
           ;; 从 /var/lib/accounts 的哈希注入密码，tmpfs 根下 /etc/shadow 每次开机重建
           (simple-service 'user-password shepherd-root-service-type
                           (list (shepherd-service (provision (list 'user-password))
@@ -51,7 +52,7 @@
                                                   (documentation
                                                    "Apply the persistent password hash for the primary user at boot.")
                                                   (one-shot? #t)
-                                                  (respawn? #t)
+                                                  (respawn? #f)
                                                   (start #~(make-forkexec-constructor
                                                             (list #$(file-append
                                                                      guile-3.0
@@ -67,44 +68,6 @@
                                                             (environ)
                                                             #:log-file
                                                             "/home/brokenshine/.local/state/shepherd/user-password.log")))))
-
-          ;; Btrfs 在线去重，启动包装补齐 /dev/disk/by-uuid 软链
-          (simple-service 'beesd shepherd-root-service-type
-                          (list (shepherd-service (provision (list 'beesd))
-                                                  (requirement '(file-systems
-                                                                 user-processes))
-                                                  (documentation
-                                                   "btrfs 去重守护，低频扫描并按负载节流。")
-                                                  (one-shot? #f)
-                                                  (respawn? #t)
-                                                  (start #~(make-forkexec-constructor
-                                                            (list #$(file-append
-                                                                     guile-3.0
-                                                                     "/bin/guile")
-                                                             "--no-auto-compile"
-                                                             #$(local-file
-                                                                "../../files/scripts/beesd-run")
-                                                             #$bees-uuid
-                                                             #$%luks-mapper
-                                                             #$(file-append
-                                                                util-linux
-                                                                "/sbin")
-                                                             #$(file-append (spec->pkg
-                                                                             "bees")
-                                                                "/sbin/beesd"))
-                                                            #:log-file
-                                                            "/var/log/beesd.log"))
-                                                  (stop #~(make-kill-destructor)))))
-
-          ;; UUID 与启动包装共用 information.scm 的 %btrfs-uuid
-          (simple-service 'beesd-conf etc-service-type
-                          (list `(,(string-append "bees/" bees-uuid ".conf") ,
-                                  (plain-file "bees.conf"
-                                              (string-append "UUID=\""
-                                               bees-uuid
-                                               "\"\n"
-                                               "DB_SIZE=$((128*1024*1024))\n"
-                                               "OPTIONS=\"--loadavg-target 5.0 --thread-count 4\"\n")))))
 
           (simple-service 'root-services shepherd-root-service-type
                           (list (shepherd-timer '(fstrim)
@@ -147,11 +110,35 @@
           ;; 每日 02:00 短自检，每周六 03:00 长自检
           (simple-service 'smartd-conf etc-service-type
                           (list `("smartd.conf" ,(local-file
-                                                  "../../files/rules/smartd.conf")))))))
+                                                  "../../files/rules/smartd.conf"))))))
 
 ;; MySQL 数据目录
-;; 目录位置声明一次，服务与激活期属主同步脚本共用。
+;; MySQL 服务配置的 datadir 引用值，目录固定为 /var/lib/mysql。
 (define %system-mysql-datadir "/var/lib/mysql")
+
+;; MySQL 服务类型
+;; 继承上游 mysql-service-type，并固定 mysql 账号 UID 979 / GID 968 对应 /var/lib/mysql 属主。
+(define %mysql-service-type
+  (service-type
+   (inherit mysql-service-type)
+   (extensions
+    (map (lambda (extension)
+           (if (eq? (service-extension-target extension) account-service-type)
+               (service-extension
+                account-service-type
+                (lambda (_config)
+                  (list (user-group (name "mysql")
+                                    (id 968)
+                                    (system? #t))
+                        (user-account (name "mysql")
+                                      (uid 979)
+                                      (group "mysql")
+                                      (system? #t)
+                                      (comment "MariaDB/MySQL server user")
+                                      (home-directory "/var/empty")
+                                      (shell (file-append shadow "/sbin/nologin"))))))
+               extension))
+         (service-type-extensions mysql-service-type)))))
 
 ;; 核心服务
 ;; 系统核心服务清单。
@@ -306,17 +293,6 @@
                                                               (chmod home-path
                                                                #o755)))
                                                           '#$(machine-required 'data-dirs))))))
-   (service mysql-service-type
-            (mysql-configuration (datadir %system-mysql-datadir)))
-   ;; 属主同步必须先于 mysqld，故放激活期：shepherd 的 forkexec 不等子进程，清单顺序保证不了 chown 在前
-   (simple-service 'mysql-datadir-owner activation-service-type
-                   #~(unless (zero? (system* #$(file-append guile-3.0
-                                                            "/bin/guile")
-                                             "--no-auto-compile"
-                                             #$(local-file
-                                                "../../files/scripts/mysql-datadir-owner")
-                                             #$%system-mysql-datadir))
-                       (format (current-error-port)
-                               "mysql 数据目录属主同步失败: ~a~%"
-                               #$%system-mysql-datadir)))))
+   (service %mysql-service-type
+            (mysql-configuration (datadir %system-mysql-datadir)))))
 

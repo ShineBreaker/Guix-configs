@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; packages/system.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; packages/system.scm — 系统 profile 软件包清单。
 
 (use-modules (gnu packages))
 
@@ -23,6 +23,7 @@
                                       "flatpak-xdg-utils"
                                       "font-sarasa-gothic-nerd-sc"
                                       "git"
+                                      "guile-json"
                                       "gzip"
                                       "kitty"
                                       "kitty:terminfo"
@@ -33,9 +34,7 @@
                                       "niri"
                                       "ouch"
                                       "pinentry"
-                                      "power-profiles-daemon"
                                       "poweralertd"
-                                      "rtkit"
                                       "sbctl"
                                       "smartmontools"
                                       "stow"

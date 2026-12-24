@@ -1,9 +1,0 @@
-;;; cpu-dma-latency — 持有 /dev/cpu_dma_latency 并写入 0，保持浅层 C-state。
-(use-modules (ice-9 binary-ports))
-
-(let ([port (open-file "/dev/cpu_dma_latency" "wb")])
-  (put-bytevector port #vu8(0 0 0 0))
-  (force-output port)
-  (let loop ()
-    (sleep 86400)
-    (loop)))

@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/users.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; 系统账户与 PAM 限额配置
 
 (use-modules (guix gexp)
              (gnu system pam)
@@ -37,11 +37,14 @@
 ;; 用来放置各种与系统安全相关的服务选项
 (define %system-security-services
   (list
-   ;; @audio 组拿 rtprio 90 与无限 memlock 供实时音频；单进程 nofile 提到 1048576 防耗尽句柄
+   ;; @audio 组拿 rtprio 90、nice -15 与无限 memlock 供实时音频；单进程 nofile 提到 1048576 防耗尽句柄
    (service pam-limits-service-type
             (list (pam-limits-entry "@audio"
                                     'both
                                     'rtprio 90)
+                  (pam-limits-entry "@audio"
+                                    'both
+                                    'nice -15)
                   (pam-limits-entry "@audio"
                                     'both
                                     'memlock

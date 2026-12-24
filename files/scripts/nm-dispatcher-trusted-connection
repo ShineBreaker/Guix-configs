@@ -3,14 +3,14 @@
 (use-modules (ice-9 popen)
              (ice-9 rdelim)
              (ice-9 regex)
-             (ice-9 textual-ports))
+             (ice-9 textual-ports)
+             (srfi srfi-13))
 
 (define age-bin "@AGE_BIN@")
 (define age-identity "@AGE_IDENTITY@")
 (define nft-bin "@NFT_BIN@")
-(define mkdir-bin "@MKDIR_BIN@")
+(define nmcli-bin "@NMCLI_BIN@")
 (define trusted-cipher "@TRUSTED_CONNECTIONS_CIPHER@")
-(define state-dir "/run/nftables-dynamic/trusted")
 
 (define (log message)
   (format (current-error-port) "trusted-ssid: ~a~%" message))
@@ -27,30 +27,12 @@
         (and (number? status) (zero? status))))
     (lambda args #f)))
 
-(define (marker-path interface)
-  (string-append state-dir "/" interface))
-
 (define (remove-trusted interface)
-  (run-nft "delete" interface)
-  (false-if-exception (delete-file (marker-path interface))))
-
-(define (write-marker interface)
-  (unless (file-exists? state-dir)
-    (unless (zero? (system* mkdir-bin "-p" state-dir))
-      (log (format #f "无法创建状态目录: ~a" state-dir))
-      (exit 1)))
-  (let ([marker (marker-path interface)])
-    (call-with-output-file marker (lambda (port) (display "" port)))
-    (chmod marker #o600)))
+  (run-nft "delete" interface))
 
 (define (add-trusted interface)
   (remove-trusted interface)
-  (write-marker interface)
-  (if (run-nft "add" interface)
-      #t
-      (begin
-        (remove-trusted interface)
-        #f)))
+  (run-nft "add" interface))
 
 (define (trusted-connection? connection)
   (if (not (file-exists? age-identity))
@@ -69,34 +51,72 @@
                     (loop (or found? (string=? line connection))))))))
         (lambda args #f))))
 
+(define (unescape-nmcli text)
+  (let loop ([i 0] [acc '()])
+    (cond
+     [(>= i (string-length text)) (list->string (reverse acc))]
+     [(and (char=? (string-ref text i) #\\) (< (+ i 1) (string-length text)))
+      (loop (+ i 2) (cons (string-ref text (+ i 1)) acc))]
+     [else (loop (+ i 1) (cons (string-ref text i) acc))])))
+
+(define (restore-active-trusted)
+  (catch #t
+    (lambda ()
+      (let ([port (open-pipe* OPEN_READ nmcli-bin "-t" "-f" "TYPE,DEVICE,NAME"
+                              "connection" "show" "--active")])
+        (let loop ()
+          (let ([line (read-line port)])
+            (if (eof-object? line)
+                (close-pipe port)
+                (let* ([i1 (string-index line #\:)]
+                       [i2 (and i1 (string-index line #\: (+ i1 1)))])
+                  (when i2
+                    (let ([type (substring line 0 i1)]
+                          [iface (substring line (+ i1 1) i2)]
+                          [name (unescape-nmcli (substring line (+ i2 1)))])
+                      (when (and (string=? type "802-11-wireless")
+                                 (valid-interface? iface)
+                                 (file-exists? (string-append "/sys/class/net/" iface "/wireless"))
+                                 (trusted-connection? name))
+                        (if (add-trusted iface)
+                            (log (format #f "恢复可信连接 '~a': ~a 已加入 trusted_ifaces" name iface))
+                            (log (format #f "恢复可信连接 '~a' 失败: ~a" name iface))))))
+                  (loop)))))))
+    (lambda args #f)))
+
 (let ([args (cdr (command-line))])
-  (if (< (length args) 2)
-      (exit 2)
-      (let* ([interface (car args)]
-             [action (cadr args)]
-             [wireless (string-append "/sys/class/net/" interface "/wireless")]
-             [connection (or (getenv "CONNECTION_ID") "")])
-        (unless (valid-interface? interface)
-          (exit 2))
-        (unless (file-exists? wireless)
-          (exit 0))
-        (log (format #f "action=~a iface=~a conn='~a'"
-                     action interface connection))
+  (cond
+   [(and (= (length args) 1) (string=? (car args) "--restore"))
+    (restore-active-trusted)
+    (exit 0)]
+   [(< (length args) 2)
+    (exit 2)]
+   [else
+    (let* ([interface (car args)]
+           [action (cadr args)]
+           [wireless (string-append "/sys/class/net/" interface "/wireless")]
+           [connection (or (getenv "CONNECTION_ID") "")])
+      (unless (valid-interface? interface)
+        (exit 2))
+      (unless (file-exists? wireless)
+        (exit 0))
+      (log (format #f "action=~a iface=~a conn='~a'"
+                   action interface connection))
+      (cond
+       [(string=? action "up")
         (cond
-         [(string=? action "up")
-          (cond
-           [(string-null? connection)
-            (remove-trusted interface)
-            (log "CONNECTION_ID 为空, 无法比对可信名单, 按不可信处理")]
-           [(trusted-connection? connection)
-            (if (add-trusted interface)
-                (log (format #f "可信连接 '~a': ~a 已加入 trusted_ifaces"
-                             connection interface))
-                (log "nft 添加失败, trusted_ifaces 可能未更新"))]
-           [else
-            (remove-trusted interface)
-            (log (format #f "不在可信名单: ~a 已确保移出 trusted_ifaces"
-                         interface))])]
-         [(string=? action "down")
+         [(string-null? connection)
           (remove-trusted interface)
-          (log (format #f "断开: ~a 已移出 trusted_ifaces" interface))]))))
+          (log "CONNECTION_ID 为空, 无法比对可信名单, 按不可信处理")]
+         [(trusted-connection? connection)
+          (if (add-trusted interface)
+              (log (format #f "可信连接 '~a': ~a 已加入 trusted_ifaces"
+                           connection interface))
+              (log "nft 添加失败, trusted_ifaces 可能未更新"))]
+         [else
+          (remove-trusted interface)
+          (log (format #f "不在可信名单: ~a 已确保移出 trusted_ifaces"
+                       interface))])]
+       [(string=? action "down")
+        (remove-trusted interface)
+        (log (format #f "断开: ~a 已移出 trusted_ifaces" interface))]))]))

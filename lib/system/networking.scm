@@ -2,9 +2,10 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/networking.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/system/networking.scm — 网络服务、防火墙规则集与 NM 可信连接装配。
 
 (use-modules (gnu packages guile)
+             (gnu packages gnome)
              (gnu services networking)
              (gnu services shepherd)
              (guix gexp)
@@ -20,7 +21,7 @@
              (jeans services networking))
 
 ;; 网络栈
-;; 两条脚本经 gexp 注入，@VAR@ 拼错不会在构建期报错
+;; 脚本经 gexp 注入，@VAR@ 拼错不会在构建期报错
 (define %system-networking-services
   (let* ([secret (lambda (name)
                    (local-file (assume-source-relative-file-name (string-append
@@ -70,50 +71,25 @@
                                            `(("@GUILE_BIN@" . ,(file-append guile-3.0 "/bin/guile"))
                                              ("@AGE_BIN@" . ,age-bin)
                                              ("@AGE_IDENTITY@" . ,age-key)
-                                             ("@MKDIR_BIN@" . ,(file-append coreutils "/bin/mkdir"))
                                              ("@NFT_BIN@" . ,(file-append nftables "/sbin/nft"))
-                                             ("@TRUSTED_CONNECTIONS_CIPHER@" . ,(secret "wifi-trust"))))]
-
-         ;; 规则集开机整体加载，本 reconciler 在接口 up/down 后恢复动态集合成员
-         [nft-reconcile-script (program-file "nftables-reconcile"
-                                             #~(begin
-                                                 (setenv "NFT_BIN"
-                                                         #$(file-append
-                                                            nftables
-                                                            "/sbin/nft"))
-                                                 (setenv "MKDIR_BIN"
-                                                         #$(file-append
-                                                            coreutils
-                                                            "/bin/mkdir"))
-                                                 (apply execl
-                                                        #$(file-append
-                                                           guile-3.0
-                                                           "/bin/guile")
-                                                        "guile"
-                                                        "--no-auto-compile"
-                                                        #$(local-file
-                                                           "../../files/scripts/nftables-reconcile")
-                                                        (cdr (command-line)))))])
+                                             ("@NMCLI_BIN@" . ,(file-append network-manager "/bin/nmcli"))
+                                             ("@TRUSTED_CONNECTIONS_CIPHER@" . ,(secret "wifi-trust"))))])
 
     (list system-special-files
-          (simple-service 'nftables-reconciler shepherd-root-service-type
-                          (list (shepherd-service (provision (list 'nftables-reconciler))
-                                                  (requirement '(user-processes
-                                                                 nftables))
-                                                  (documentation
-                                                   "Restore dynamic nftables interface memberships.")
-                                                  (one-shot? #f)
-                                                  (respawn? #t)
-                                                  (start #~(make-forkexec-constructor
-                                                            (list #$@(list
-                                                                      nft-reconcile-script))
-                                                            #:log-file
-                                                            "/var/log/nftables-reconciler.log"))
-                                                  (stop #~(make-kill-destructor)))))
-
           (service nftables-service-type
                    (nftables-configuration (ruleset (local-file
                                                      "../../files/rules/nftables.conf"))))
+          ;; 事件驱动恢复 trusted_ifaces：无轮询进程，随 nftables/networking 启动与重启同步当前可信 WiFi 接口
+          (simple-service 'nftables-trusted-restore shepherd-root-service-type
+                          (list (shepherd-service
+                                 (provision '(nftables-trusted-restore))
+                                 (requirement '(nftables networking))
+                                 (documentation "Restore active trusted WiFi interfaces into nftables trusted_ifaces.")
+                                 (respawn? #f)
+                                 (start #~(lambda _
+                                            (system* #$dispatcher-script "--restore")
+                                            #t))
+                                 (stop #~(const #f)))))
 
           (simple-service 'nm-networkmanager-files activation-service-type
                           (with-imported-modules (source-module-closure '((guix

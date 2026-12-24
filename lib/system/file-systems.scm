@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/file-systems.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/system/file-systems.scm — 磁盘、挂载与交换设备装配。
 
 (use-modules (ice-9 match)
              (gnu system file-systems)
@@ -15,7 +15,10 @@
   (list (mapped-device
           (source (uuid %luks-uuid))
           (target %luks-mapper)
-          (type clevis-luks-device-mapping))))
+          (type clevis-luks-device-mapping)
+          (arguments '(#:allow-discards? #t
+                       #:extra-options ("--perf-no_read_workqueue"
+                                        "--perf-no_write_workqueue"))))))
 
 ;; tmpfs 文件系统
 ;; 根目录与 /var/lock 使用内存文件系统
@@ -49,6 +52,7 @@
             (type "btrfs")
             (dependencies %mapped-devices-config)
             (options (string-append "subvol=" subvol "," %btrfs-mount-opts))
+            (flags '(no-atime))
             (create-mount-point? #t)
             (needed-for-boot? (not (string=? mount-point "/tmp")))
             (check? (string=? mount-point "/gnu"))))) %btrfs-subvolumes))
@@ -62,6 +66,7 @@
     (type "btrfs")
     (dependencies %mapped-devices-config)
     (options (string-append "subvol=" %btrfs-subvol-data "," %btrfs-mount-opts))
+    (flags '(no-atime))
     (create-mount-point? #t)))
 
 ;; 数据目录绑定

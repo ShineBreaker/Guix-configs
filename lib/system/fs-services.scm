@@ -2,7 +2,7 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/system/fs-services.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
+;; lib/system/fs-services.scm — 文件系统一次性服务与 udisks2 挂载配置。
 
 (use-modules (gnu services shepherd)
              (guix gexp)
@@ -10,8 +10,8 @@
              (gnu packages base)
              (gnu packages guile))
 
-;; /tmp 清理
-;; 持久化 /tmp 每次开机清空并设 1777，同时挂载户用回收站与 ntfs3 参数。
+;; 文件系统服务
+;; 持久化 /tmp 每次开机清空并设 1777，向 mount utab 注入回收站标记并配置 udisks2 NTFS 挂载参数。
 (define %system-fs-services
   (list
         ;; /tmp 挂在 Btrfs 子卷，start 同步清理并在 /run/cleanup-tmp-done 写标记防 reconfigure 重清；同时补建 /tmp/.X11-unix（与 x11-socket-directory 并行）
@@ -21,7 +21,7 @@
                                                 (documentation
                                                  "Empty /tmp once per boot.")
                                                 (one-shot? #t)
-                                                (respawn? #t)
+                                                (respawn? #f)
                                                 (start #~(lambda _
                                                           (zero? (system* #$(file-append
                                                                              guile-3.0
@@ -42,7 +42,7 @@
                                                 (documentation
                                                  "Inject x-gvfs-trash into /run/mount/utab for user data mounts.")
                                                 (one-shot? #t)
-                                                (respawn? #t)
+                                                (respawn? #f)
                                                 (start #~(make-forkexec-constructor
                                                           (list #$(file-append
                                                                    guile-3.0
