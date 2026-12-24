@@ -7,7 +7,7 @@
 
 ## 前置
 
-选 age 而非 sops / gpg / pass：age 是单一二进制、无配置、无密钥服务器、无 GPG 信任网，X25519 + ChaCha20-Poly1305 对任意格式的凭证直接整文件加密；本仓库的密文形态多样（纯文本 / 二进制 / JSON），键级加密反而不直接。未来若确有键级加密需求再考虑迁移 sops。
+常规条目用 age 整文件加密（`.age`，X25519 + ChaCha20-Poly1305）；需要结构化键级加密的 YAML/JSON 条目（`.sops.yaml`/`.sops.json`）由 `sops` 复用同一把 age 私钥（`SOPS_AGE_KEY_FILE`）解密与编辑。
 
 四层资产的边界：
 
@@ -76,7 +76,7 @@ source "$XDG_RUNTIME_DIR/secrets-decrypted/dotenv"
 
 ### 5. 子命令速览
 
-运行 `secrets`（无参数）弹出 fzf 交互菜单；`secrets --help` 看完整清单。除常规 encrypt/decrypt/edit 外，另有 `clip`（剪贴板 + 到时自清，默认 45 秒）、`get`/`set`/`env`（字段级操作）、`rename`/`remove`/`clean`（条目与缓存管理）、`recipients`（列出公钥）、`re-encrypt`（轮换，见下）。
+运行 `secrets --help` 看完整清单。除常规 `encrypt`/`decrypt`/`edit` 外，另有 `clip`（剪贴板 + 到时自清，默认 45 秒）、`get`/`set`/`env`（字段级操作）、`rename`/`remove`/`clean`（条目与缓存管理）、`recipients`（列出公钥）、`re-encrypt`（轮换）与 `export-keyring`/`import-keyring`/`wifi-capture`/`wifi-render`（迁移）。
 
 ### 6. 跨机部署
 

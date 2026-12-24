@@ -5,7 +5,7 @@
 
 `dotfiles/immutable/terminal/.config/fish/functions/` · immutable → `~/.config/fish/functions/`（改后须 `guix-center home`） · 交互 shell 手动调用；有参数的函数各配 `completions/<name>.fish` 补全（`java_tools` 拆成 `jbuild`/`jrun` 两个）
 
-本篇覆盖 `functions/` 下的日常小函数。`denv`（1575 行、9 个 provider、6 个子命令）自成子系统，不并入本篇，见 [denv.md](denv.md)。
+本篇覆盖 `functions/` 下的日常小函数。`denv` 是 `mise` + `direnv` 的薄转发函数，见 [denv.md](denv.md)。
 
 ## 派发与重试
 

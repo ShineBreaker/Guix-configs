@@ -9,25 +9,22 @@
 
 ```console
 $ hotspot on       # 启动；须先连 2.4G WiFi（AP 与 STA 同信道，见下）
-$ hotspot off      # 关闭，清理接口、udev 规则、nft 放行与 pid 文件
-$ hotspot status   # 默认动作：接口、进程、防火墙放行、客户端租约
+$ hotspot off      # 关闭，删除 NetworkManager 连接与 uap0 接口
+$ hotspot status   # 默认动作：接口、NM 设备状态与活动连接
 ```
 
-SSID 与密码存于 secrets 体系的 `wifi-hotspot.age` 条目（`secrets set wifi-hotspot SSID '热点名'` / `secrets set wifi-hotspot PSK '密码'`；文件缺失时 `on` 会打印这两条命令）；网关固定 `10.42.0.1`，DHCP 池 `10.42.0.50-150`。
+SSID 与密码存于 secrets 体系的 `wifi-hotspot.age` 条目（`secrets set wifi-hotspot SSID '热点名'` / `secrets set wifi-hotspot PSK '密码'`，脚本经 `secrets get` 读取）；网关固定 `10.42.0.1`，DHCP 与 DNS 由 NetworkManager 的 shared 模式自动管理。
 
 ## 实现与约束
 
-- **仅 2.4G，与 STA 同信道**：网卡并发组合是 `#{ managed } <= 1, #{ AP, ... } <= 1, #channels <= 1`——AP 必须与 STA 同信道，`on` 直接取 STA 当前信道。5G 不可用：本卡是 LAR（固件自管监管域），用户态 `iw reg set` 对 self-managed phy 无效，5G 信道永远 no IR，起不了 AP（曾评估过内核并发发射豁免路线，上游只为 P2P-GO 设计，打通需改内核源码，成本过高已放弃）；STA 不在 2.4G（2400-2494 MHz）时拒绝。
-- **udev 隔离新接口**：`uap0` 出现的瞬间 NetworkManager 会把它交给 wpa_supplicant 强转 station 并独占，之后的 `ip link set up` 报 `RTNETLINK answers: Device or resource busy`。脚本先写 `/run/udev/rules.d/75-hotspot-uap0.rules`（`ENV{NM_UNMANAGED}="1"`，内存盘、重启即失），再建接口；`off` 时删除规则。
-- **dnsmasq 只绑网关地址**：dnsmasq 用 `listen-address=10.42.0.1` + `except-interface=lo` + `bind-interfaces` 只绑热点网关，不监听 `127.0.0.1`；上游设 `server=223.5.5.5#53`，由 FlClash TUN 的 `dns-hijack: any:53` 劫持并返回 fake-ip（FlClash 不在本机监听 53 端口）。
-- **nft 放行**：接口加入 `inet filter forward_ifaces` 集合以允许客户端转发，并加入 `hotspot_ifaces` 只放行本机 DNS 入口；`on` 同时创建 root-owned `/run/nftables-dynamic/hotspot-uap0` 标记，`off` 时删除标记并从两个集合移除。规则集开机一次性加载，运行期只做集合增删；reconciler 只有在标记和 `uap0` 同时存在时才恢复成员，不把热点接口的全部主机端口暴露出去。
-- **代理接管转发流量**：客户端流量经 FlClash 的 auto-route 策略路由进入表 2022 → `FlClash` TUN，无需 tproxy 或 NAT；DNS 由 dnsmasq 转发到 `223.5.5.5:53`，在 TUN 层被劫持返回 fake-ip。客户端访问本机服务不是热点默认能力：`hotspot_ifaces` 只放行 DNS/DHCP，其他主机端口仍被 input 链丢弃。
-- **依赖获取**：hostapd / dnsmasq 不在系统 profile，脚本先查 `PATH`，找不到就用仓库 `channel.lock` 通过 `guix time-machine ... build` 取 store 路径（一次性使用，不持久安装）。
-- **运行时文件**：hostapd 配置（含明文 PSK）、dnsmasq 配置与二者 pid 文件放 `/run/hotspot/`（root 创建，权限 700）。不放 `/tmp`：world-writable 目录下本地用户可预置同名实体文件截获 root 写入的凭据，或预置 pid 诱导 `stop` 误杀进程。
+- **仅 2.4G，与 STA 同信道**：网卡并发组合是 `#{ managed } <= 1, #{ AP, ... } <= 1, #channels <= 1`——AP 必须与 STA 同信道，`on` 直接取 STA 当前信道。5G 不可用：本卡是 LAR（固件自管监管域），用户态 `iw reg set` 对 self-managed phy 无效，5G 信道永远 no IR，起不了 AP；STA 不在 2.4G（2400-2494 MHz）时拒绝。
+- **NetworkManager 原生 AP**：`on` 用 `iw dev $wifi interface add uap0 type __ap` 创建虚拟接口，等待 NetworkManager 识别后设为受管，再通过 `nmcli connection add ... mode ap` 创建连接（`band bg`、当前 STA 信道、WPA2-PSK、`ipv4.method shared`、`ipv4.addresses 10.42.0.1/24`）并 `nmcli connection up`。AP 认证、DHCP 与 DNS 由 NetworkManager 自动接管；`off` 执行 `nmcli connection down/delete` 与 `iw dev uap0 del`。
+- **防火墙放行**：接口放行由系统 nftables 规则集的静态 guest 接口集合 `guest_ifaces`（含 `uap0`）负责，脚本不操作 nft 集合。
+- **代理接管转发流量**：客户端流量经 FlClash 的 auto-route 策略路由进入表 2022 → `FlClash` TUN，无需 tproxy 或 NAT；DNS 由 NetworkManager shared 模式的 dnsmasq 提供，上游查询经 FlClash TUN 的 `dns-hijack: any:53` 劫持返回 fake-ip。客户端访问本机服务不是热点默认能力：input 链只放行 DNS/DHCP，其他主机端口仍被丢弃。
+- **运行时状态**：无 `/run/hotspot/` 配置与 pid 文件；接口与连接状态全在 NetworkManager 与内核中，`status` 仅查询 `iw` 与 `nmcli`。
 
 ## 排障
 
-- `uap0` 被强转成 `managed`：udev 规则未生效——确认 `/run/udev/rules.d/75-hotspot-uap0.rules` 内容与 `udevadm control --reload` 执行成功。
-- hostapd 报 `Could not determine operating frequency`：`hw_mode` 与 `channel` 的频段不匹配（2.4G 用 `g`、5G 用 `a`）。
-- dnsmasq 报 `failed to create listening socket for 127.0.0.1`：缺少 `listen-address` / `except-interface=lo` 限定。
-- 客户端连上但不通：依次查 forward 链（接口是否在 `forward_ifaces`）→ `ip rule` 与 `ip route show table 2022`（是否进 TUN）→ 客户端 DNS 是否指向网关。
+- `hotspot on` 报不在 2.4G：先让 STA 连到 2.4G WiFi，再重试；5G 下 AP 与 STA 无法同信道。
+- `uap0` 未接管或 `nmcli connection up` 失败：确认 `iw dev uap0 info` 类型为 AP，且 `nmcli device status` 中 `uap0` 受管；检查 NetworkManager 日志与 `nmcli connection show hotspot`。
+- 客户端连上但不通：依次查 nftables forward 链（`uap0` 是否在 `guest_ifaces`）→ `ip rule` 与 `ip route show table 2022`（是否进 TUN）→ 客户端 DNS 是否指向网关。

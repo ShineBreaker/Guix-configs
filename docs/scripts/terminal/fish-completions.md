@@ -16,11 +16,11 @@
 | 补全文件                          | 服务命令                     | 内容与 CLI 对照                                                              |
 | --------------------------------- | ---------------------------- | ---------------------------------------------------------------------------- |
 | `adhoc-services.fish`             | `adhoc-services`             | 四个子命令 `reload`/`list`/`enable`/`disable`，无参数补全                    |
-| `appimage-run.fish`               | `appimage-run`（子模块工具） | 8 个子命令 + 各自旗标；应用名从 `*/meta.scm` 动态列出                        |
+| `appimage-run.fish`               | `appimage-run`               | 5 个子命令 `install/run/try/uninstall/list` + `--yes`；应用名从 `$XDG_DATA_HOME/appimages/*/` 动态列出 |
 | `askill.fish`                     | `askill`                     | 子命令 `add/update/install/remove/sync/list`；技能名从 `skills-lock.json` 读 |
 | `blue.fish`                       | `blue`                       | 例外：动态跟随仓库自身的命令清单                                             |
 | `cua-driver.fish`                 | `cua-driver`（外部包）       | 23 个子命令 + `--json`/`--help` + `update --apply` 等                        |
-| `denv.fish`                       | `denv`                       | 例外：独立维护；覆盖 `init/load/remove/status/doctor` 与全部旗标             |
+| `denv.fish`                       | `denv`                       | 转发子命令 `init/shell/list/status/load/remove/doctor/help` 与常见工具名      |
 | `git-resign.fish`                 | `git-resign`                 | 单参数 `<base-ref>`，补 `HEAD~N` 候选                                        |
 | `home-health.fish`                | `home-health`                | 无参数，`complete -f` 只补命令名                                             |
 | `hotspot.fish`                    | `hotspot`                    | `on`/`off`/`status` 三个动作                                                 |

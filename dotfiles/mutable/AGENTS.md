@@ -63,17 +63,17 @@ mutable/
 
 | 软件包                 | 部署目标                                           | 说明与手册                                                                                                                                                           |
 | ---------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `emacs`                | `~/.config/emacs/`                                 | UniEmacs 子模块（上游独立仓库），插件包由 `source/config.org` 的 `<<emacs-packages>>` 提供，详见子模块内的 [AGENTS.md](emacs/.config/emacs/AGENTS.md)                |
+| `emacs`                | `~/.config/emacs/`                                 | UniEmacs 子模块（上游独立仓库），插件包由 `lib/home/services.scm` 的 `home-emacs-service-type` 提供，详见子模块内的 [AGENTS.md](emacs/.config/emacs/AGENTS.md) |
 | `wu`                   | `~/.config/wu/`                                    | Zed fork 编辑器配置（settings/tasks/themes；`.stow-folding` 整目录折叠，UI 原子写直接落仓库）                                                                        |
 | `nosdshell`            | `~/.config/nosdshell/`                             | 壳层用户偏好（settings.json、user-templates.toml；`.stow-folding` 整目录折叠，壳层原子写直接落仓库），详见 [nosdshell/AGENTS.md](nosdshell/AGENTS.md)                |
 | `herdr`                | `~/.config/herdr/`                                 | Herdr TUI 配置（前缀键、分屏与工作区键位对齐 tmux；quick-access 面板自动进入），Stow 直链即生效                                                                 |
 | `agents/pi`            | `~/.config/pi/`                                    | Pi 编码 Agent 配置层（本体由系统提供），详见 [pi/AGENTS.md](agents/pi/AGENTS.md)                                                                                     |
 | `agents/skills`        | `~/.agents/skills/` + `~/.local/bin/askill`        | 第三方技能锁（`skills-lock.json`）、自建技能与 `askill` 管理器（手册 [askill.md](../../docs/scripts/agents/askill.md)）                                              |
 | `agenote`              | `~/.config/agenote/`                               | 知识库同步锁与同步脚本（插件由 ZCode 应用自管，不在仓库内）                                                                                                          |
-| `tools/secrets`        | `~/.local/share/keys/` + `~/.local/bin/secrets`    | Age 密钥对与 `secrets` 命令（加密/解密/编辑/fzf 菜单/剪贴板），详见 [secrets/AGENTS.md](tools/secrets/AGENTS.md)；机制见 [secrets.md](../../docs/systems/secrets.md) |
-| `tools/appimage-run`   | `~/.local/bin/appimage-run`                        | AppImage 运行器（子模块）                                                                                                                                            |
+| `tools/secrets`        | `~/.local/share/keys/` + `~/.local/bin/secrets`    | Age / SOPS 密钥与密文封装（加密/解密/编辑/剪贴板），详见 [secrets/AGENTS.md](tools/secrets/AGENTS.md)；机制见 [secrets.md](../../docs/systems/secrets.md)          |
+| `tools/appimage-run`   | `~/.local/bin/appimage-run`                        | 基于 `guix shell --container --emulate-fhs` 的轻量 AppImage 运行与安装封装                                                                                           |
 | `tools/toolbox`        | `~/.local/bin/toolbox` + `~/.local/share/toolbox/` | 自研工具统一入口（fzf 清单），详见 [toolbox/AGENTS.md](tools/toolbox/AGENTS.md)；手册 [toolbox.md](../../docs/scripts/repo/toolbox.md)                               |
-| `tools/adhoc-services` | `~/.local/bin/adhoc-services`                      | 外部服务目录管理：扫描 `~/.local/share/adhoc-services/<名称>.scm` 交给 shepherd，见 `source/config.org` 的「ad-hoc 外部服务」                                        |
+| `tools/adhoc-services` | `~/.local/bin/adhoc-services`                      | 外部服务目录管理：扫描 `~/.local/share/adhoc-services/<名称>.scm` 交给 shepherd，见 `lib/home/services.scm`                                                           |
 
 > `agents/pi` 包内 `.config/pi/extensions/` 同时存放第三方扩展声明（`settings.json` 的 `packages`）对应的安装产物与自建扩展源码（`<name>/index.ts` 实体文件），经 Stow 逐文件部署。
 

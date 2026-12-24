@@ -47,10 +47,11 @@ secrets/
 ## 常用操作与维护范式
 
 ```bash
-# 交互入口：无参数弹出 fzf 菜单（选条目 → 选动作）
-secrets
+# 查看当前密文、私钥与明文状态；补全喂条目名
+secrets list
+secrets __names
 
-# 新增加密密文：输入明文 → age 加密 → 校验回解 → 将 .age 密文加入暂存区
+# 新增加密密文（直接 age -e → <name>.age）；回解验证并入库
 secrets encrypt example < /tmp/example.toml
 secrets decrypt example --stdout
 git add dotfiles/mutable/tools/secrets/.local/share/secrets-encrypted/example.age
@@ -63,18 +64,15 @@ secrets set wifi-hotspot SSID "热点名"
 secrets get wifi-hotspot SSID
 source <(secrets env wifi-hotspot)   # 不落盘加载为环境变量
 
-# 复制到剪贴板（45s 后自动清空）/ 管理操作
+# 复制到剪贴板（45s 后自动清空）/ 轮换
 secrets clip example
-secrets rename old new   # 重命名
-secrets remove example   # 删除（git 可恢复）
-secrets clean            # 清空 tmpfs 明文缓存（含旧路径残留）
+secrets re-encrypt --with /tmp/age.old
 
-# 查看当前密文、私钥与明文状态
-secrets list
-
-# 预演加密（不落盘）；加密与剪贴板类写操作都认这个全局开关
+# 预演加密（不落盘）；写操作都认这个全局开关
 secrets --dry-run encrypt example < /tmp/example.toml
 ```
+
+`.sops.yaml` / `.sops.json` 条目在 `secrets-encrypted/` 中由 `sops` 解密与编辑（`SOPS_AGE_KEY_FILE` 指向当前私钥）；其余条目一律 `<name>.age`，直接由 `age -d/-e` 处理。密钥包迁移用 `export-keyring` / `import-keyring`，WiFi 连接迁移用 `wifi-capture` / `wifi-render`，密钥轮换用 `re-encrypt`。
 
 **明文权限窗口**：脚本先 `mktemp`（600）再 `mv`，不走「建文件 → chmod」，避免中间态可读。改这条时别简化回去。
 

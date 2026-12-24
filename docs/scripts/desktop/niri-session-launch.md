@@ -13,7 +13,7 @@
 
 Niri 配置不承载拉起软件的职责，当前图形会话应用都由各自的 Shepherd 服务启动并跟踪：`flclash-app`、`magpie-tray`、`kdeconnectd` 与 Fcitx5（`home-fcitx5-service-type`）；`kdeconnect` 指示器保留手动启动。`oo7-daemon` 由 `files/scripts/oo7-daemon-start` 启动并由 secrets 解锁（见 [oo7-daemon.md](oo7-daemon.md)）；`nosd-portal` 常驻 `nosd-helpers portal run`；`clipsync`、`mpris-proxy`、`poweralertd` 等同理。`dotfiles/immutable/desktop/.config/niri/config.kdl` 只保留上述环境握手行。
 
-闸门的 start 不等待交接：Shepherd 取消不了阻塞中的 start，服务被重新注册（`herd load root`）时只会「尝试终止控制器」，旧的 start 照样跑完，拉起的进程不再受任何服务对象跟踪。登录流程里因此不出现 `herd load root`，交接动作只用 `(shepherd service)` 导出的 `lookup-service`、`start-service` 与 `for-each-service`。`flatpak-profile-install` 的 requirement 为空，只在 shepherd 启动与配置重载时运行，登出再登录不会重跑。依赖 `graphical-session` 的常驻服务随合成器 socket 失联而停止，下一次交接时用新环境重新启动。
+闸门的 start 不等待交接：Shepherd 取消不了阻塞中的 start，服务被重新注册（`herd load root`）时只会「尝试终止控制器」，旧的 start 照样跑完，拉起的进程不再受任何服务对象跟踪。登录流程里因此不出现 `herd load root`，交接动作只用 `(shepherd service)` 导出的 `lookup-service`、`start-service` 与 `for-each-service`。依赖 `graphical-session` 的常驻服务随合成器 socket 失联而停止，下一次交接时用新环境重新启动。
 
 ## niri-session-launch
 
@@ -21,7 +21,7 @@ Niri 配置不承载拉起软件的职责，当前图形会话应用都由各自
 
 1. 清理旧 at-spi 会话进程：扫描 `/proc`，对同 UID、argv0 以 `/libexec/at-spi-bus-launcher` 或 `/libexec/at-spi2-registryd` 结尾的进程，以及命令行含 `at-spi2/accessibility.conf` 的 `/bin/dbus-daemon`，发送 `SIGTERM`。`dbus` 服务跨登出存活时，旧会话的 at-spi 总线与注册表会继续持有 `org.a11y.Bus`，新会话的辅助技术客户端仍连到带旧 `WAYLAND_DISPLAY`/`DISPLAY` 的进程；清掉后首次访问 `org.a11y.Bus` 会以当前会话环境重建。只匹配 argv0（at-spi 的 `dbus-daemon` 另需命令行含 `at-spi2/accessibility.conf`），不会误杀会话总线。
 2. `herd start dbus`：Shepherd 未运行时直接失败，去向由随后的轮询决定；与守护进程启动期自己的 `start-in-the-background` 并发时只会有一个 dbus-daemon。
-3. 轮询 `$XDG_RUNTIME_DIR/bus` 直到可连接，至多 15 次、每次 1 秒。首轮失败先 `herd restart dbus`（dbus 服务跨登出仍在运行，但 runtime 目录被清后旧 socket 已失效，`start` 是 no-op），再轮询一轮；仍失败则向 stderr 告警并 exec `dbus-run-session niri --session`，退回每次登录一条的私有总线。
+3. 轮询 `$XDG_RUNTIME_DIR/bus` 直到可连接，至多 15 次、每次 1 秒；若超时未连上则执行 `herd restart dbus` 重建 socket 并再轮询 15 次；仍未就绪才向 stderr 告警并 exec `dbus-run-session niri --session`，退回每次登录一条的私有总线。
 4. `exec niri --session`：niri 顶替登录器成为 greetd 的直接子进程，信号与退出码路径和会话命令直接写 niri 时一致。
 
 ## graphical-session-watch
