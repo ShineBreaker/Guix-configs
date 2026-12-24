@@ -35,7 +35,7 @@
 ;; 内核版本
 ;; 升级只改 %cachyos-version 与 base32。
 (define %cachyos-version
-  "7.3.8-1")
+  "7.4.0-1")
 
 ;; 内核源码
 ;; CachyOS 发布 tarball，按 %cachyos-version 拼 URL。
@@ -46,7 +46,7 @@
           "https://github.com/CachyOS/linux/releases/download/cachyos-"
           %cachyos-version "/cachyos-" %cachyos-version ".tar.gz"))
     ;; 不用 (sha256 …) 兼容写法也不用 (content-hash bv sha256)：两者都靠syntax-case 的 sha256 字面量匹配，而本模块作用域里 (gcrypt hash) 的同名绑定会让匹配失效；字符串单参形式的默认算法经卫生展开引入sha256，不受遮蔽影响
-    (hash (content-hash "138krz7kpy74w9825vp5xr0cklwdxzmqzmmq5w5aa8j3x704w52f"))))
+    (hash (content-hash "011wrvb817ylvkx15n5i2gpb9xw5n8xad1rmxzmphykiq2l2vsdp"))))
 
 ;; 通用桌面档
 ;; 与设备无关，与 hako defconfig 强耦合。
@@ -154,7 +154,7 @@
 (define linux-cachyos
   ;; hako defconfig 是发行档级硬件底座（BTRFS=y、NLS、NTSYNC、IWLWIFI、I915+XE、SOF 音频、KVM、VIRTIO）
   (let ([kernel (customize-linux #:name "linux-cachyos"
-                                 #:linux linux-7.2
+                                 #:linux linux-7.3
                                  #:source %cachyos-origin
                                  #:defconfig (local-file (string-append (dirname
                                                                          (dirname
