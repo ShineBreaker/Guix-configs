@@ -2,14 +2,13 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; packages/home-user.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
 (use-modules (gnu packages))
 
 ;; 用户应用包清单
 ;; 用户日常图形与网络应用的软件包规格。
 (define %home-user-packages
-  (specifications->packages '(                              "age"
+  (specifications->packages '(
                               "agenote"
                               "distrobox-se"
                               "ez2lazer-bin"

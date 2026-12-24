@@ -2,14 +2,14 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; packages/home-devtools.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
 (use-modules (gnu packages))
 
 ;; 开发工具包清单
 ;; 开发、构建与调试工具及语言运行时的软件包规格。
 (define %home-devtools-packages
-  (specifications->packages '(                              "antigravity-cli"
+  (specifications->packages '("age"
+                              "antigravity-cli"
                                                             "aspell"
                                                             "aspell-dict-en"
                                                             "biome-bin"
@@ -44,6 +44,7 @@
                                                             "lua-language-server"
                                                             "magpie-bin"
                                                             "make"
+                                                            "mise"
                                                             "miscfiles"
                                                             "nixfmt"
                                                             "node"
@@ -68,8 +69,10 @@
                                                             "sbcl"
                                                             "sdkmanager"
                                                             "shfmt"
+                                                            "sops"
                                                             "sqlite"
                                                             "squashfs-tools"
+                                                            "stow"
                                                             "strace"
                                                             "texlive-scheme-basic"
                                                             "typescript-language-server"

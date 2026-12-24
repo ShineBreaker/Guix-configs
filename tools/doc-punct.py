@@ -36,7 +36,6 @@ EXCLUDE = (
     "/agents/skills/",
     "/.archive/",
     "/tools/linux-setup/",
-    "/tools/appimage-run/",
 )
 
 

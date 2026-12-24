@@ -9,7 +9,7 @@ end
 
 # 带条目名参数的子命令（解密类/编辑类）
 set -l name_cmds decrypt show clip get env set edit add rename remove
-set -l all_cmds "init list ls add encrypt decrypt show clip get env set edit rename remove clean recipients re-encrypt menu"
+set -l all_cmds "init list ls add encrypt decrypt show clip get env set edit rename remove clean recipients re-encrypt export-keyring import-keyring wifi-capture wifi-render"
 
 for c in secrets tools/secrets
     complete -c $c -f
@@ -32,7 +32,10 @@ for c in secrets tools/secrets
     complete -c $c -n "__fish_use_subcommand" -f -a clean -d "清空 tmpfs 明文"
     complete -c $c -n "__fish_use_subcommand" -f -a recipients -d "列出所有公钥"
     complete -c $c -n "__fish_use_subcommand" -f -a re-encrypt -d "用当前公钥重加密全部密文"
-    complete -c $c -n "__fish_use_subcommand" -f -a menu -d "fzf 交互菜单"
+    complete -c $c -n "__fish_use_subcommand" -f -a export-keyring -d "口令打包导出本机密钥材料"
+    complete -c $c -n "__fish_use_subcommand" -f -a import-keyring -d "导入并还原密钥包"
+    complete -c $c -n "__fish_use_subcommand" -f -a wifi-capture -d "采集 NM WiFi 连接入库"
+    complete -c $c -n "__fish_use_subcommand" -f -a wifi-render -d "将 WiFi 密文渲染为 .nmconnection"
 
     complete -c $c -n "__fish_seen_subcommand_from $name_cmds" -xa "(__fish_secrets_names)"
     complete -c $c -n "__fish_seen_subcommand_from decrypt" -l stdout -d "直接打印到 stdout"

@@ -1,0 +1,158 @@
+#!/usr/bin/env -S guile --no-auto-compile
+!#
+;;; appimage-run — 极简 Guix FHS AppImage 管理器（run/install/uninstall/list/try）。
+(use-modules (ice-9 format) (ice-9 ftw) (ice-9 regex) (srfi srfi-1) (srfi srfi-13))
+
+(define home (or (getenv "HOME") "/"))
+(setenv "PATH" (string-append (or (getenv "PATH") "") ":" home "/.local/bin:" home "/.config/guix/current/bin:/run/current-system/profile/bin:" home "/.guix-home/profile/bin"))
+(define data-root (string-append (or (getenv "XDG_DATA_HOME") (string-append home "/.local/share")) "/appimages"))
+(define desktop-dir (string-append home "/.local/share/applications"))
+(define manifest-file (string-append data-root "/manifest.scm"))
+(define manifest-body
+  (string-append "(specifications->manifest\n  (list\n"
+                 "    \"coreutils\" \"bash\" \"zlib\" \"mesa\" \"libglvnd\" \"alsa-lib\" \"fontconfig\" \"freetype\" \"nss-certs\" \"gcc-toolchain\" \"font-wqy-zenhei\" \"ffmpeg\" \"nss\"\n"
+                 "    \"at-spi2-core\" \"cups\" \"libdrm\" \"p11-kit\" \"glib\" \"gtk+\" \"pango\" \"cairo\" \"libx11\" \"libxext\" \"libxfixes\" \"libxcb\" \"libxcomposite\" \"libxdamage\"\n"
+                 "    \"libxrandr\" \"libxtst\" \"dbus\" \"expat\" \"eudev\" \"libxkbcommon\" \"xcb-util\" \"xcb-util-wm\" \"xcb-util-keysyms\" \"libva\" \"gsettings-desktop-schemas\" \"dconf\"))\n"))
+(define preserve-re
+  "^(TERM|DISPLAY|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|XDG_SESSION_TYPE|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|QT_QPA_PLATFORM|ELECTRON_OZONE_PLATFORM_HINT|PULSE_SERVER|PULSE_COOKIE|LANG|LC_[A-Z]+|LD_LIBRARY_PATH|NODE_OPTIONS|LIBGL_ALWAYS_SOFTWARE|XDG_DATA_DIRS|XDG_CONFIG_HOME|GTK_IM_MODULE|QT_IM_MODULE|XMODIFIERS|XCURSOR_PATH|XCURSOR_THEME|GTK_THEME|GTK_IM_MODULE_DIR|GDK_BACKEND)$")
+(define (die fmt . args) (throw 'appimage-error (if (null? args) fmt (apply format #f fmt args))))
+(define (dir? path) (false-if-exception (file-is-directory? path)))
+(define (ensure-dir path) (unless (dir? path) (system* "mkdir" "-p" path)))
+(define (valid-app-name? s)
+  ;; 拒绝空串、隐藏名、路径分隔符与 . / ..，防目录穿越误删
+  (and (string? s)
+       (not (string-null? s))
+       (not (member s '("." "..")))
+       (not (string-prefix? "." s))
+       (and (string-match "^[A-Za-z0-9][A-Za-z0-9._-]*$" s) #t)))
+(define (delete-tree path)
+  ;; 用 lstat 判类型，绝不跟随目录软链递归删除外部目录
+  (let ([st (false-if-exception (lstat path))])
+    (when st
+      (if (eq? (stat:type st) 'directory)
+          (begin
+            (for-each delete-tree
+                      (map (lambda (n) (string-append path "/" n))
+                           (or (scandir path (lambda (n) (not (member n '("." ".."))))) '())))
+            (rmdir path))
+          (delete-file path)))))
+(define (shell-quote s) (string-append "'" (string-join (string-split s #\') "'\\''") "'"))
+(define (write-text path content) (call-with-output-file path (lambda (port) (display content port))))
+(define (write-manifest)
+  (ensure-dir data-root)
+  (unless (file-exists? manifest-file) (write-text manifest-file manifest-body)))
+(define (sanitize s)
+  (let ([clean (list->string (map (lambda (c)
+                                    (if (or (char-alphabetic? c) (char-numeric? c) (memv c '(#\. #\_ #\-))) c #\-))
+                                  (string->list s)))])
+    (if (or (string-null? clean) (not (char-alphabetic? (string-ref clean 0))) (not (valid-app-name? clean)))
+        (string-append "app-" clean)
+        clean)))
+(define (find-app-file dir)
+  (and (dir? dir)
+       (let* ([entries (or (scandir dir (lambda (n) (not (member n '("." ".."))))) '())]
+              [appimgs (filter (lambda (n) (string-suffix? ".AppImage" n)) entries)]
+              [execs (filter (lambda (n)
+                               (let ([p (string-append dir "/" n)])
+                                 (and (not (dir? p)) (access? p X_OK))))
+                             entries)])
+         (cond ((pair? appimgs) (string-append dir "/" (car appimgs)))
+               ((pair? execs) (string-append dir "/" (car execs)))
+               (else #f)))))
+(define (desktop-entry name) (string-append desktop-dir "/appimage-run-" name ".desktop"))
+(define (share-flags bind-dir)
+  (let* ([runtime (or (getenv "XDG_RUNTIME_DIR") (string-append "/run/user/" (number->string (getuid))))]
+         [wayland (or (getenv "WAYLAND_DISPLAY") "wayland-0")]
+         [pulse (or (getenv "PULSE_SERVER") (string-append runtime "/pulse/native"))])
+    (filter string?
+            (list "--share=/tmp" (string-append "--share=" home)
+                  (and (file-exists? (string-append runtime "/" wayland)) (string-append "--expose=" runtime "/" wayland))
+                  (and (file-exists? pulse) (string-append "--expose=" pulse))
+                  (and (file-exists? (string-append runtime "/pipewire-0")) (string-append "--expose=" runtime "/pipewire-0"))
+                  (and (file-exists? "/dev/dri") "--share=/dev/dri")
+                  (and (file-exists? "/dev/shm") "--share=/dev/shm")
+                  (and (file-exists? "/sys") "--expose=/sys")
+                  (and (file-exists? "/gnu/store") "--expose=/gnu/store")
+                  (and (file-exists? "/run/current-system/profile/share") "--expose=/run/current-system/profile/share")
+                  (string-append "--share=" bind-dir "=/appimage-root")))))
+(define (run-in-fhs file args)
+  (write-manifest)
+  (let* ([file (canonicalize-path file)]
+         [cmd (format #f "cd /appimage-root && export APPDIR=/appimage-root APPIMAGE_EXTRACT_AND_RUN=1 LD_LIBRARY_PATH=/appimage-root:${LD_LIBRARY_PATH:-} && exec ./~a ~a"
+                      (shell-quote (basename file)) (string-join (map shell-quote args) " "))]
+         [status (apply system* "guix"
+                        (append (list "shell" "--container" "--emulate-fhs" "--network"
+                                      (string-append "--manifest=" manifest-file)
+                                      (string-append "--preserve=" preserve-re))
+                                (share-flags (dirname file))
+                                (list "--" "bash" "-c" cmd)))])
+    (or (and (integer? status) (status:exit-val status)) 1)))
+(define (cmd-install args)
+  (let* ([yes? (member "--yes" args)]
+         [files (remove (lambda (a) (string-prefix? "-" a)) args)])
+    (unless (pair? files) (die "用法: appimage-run install [--yes] <AppImage>"))
+    (let* ([src (car files)] [base (basename src)]
+           [stem (if (string-suffix? ".AppImage" base) (string-drop-right base 9) base)]
+           [name (sanitize stem)]
+           [target-name (if (string-suffix? ".AppImage" base) base (string-append base ".AppImage"))]
+           [dir (string-append data-root "/" name)] [dst (string-append dir "/" target-name)])
+      (unless (file-exists? src) (die "文件不存在: ~a" src))
+      (when (dir? dir)
+        (if yes? (delete-tree dir) (die "已安装同名应用 ~a（加 --yes 覆盖）" name)))
+      (ensure-dir dir) (copy-file src dst) (chmod dst #o755) (ensure-dir desktop-dir)
+      (write-text (desktop-entry name)
+                  (format #f "[Desktop Entry]\nType=Application\nName=~a\nExec=appimage-run run ~a %U\nIcon=application-x-executable\nTerminal=false\nCategories=Utility;\n" name name))
+      (format #t "✓ 已安装 ~a → ~a~%" name dst) 0)))
+(define (cmd-run args)
+  (unless (pair? args) (die "用法: appimage-run run <app> [args...]"))
+  (let ([name (car args)])
+    (unless (valid-app-name? name) (die "非法应用名: ~a" name))
+    (let ([app-file (find-app-file (string-append data-root "/" name))])
+      (unless app-file (die "未安装应用: ~a" name))
+      (run-in-fhs app-file (cdr args)))))
+(define (cmd-try args)
+  (let* ([rest (remove (lambda (a) (member a '("--debug"))) args)] [file (and (pair? rest) (car rest))])
+    (unless file (die "用法: appimage-run try <AppImage>"))
+    (unless (file-exists? file) (die "文件不存在: ~a" file))
+    (run-in-fhs file (cdr rest))))
+(define (cmd-uninstall args)
+  (let* ([rest (remove (lambda (a) (string-prefix? "-" a)) args)]
+         [name (and (pair? rest) (car rest))])
+    (unless (and name (valid-app-name? name)) (die "非法或缺失应用名: ~a" (or name "")))
+    (let ([dir (string-append data-root "/" name)])
+      (unless (dir? dir) (die "未安装应用: ~a" name))
+      (delete-tree dir)
+      (let ([desk (desktop-entry name)]) (when (file-exists? desk) (delete-file desk)))
+      (format #t "✓ 已卸载 ~a~%" name) 0)))
+(define (cmd-list args)
+  (let ([names (and (dir? data-root)
+                    (scandir data-root (lambda (n) (and (not (member n '("." "..")))
+                                                        (dir? (string-append data-root "/" n))))))])
+    (if (or (not names) (null? names)) (format #t "（暂无已安装的 AppImage）~%")
+        (begin (format #t "已安装 AppImage（~a）：~%" data-root)
+               (for-each (lambda (n)
+                           (let ([f (find-app-file (string-append data-root "/" n))])
+                             (format #t "  ~a\t~a~%" n (if f (basename f) "(缺失)"))))
+                         names)))
+    0))
+(define (usage)
+  (display "appimage-run — 极简 Guix FHS AppImage 管理器\n用法: appimage-run <command> [args...]\n  install [--yes] <file>   安装并写桌面快捷方式\n  run <app> [args...]      运行已安装应用\n  try <file> [args...]     临时运行（不安装）\n  uninstall <app>          卸载应用与快捷方式\n  list                     列出已安装应用\n  --help                   显示帮助\n"))
+(define (main args)
+  (let* ([rest (cdr args)]
+         [rest (if (and (pair? rest) (string=? (car rest) "--debug")) (cdr rest) rest)])
+    (cond
+     ((or (null? rest) (member (car rest) '("-h" "--help" "help"))) (usage) 0)
+     (else
+      (let ([sub (car rest)] [sub-args (cdr rest)])
+        (cond ((string=? sub "install") (cmd-install sub-args))
+              ((string=? sub "run") (cmd-run sub-args))
+              ((string=? sub "try") (cmd-try sub-args))
+              ((string=? sub "uninstall") (cmd-uninstall sub-args))
+              ((string=? sub "list") (cmd-list sub-args))
+              (else (usage) (die (format #f "未知子命令: ~a" sub)))))))))
+(exit (catch #t
+        (lambda () (main (command-line)))
+        (lambda (key . irritants)
+          (format (current-error-port) "appimage-run: ~a~%"
+                  (if (eq? key 'appimage-error) (car irritants) (cons key irritants)))
+          1)))

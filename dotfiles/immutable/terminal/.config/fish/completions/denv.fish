@@ -2,29 +2,24 @@
 #
 # SPDX-License-Identifier: MIT
 
-# completions for denv — fish Tab 补全
-# 覆盖子命令、flags、--lang 值（含别名）
+# denv 是 mise + direnv 的薄转发层，补全只需列出转发子命令与常见工具名。
 
-# 子命令（未输入子命令时）
-complete -c denv -f -n "not __fish_seen_subcommand_from init load remove status doctor" -a init -d "初始化项目结构 + direnv 环境"
-complete -c denv -f -n "not __fish_seen_subcommand_from init load remove status doctor" -a load -d "仅创建 direnv 文件（无参回放 .denv）"
-complete -c denv -f -n "not __fish_seen_subcommand_from init load remove status doctor" -a remove -d "删除 denv 管理的文件"
-complete -c denv -f -n "not __fish_seen_subcommand_from init load remove status doctor" -a status -d "查看当前 denv 状态"
-complete -c denv -f -n "not __fish_seen_subcommand_from init load remove status doctor" -a doctor -d "诊断并可选修复"
+function __fish_denv_tools
+    echo python node rust go java dotnet bun deno ruby php
+end
 
-# 全局 --help
-complete -c denv -f -s h -l help -d "显示帮助"
-
-# init / load 共有 flags
-complete -c denv -f -n "__fish_seen_subcommand_from init load" -s l -l lang -d "语言" -r -a "python node rust java c cpp csharp py js ts rs cs dotnet cc"
-complete -c denv -f -n "__fish_seen_subcommand_from init load" -s L -l LLM -d "启用 LLM 脚手架 (AGENTS.md + .agents/skills)"
-complete -c denv -f -n "__fish_seen_subcommand_from init load" -l full -d "配合 -L，使用完整 AGENTS.md 模板"
-complete -c denv -f -n "__fish_seen_subcommand_from init load" -l no-guix -d "不注入 guix (manifest.scm / use guix)"
-complete -c denv -f -n "__fish_seen_subcommand_from init load" -s f -l force -d "强制覆盖，跳过确认"
-
-# remove 专用
-complete -c denv -f -n "__fish_seen_subcommand_from remove" -l all -d "连同 AGENTS.md / .agents/skills / .denv 一起删除"
-complete -c denv -f -n "__fish_seen_subcommand_from remove" -s f -l force -d "跳过确认"
-
-# doctor 专用
-complete -c denv -f -n "__fish_seen_subcommand_from doctor" -l fix -d "自动修复可修复项"
+complete -c denv -f -n "__fish_use_subcommand" -a init -d "mise use（无参创建 mise.toml）"
+complete -c denv -f -n "__fish_use_subcommand" -a shell -d "mise shell 临时设置工具版本"
+complete -c denv -f -n "__fish_use_subcommand" -a list -d "mise ls 列出工具"
+complete -c denv -f -n "__fish_use_subcommand" -a ls -d "mise ls 别名"
+complete -c denv -f -n "__fish_use_subcommand" -a status -d "mise 当前工具 + direnv 状态"
+complete -c denv -f -n "__fish_use_subcommand" -a load -d "direnv allow"
+complete -c denv -f -n "__fish_use_subcommand" -a reload -d "direnv allow"
+complete -c denv -f -n "__fish_use_subcommand" -a allow -d "direnv allow"
+complete -c denv -f -n "__fish_use_subcommand" -a remove -d "mise use --remove 移除工具"
+complete -c denv -f -n "__fish_use_subcommand" -a uninstall -d "remove 别名"
+complete -c denv -f -n "__fish_use_subcommand" -a rm -d "remove 别名"
+complete -c denv -f -n "__fish_use_subcommand" -a doctor -d "mise doctor + direnv status"
+complete -c denv -f -n "__fish_use_subcommand" -a help -d "显示转发映射"
+complete -c denv -f -n "__fish_seen_subcommand_from init shell remove" -a "(__fish_denv_tools)"
+complete -c denv -n "__fish_seen_subcommand_from help" -l help -s h -d "显示转发映射"
