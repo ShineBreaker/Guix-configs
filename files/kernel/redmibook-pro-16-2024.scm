@@ -4,108 +4,99 @@
 ;;;
 ;;; RedmiBook Pro 16 2024 内核配置（Intel Meteor Lake 平台）
 ;;;
-;;; 硬件事实（2026-09 实机采集，裁剪依据）：
-;;;   CPU    Core Ultra 7 155H（Meteor Lake，16C22T，单 NUMA 节点）
-;;;   GPU    Arc 核显（i915 主用，xe 备）+ NPU（intel_vpu）
-;;;   WiFi   AX211 CNVi（iwlwifi+iwlmvm）/ BT 8087:0033（btusb）
+;;; 硬件事实（本机实机采集）：
+;;;   CPU    Core Ultra 7 155H（Meteor Lake，6P+8E+2LP-E，22 线程，单 NUMA 节点）
+;;;   GPU    Arc 核显（i915）+ NPU（intel_vpu，DRM_ACCEL_IVPU）
+;;;   WiFi   AX211 CNVi（iwlwifi/iwlmvm/iwlMLD）/ BT 8087:0033（btusb+btintel）
 ;;;   音频   SOF-MTL 拓扑 + Realtek ALC256 + DMIC（无独立功放）
 ;;;   触摸板 GXTP7300（i2c-hid + hid-multitouch）
 ;;;   指纹   Goodix 27c6:689a（USB，用户态 libfprint，无需内核驱动）
 ;;;   摄像头 USB UVC（内摄+外接均走 UVC，无 MIPI IPU）
 ;;;   存储   YMTC PC300 NVMe / TPM 2.0 CRB / TBT4 + USB4
-;;;   扩展   USB 转接坞 AX88179 千兆网（cdc_ncm）
+;;;   扩展   USB 转接坞 AX88179 千兆网（cdc_ncm / ax88179_178a）
 ;;;   ODM    宝龙达（Bitland）：EC/BIOS 走 MIFS/MiInterface WMI
-;;;          接口（B60BFB48），7.2 起 in-tree 驱动覆盖风扇转速
-;;;          读取（CPU/GPU/SYS hwmon）、性能模式（platform_profile
-;;;          四档）与手动风扇全速开关（fan_boost）
+;;;          接口（B60BFB48），in-tree 驱动覆盖风扇转速读取
+;;;          （CPU/GPU/SYS hwmon）、性能模式（platform_profile 四档）
+;;;          与手动风扇全速开关（fan_boost）
 ;;;
-;;; 两段式：钉住本机硬件（防上游 defconfig 漂移）+ 大类裁剪
-;;; （redmibook-trim.kconfig，裸符号=反选），拼合导出单一
-;;; %machine-configs，由 lib/shared/linux-cachyos.scm 与通用桌面档组装。
+;;; 设备层只保留本机硬件 pin 与设备补丁；正向白名单在
+;;; redmibook-minimal.defconfig，通用语义 pin 在 lib/shared/linux-cachyos.scm。
 ;;; 换设备：新建 files/kernel/<设备>.scm（导出同名 %machine-configs）
-;;; + <设备>-trim.kconfig，改 lib/shared/linux-cachyos.scm 里一行 load。
+;;; 并改 lib/shared/linux-cachyos.scm 的 load 行。
 
-(use-modules (guix gexp)
-             (ice-9 textual-ports))
+(use-modules (guix gexp))
 
 ;; 硬件钉住
-;; 钉住本机硬件符号，防上游 defconfig 漂移。
+;; 本机硬件符号显式钉住，防止极简 defconfig 漂移丢驱动。
 (define %machine-pin-configs
   (list
-   ;; 处理器：本机即目标机，-march=native（CachyOS 补丁符号）；选 native 后基线 ISA 档位符号不可见，连带反选
-   "CONFIG_GENERIC_CPU"
-   "CONFIG_MZEN4"
-   "CONFIG_X86_NATIVE_CPU=y"
-   "CONFIG_X86_64_VERSION"
-
-   ;; CPU 拓扑（16C22T 单 NUMA 节点；2026-09-08 消融验证见kernel/AGENTS.md）：单节点上 numa balancing 的周期性PROT_NONE 故障扫描是纯开销（v6.18 无单节点自动禁用逻辑），关默认启用；NR_CPUS 按 22 线程收缩到 64（per-cpu 静态数据与 cpumask 尺寸，消融 fork +1.7%/syscall +4.6%——MAXSMP 的反选在通用档，不在此重复）
-   "CONFIG_NUMA_BALANCING_DEFAULT_ENABLED"
-   "CONFIG_NR_CPUS=64"
-
-   ;; 无线/蓝牙（CNVi）
+   ;; 无线/蓝牙（AX211 CNVi）
    "CONFIG_IWLWIFI=m"
    "CONFIG_IWLMVM=m"
+   "CONFIG_IWLMLD=m"
    "CONFIG_BT=m"
    "CONFIG_BT_HCIBTUSB=m"
-
-   ;; 显示/GPU/NPU
+   "CONFIG_BT_INTEL=m"
+   ;; 显示/GPU/NPU；xe 在通用档显式反选，i915 显式开启全平台探测
    "CONFIG_DRM_I915=m"
-   "CONFIG_DRM_XE=m"
+   "CONFIG_DRM_I915_FORCE_PROBE=\"*\""
    "CONFIG_DRM_ACCEL_IVPU=m"
-
    ;; 音频：SOF Meteor Lake + HDA codec 路径
    "CONFIG_SND_HDA_INTEL=m"
    "CONFIG_SND_HDA_CODEC_REALTEK=m"
    "CONFIG_SND_HDA_CODEC_HDMI=m"
    "CONFIG_SND_SOC_SOF_PCI=m"
    "CONFIG_SND_SOC_SOF_INTEL_TOPLEVEL=y"
-   ;; 注意带 INTEL 前缀：mach 符号位于 SND_SOC_INTEL_ 命名空间，漏写前缀会变成不存在的符号，verify-config 报 mismatch
+   "CONFIG_SND_SOC_SOF_METEORLAKE=m"
+   "CONFIG_SND_SOC_SOF_HDA_LINK=y"
+   "CONFIG_SND_SOC_SOF_HDA_AUDIO_CODEC=y"
+   "CONFIG_SOUNDWIRE=m"
+   "CONFIG_SOUNDWIRE_INTEL=m"
+   "CONFIG_SND_SOC_SOF_INTEL_SOUNDWIRE=m"
    "CONFIG_SND_SOC_INTEL_SKL_HDA_DSP_GENERIC_MACH=m"
-
-   ;; 摄像头 / 输入（HID_APPLE 的 =m 已由 linux-cachyos.scm 通用档的 initrd 符号钉住，此处不再重复列出）
+   ;; 摄像头与输入（触摸板 I2C HID）
    "CONFIG_USB_VIDEO_CLASS=m"
    "CONFIG_I2C_HID_ACPI=m"
    "CONFIG_HID_MULTITOUCH=m"
-
-   ;; BIOS SPI NOR flash（/dev/mtd0-3，固件工具读写；曾在连带裁剪中被误判为孤儿，此为 default-y 翻转型受害者，显式钉住）
+   "CONFIG_IIO=y"
+   "CONFIG_HID_SENSOR_HUB=m"
+   "CONFIG_HID_SENSOR_ALS=m"
+   "CONFIG_HID_SENSOR_CUSTOM_SENSOR=m"
+   ;; BIOS SPI NOR flash（/dev/mtd0-3，固件工具读写）
    "CONFIG_MTD_SPI_NOR=m"
-
    ;; 平台外设
    "CONFIG_I2C_I801=m"
    "CONFIG_SPI_INTEL_PCI=m"
    "CONFIG_PINCTRL_METEORLAKE=m"
    "CONFIG_INTEL_ISH_HID=m"
+   "CONFIG_INTEL_ISH_FIRMWARE_DOWNLOADER=m"
+   "CONFIG_MFD_INTEL_LPSS_ACPI=m"
+   "CONFIG_MFD_INTEL_LPSS_PCI=m"
    "CONFIG_INTEL_MEI_ME=m"
+   "CONFIG_INTEL_MEI_GSC=m"
+   "CONFIG_INTEL_MEI_GSC_PROXY=m"
    "CONFIG_INTEL_VSEC=m"
+   "CONFIG_INTEL_PMT_TELEMETRY=m"
    "CONFIG_INTEL_PMC_CORE=m"
-   ;; 6.18 起 THUNDERBOLT 符号已并入 USB4（模块名仍叫 thunderbolt），钉 USB4=m 即可，THUNDERBOLT 行会让 verify-config 报不存在符号
+   ;; USB4 设备（模块名 thunderbolt）与 USB-C UCSI
    "CONFIG_USB4=m"
    "CONFIG_TYPEC_UCSI=m"
-
-   ;; 风扇/性能模式管控（2026-10 升 7.2 的动机）：Bitland MIFS WMI 驱动，defconfig_desktop 默认 =m，此处内置进内核本体；ACPI_WMI 随之提为 y——tristate 规则下内置驱动不能依赖模块化总线，否则 BITLAND=y 会被静默降级为 m；同时吃下ACPI_PLATFORM_PROFILE（该驱动 select），热管理用户态（powerprofilesctl 等）即刻可用
+   ;; 风扇/性能模式管控（Bitland MIFS WMI，内置进内核本体）
    "CONFIG_ACPI_WMI=y"
    "CONFIG_BITLAND_MIFS_WMI=y"
-
-   ;; USB 转接坞千兆网（defconfig 默认 m，此处显式钉住）
-   "CONFIG_USB_NET_CDC_NCM=m"))
-
-;; 大类裁剪
-;; 读同目录 kconfig 片段，裸符号即反选；遗漏的连带符号由构建期 verify-config 点名。
-(define %machine-trim-configs
-  (filter (lambda (line)
-            (not (string-null? line)))
-          (string-split (call-with-input-file (string-append (dirname (current-filename))
-                                               "/redmibook-trim.kconfig")
-                          get-string-all) #\newline)))
+   ;; USB 转接坞千兆网
+   "CONFIG_USB_NET_CDC_NCM=m"
+   "CONFIG_USB_RTL8152=m"
+   "CONFIG_USB_NET_AX88179_178A=m"))
 
 ;; 本机配置
-;; 钉住在前、裁剪在后，同键后者胜，钉住优先。
+;; 设备 pin 列表直接构成 %machine-configs，由通用档与设备档拼接。
 (define %machine-configs
-  (append %machine-pin-configs %machine-trim-configs))
+  %machine-pin-configs)
 
 ;; 本机补丁
-;; 不依赖 EC 的供电类型探测，仅按 AC 是否存在放行两档性能模式；换机时本列表置空即可。
+;; 上游 bitland-mifs-wmi 补丁忽略 EC 供电类型探测，仅以 AC 存在放行性能模式。
 (define %machine-patches
-  ;; 上游 bitland-mifs-wmi 只接受 EC 报 AC_CIRCULARHOLE 的机器，TM2309 的 EC 未实现该探测、返回值非法导致两档性能模式永久不可用；补丁删掉供电类型探测，仅以 AC 存在为闸门（电池下仍不可用）
+  ;; 仅按 AC 存在放行两档性能模式，电池下仍不可用
   (list (local-file (string-append (dirname (current-filename))
                      "/patches/0001-platform-x86-bitland-mifs-wmi-allow-USB-C-supply.patch"))))

@@ -55,6 +55,7 @@
     (kernel %system-kernel)
     (kernel-arguments %system-kernel-arguments)
     (kernel-loadable-modules %system-kernel-loadable-modules)
+    (initrd-modules %system-initrd-modules)
     (timezone %timezone)
     (host-name %host-name)
     (locale %locale)
@@ -70,7 +71,6 @@
              %system-core-services
              %system-substitute-services
              %system-hardware-services
-             %system-ppd-switch-service
              %system-networking-services
              %system-virtualization-services
              %system-sysctl-services
