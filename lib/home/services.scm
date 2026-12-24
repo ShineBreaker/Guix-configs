@@ -2,7 +2,6 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/home/services.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
 (use-modules (gnu home services shepherd)
              (gnu packages admin)
@@ -20,7 +19,7 @@
              (rosenthal home services emacs))
 
 ;; 工具服务
-;; WinApps 看门狗、flatpak、定时备份与 Emacs daemon 等 Home 工具类 Shepherd 服务。
+;; WinApps 看门狗、定时备份与 Emacs daemon 等 Home 工具类 Shepherd 服务。
 (define %home-tool-services
   (list
    ;; WinApps 虚拟机冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset。
@@ -41,29 +40,6 @@
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #f)
                                            (respawn? #t))))
-   ;; files/flatpak/apps.list 登记用户级 flatpak 应用。shepherd 启动与配置重载（herd load root）时做差集，只装尚未存在的条目，幂等；离线或 flathub remote 缺失时不阻塞会话，可 herd start flatpak-profile-install 重试。应用更新归 auto-update 里的定时器，职责不重叠。
-   (simple-service 'flatpak-profile-install home-shepherd-service-type
-                   (list (shepherd-service (provision (list 'flatpak-profile-install))
-                                           (requirement '())
-                                           (documentation
-                                            "按 files/flatpak/apps.list 安装缺失的用户级 flatpak 应用（幂等）。")
-                                           (start #~(make-forkexec-constructor
-                                                     (list #$@(list (file-append
-                                                                     guile-3.0
-                                                                     "/bin/guile")
-                                                               "--no-auto-compile"
-                                                               (local-file
-                                                                "../../files/scripts/flatpak-profile-install")
-                                                               (file-append
-                                                                flatpak
-                                                                "/bin/flatpak")
-                                                               (local-file
-                                                                "../../files/flatpak/apps.list")))
-                                                     #:log-file
-                                                     "/home/brokenshine/.local/state/shepherd/flatpak-profile-install.log"))
-                                           (stop #~(make-kill-destructor))
-                                           (one-shot? #t)
-                                           (respawn? #f))))
    ;; 只用于无法仅靠 Guix 安装与管理的服务：$ADHOC_SERVICES_DIR（默认~/.local/share/adhoc-services）下 <名称>.scm 即 shepherd 原生服务定义，有定义就交给 shepherd，没有就什么都不发生，不留永久故障态。shepherd 启动与配置重载（herd load root）时跑一次 reload；安装用 adhoc-services enable <名称> < <定义>。
    (simple-service 'adhoc-services home-shepherd-service-type
                    (list (shepherd-service (provision (list 'adhoc-services))
@@ -82,44 +58,6 @@
                                                      "/home/brokenshine/.local/state/shepherd/adhoc-services.log"))
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #t)
-                                           (respawn? #t))))
-   ;; 持有 /dev/cpu_dma_latency 并写入 0，强制 CPU 保持浅层 C-state 以消除唤醒抖动。默认不自启，由 ac-cpu-dma-policy 每 5 秒轮询/sys/class/power_supply 按外接电源启停（root 侧 udev 与 tuned 操不到用户 shepherd，只能轮询 sysfs）；也可 herd start/stop cpu-dma-latency。
-   (simple-service 'cpu-dma-latency-service home-shepherd-service-type
-                   (list (shepherd-service (provision (list 'cpu-dma-latency))
-                                           (requirement '())
-                                           (documentation
-                                            "Hold /dev/cpu_dma_latency=0 to keep C-states shallow.")
-                                           (start #~(make-forkexec-constructor
-                                                     (list #$@(list (file-append
-                                                                     guile-3.0
-                                                                     "/bin/guile")
-                                                               "--no-auto-compile"
-                                                               (local-file
-                                                                "../../files/scripts/cpu-dma-latency")))
-                                                     #:log-file
-                                                     "/home/brokenshine/.local/state/shepherd/cpu-dma-latency.log"))
-                                           (stop #~(make-kill-destructor))
-                                           (auto-start? #f)
-                                           (one-shot? #f)
-                                           (respawn? #f))
-                         (shepherd-service (provision (list 'ac-cpu-dma-policy))
-                                           (requirement '())
-                                           (documentation
-                                            "Start cpu-dma-latency while external power is connected.")
-                                           (start #~(make-forkexec-constructor
-                                                     (list #$@(list (file-append
-                                                                     guile-3.0
-                                                                     "/bin/guile")
-                                                               "--no-auto-compile"
-                                                               (local-file
-                                                                "../../files/scripts/ac-cpu-dma-policy")
-                                                               (file-append
-                                                                shepherd
-                                                                "/bin/herd")))
-                                                     #:log-file
-                                                     "/home/brokenshine/.local/state/shepherd/ac-cpu-dma-policy.log"))
-                                           (stop #~(make-kill-destructor))
-                                           (one-shot? #f)
                                            (respawn? #t))))
    ;; elogind 的电源键与合盖 lock 动作只发 login1 的 Session.Lock 信号，不拉起锁屏程序，nosdshell 自己也不订阅，硬件按键因此无人响应。本脚本用gdbus monitor 订阅 Session.Lock() 与 Manager.PrepareForSleep(true)，唤醒的 false 不匹配；命中后调 nosdshell ipc call lockScreen lock。两个命令按名查找，退出后由 Shepherd respawn 重试。
    (simple-service 'logind-lock-bridge-service home-shepherd-service-type
@@ -226,12 +164,7 @@
                                                                             "tree-sitter-javascript"
 
                                                                             ;; 命令行工具
-                                                                            "aspell"
-                                                                            "aspell-dict-en"
-                                                                            "direnv"
                                                                             "git"
-                                                                            "ripgrep"
-                                                                            "sqlite"
 
                                                                             ;; IDE 补全与导航
                                                                             "emacs-vertico"

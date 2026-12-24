@@ -3,13 +3,13 @@
 
 # Flatpak 应用清单
 
-`apps.list` 记录本机全部用户级 flatpak 应用，`21` 个，全部来自 `flathub`。新机按清单逐条安装即可复刻应用层。本目录不参与部署：未被 `home-files-service-type` 登记，也不含 `$$bin/foo$$` 占位符，它是清单与说明的存档位。
+`apps.list` 记录本机全部用户级 flatpak 应用，`21` 个，全部来自 `flathub`（上海交大镜像）。新机按清单逐条安装即可复刻应用层。本目录不参与部署：未被 `home-files-service-type` 登记，也不含 `$$bin/foo$$` 占位符，它是清单与说明的存档位。
 
 系统侧的 flatpak 本体由 `packages/system.scm` 提供（`flatpak`、`flatpak-xdg-utils`），本目录只管应用层。
 
 ## 清单范围
 
-- 只列应用（`flatpak list --app`），不列 runtime 与扩展。本机当前 `62` 条 runtime，安装应用时由 flatpak 按 metadata 里的 `runtime=` 自动解析下载，手写进清单只会带来版本漂移。
+- 只列应用（`flatpak list --app`），不列 runtime 与扩展。本机当前 `61` 条 runtime，安装应用时由 flatpak 按 metadata 里的 `runtime=` 自动解析下载，手写进清单只会带来版本漂移。
 - 只列 app id，不写版本、分支与 remote，默认走 `flathub` 的主分支。
 - 分组（通讯 / 办公 / 创作 / 开发 / 游戏 / 系统工具）只决定行的位置与 diff 范围，不参与安装。分类按应用的主要用途，不追求唯一正确。
 - `~/.local/share/flatpak/overrides/` 里的手工权限改写不属于清单内容，见下文 §overrides。
@@ -39,7 +39,7 @@ grep -vE '^(#|$)' files/flatpak/apps.list | xargs flatpak install --user -y flat
 
 ## 更新
 
-应用层更新由 `config.org` 的 `flatpak-user-update` 定时器负责：每周六 18:00 触发，仅在接通外接电源时执行 `flatpak update --user -y`。21 个应用都是 user 安装，这条定时器覆盖全部，不需要额外的 system 级定时器。
+应用层更新由 `lib/home/services.scm` 的 `auto-update` 定时器（`flatpak-user-update`）负责：每周六 18:00 触发，仅在接通外接电源时执行 `flatpak update --user -y`。21 个应用都是 user 安装，这条定时器覆盖全部，不需要额外的 system 级定时器。
 
 清单不参与更新。应用增删后手工改 `apps.list` 并提交，否则新机会漏装或多装。
 

@@ -1,8 +1,8 @@
 # Flatpak 用户级应用清单：新机复刻用，只列应用，不含 runtime。
 #
 # 来源：本机 flatpak list --app --columns=application,origin,installation 的输出，
-#       21 个应用全部装在 user 安装（~/.local/share/flatpak），来源 remote 均为 flathub。
-# 更新：应用层由 config.org 的 flatpak-user-update 定时器维护（每周六 18:00，接通外接电源
+#       21 个应用全部装在 user 安装（~/.local/share/flatpak），来源 remote 均为 flathub（上海交大镜像）。
+# 更新：应用层由 lib/home/services.scm 的 auto-update 定时器（flatpak-user-update）维护（每周六 18:00，接通外接电源
 #       时执行 flatpak update --user -y）；本清单不参与更新，只在应用增删后手工同步。
 # 新增行须写 app id（flatpak list 第一列），注释以 # 开头，空行忽略。
 #

@@ -2,7 +2,6 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/home/environment.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
 (use-modules (gnu home services)
              (gnu system shadow)
@@ -31,7 +30,6 @@
                                   ("BROWSER" . "zen")
                                   ("EDITOR" . "emacsclient")
                                   ("FREERDP_ASKPASS" . "1")
-                                  ("GUIX_PROFILE" . "$HOME/.guix-profile")
                                   ("GUIX_SANDBOX_HOME" . "$XDG_DATA_HOME/Sandbox")
                                   ("LIBVIRT_DEFAULT_URI" . "qemu:///system")
                                   ("QS_ICON_THEME" . "Papirus-Dark")

@@ -34,6 +34,7 @@
         [else #f]))
 
 (define %lock (make-mutex))
+(define %log-lock (make-mutex))
 (define %last-dir "")
 (define %last-time 0)
 (define %last-norm #f)
@@ -43,9 +44,13 @@
     (+ (* (car t) 1000000) (if (pair? rest) (car rest) rest))))
 
 (define (logline tag fmt . args)
-  (format #t "[~a ~a] ~?\n"
-          (strftime "%H:%M:%S" (localtime (car (gettimeofday)))) tag fmt args)
-  (force-output))
+  (dynamic-wind
+    (lambda () (lock-mutex %log-lock))
+    (lambda ()
+      (format #t "[~a ~a] ~?\n"
+              (strftime "%H:%M:%S" (localtime (car (gettimeofday)))) tag fmt args)
+      (force-output))
+    (lambda () (unlock-mutex %log-lock))))
 
 (define (clip-read . args)
   (let* ([p (apply open-pipe* OPEN_READ "timeout" "10" args)]

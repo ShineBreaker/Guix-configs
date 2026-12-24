@@ -2,12 +2,13 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;;
 ;; SPDX-License-Identifier: MIT
-;; lib/home/desktop.scm（由 docs/migration/split 从 tangle 产物逐字节切出）
 
-(use-modules (gnu home services desktop)
+(use-modules (gnu home services)
+             (gnu home services desktop)
              (gnu home services shepherd)
              (gnu home services sound)
              (gnu home services syncthing)
+             (gnu packages base)
              (gnu packages fcitx5)
              (gnu packages freedesktop)
              (gnu packages glib)
@@ -42,7 +43,8 @@
                                            (voice? #f)
                                            (clipboard? #t)))
 
-        (service home-nosdshell-service-type)
+        (service home-nosdshell-service-type
+                 (home-nosdshell-configuration (auto-start? #f)))
 
         (service home-network-manager-applet-service-type)
 
@@ -50,12 +52,21 @@
 
         (service home-pipewire-service-type)
 
-        (service home-sunshine-service-type)
+        (service home-sunshine-service-type
+                 (home-sunshine-configuration (auto-start? #f)))
 
         (service home-syncthing-service-type)
+        ;; 用 ~/.local/share 同名文件遮住 oo7 包在 home profile 的 D-Bus 自动激活入口，避免与 Shepherd 的 oo7-daemon 抢 org.freedesktop.secrets
+        (simple-service 'oo7-dbus-activation-mask home-xdg-data-files-service-type
+                        (list `("dbus-1/services/org.freedesktop.secrets.service"
+                                ,(mixed-text-file
+                                  "org.freedesktop.secrets.service"
+                                  "[D-BUS Service]\nName=org.freedesktop.secrets\nExec="
+                                  (file-append coreutils-minimal "/bin/false")
+                                  "\n"))))
         (simple-service 'essential-desktop-services home-shepherd-service-type
                         (list
-                         ;; 启动脚本 fork oo7-daemon --login 并从 secrets 取密码经 stdin 喂入，常驻监督并在其退出时随 Shepherd respawn 重启
+                         ;; 启动脚本从 secrets 取密码经 stdin 喂入并直接 exec oo7-daemon --replace [--login]，异常退出由 Shepherd respawn 重启
                          (shepherd-service (provision (list 'oo7-daemon))
                                                (requirement '(dbus graphical-session))
                                                (documentation
@@ -64,8 +75,7 @@
                                                            (list #$(file-append guile-3.0 "/bin/guile")
                                                                  "--no-auto-compile"
                                                                  #$(local-file "../../files/scripts/oo7-daemon-start")
-                                                                 #$(file-append oo7 "/libexec/oo7-daemon")
-                                                                 #$(file-append dbus "/bin/dbus-send"))
+                                                                 #$(file-append oo7 "/libexec/oo7-daemon"))
                                                            #:environment-variables
                                                            (environ)
                                                            #:log-file
