@@ -104,8 +104,8 @@
   (append %machine-pin-configs %machine-trim-configs))
 
 ;; 本机补丁
-;; 放行 TYPEC 供电下的两档性能模式；换机时本列表置空即可。
+;; 不依赖 EC 的供电类型探测，仅按 AC 是否存在放行两档性能模式；换机时本列表置空即可。
 (define %machine-patches
-  ;; 上游 bitland-mifs-wmi 仅在 EC 报 AC_CIRCULARHOLE 时放行两档性能模式，TM2309 只能 USB-C 供电恒报 AC_TYPEC(1)，补丁一并接受 TYPEC，电池检查不动
+  ;; 上游 bitland-mifs-wmi 只接受 EC 报 AC_CIRCULARHOLE 的机器，TM2309 的 EC 未实现该探测、返回值非法导致两档性能模式永久不可用；补丁删掉供电类型探测，仅以 AC 存在为闸门（电池下仍不可用）
   (list (local-file (string-append (dirname (current-filename))
                      "/patches/0001-platform-x86-bitland-mifs-wmi-allow-USB-C-supply.patch"))))
