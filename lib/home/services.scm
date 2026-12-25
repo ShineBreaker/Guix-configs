@@ -15,11 +15,11 @@
              (jeans home services telemetry)
              (jeans packages agent)
              (jeans packages emacs-xyz)
-             (gnu packages)
-             (rosenthal home services emacs))
+             (jeans home services emacs-xyz)
+             (gnu packages))
 
 ;; 工具服务
-;; WinApps 看门狗、定时备份与 Emacs daemon 等 Home 工具类 Shepherd 服务。
+;; WinApps 看门狗、定时备份与 Neomacs daemon 等 Home 工具类 Shepherd 服务。
 (define %home-tool-services
   (list
    ;; WinApps 虚拟机冻结看门狗：探测 guest 死活，冻结时注入 NMI 触发转储，无效则 system_reset。
@@ -32,9 +32,9 @@
                                                      (list #$@(list (file-append
                                                                      guile-3.0
                                                                      "/bin/guile")
-                                                               "--no-auto-compile"
-                                                               (local-file
-                                                                "../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog")))
+                                                                    "--no-auto-compile"
+                                                                    (local-file
+                                                                     "../../dotfiles/immutable/utilities/.local/bin/winapps-watchdog")))
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/winapps-watchdog.log"))
                                            (stop #~(make-kill-destructor))
@@ -50,10 +50,10 @@
                                                      (list #$@(list (file-append
                                                                      guile-3.0
                                                                      "/bin/guile")
-                                                               "--no-auto-compile"
-                                                               (local-file
-                                                                "../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
-                                                               "reload"))
+                                                                    "--no-auto-compile"
+                                                                    (local-file
+                                                                     "../../dotfiles/mutable/tools/adhoc-services/.local/bin/adhoc-services")
+                                                                    "reload"))
                                                      #:log-file
                                                      "/home/brokenshine/.local/state/shepherd/adhoc-services.log"))
                                            (stop #~(make-kill-destructor))
@@ -66,15 +66,15 @@
                                            (documentation
                                             "Bridge logind Lock/PrepareForSleep signals to nosdshell lock.")
                                            (start (session-start #~(make-forkexec-constructor
-                                                       (list #$@(list (file-append
-                                                                       guile-3.0
-                                                                       "/bin/guile")
-                                                                 "--no-auto-compile"
-                                                                 (local-file
-                                                                  "../../files/scripts/logind-lock-bridge.scm")))
-                                                       #:environment-variables (environ)
-                                                       #:log-file
-                                                       "/home/brokenshine/.local/state/shepherd/logind-lock-bridge.log")))
+                                                                    (list #$@(list (file-append
+                                                                                    guile-3.0
+                                                                                    "/bin/guile")
+                                                                                   "--no-auto-compile"
+                                                                                   (local-file
+                                                                                    "../../files/scripts/logind-lock-bridge.scm")))
+                                                                    #:environment-variables (environ)
+                                                                    #:log-file
+                                                                    "/home/brokenshine/.local/state/shepherd/logind-lock-bridge.log")))
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #f)
                                            (respawn? #t))))
@@ -86,11 +86,11 @@
                                                            #:minutes '(0))
                                          #~(#$(file-append guile-3.0
                                                            "/bin/guile")
-                                            "--no-auto-compile"
-                                            #$(local-file
-                                               "../../files/scripts/flatpak-user-update")
-                                            #$(file-append flatpak
-                                                           "/bin/flatpak"))
+                                              "--no-auto-compile"
+                                              #$(local-file
+                                                 "../../files/scripts/flatpak-user-update")
+                                              #$(file-append flatpak
+                                                             "/bin/flatpak"))
                                          #:requirement '(dbus))))
    ;; 每日 22:00 为 ~/Documents/Org 生成 Git 提交，配了远程时再推送一份异地副本。无改动时静默跳过，失败只写 ~/.cache/kb-backup.log告警，退出码恒为 0。
    (simple-service 'kb-backup home-shepherd-service-type
@@ -99,108 +99,123 @@
                                                            #:minutes '(0))
                                          #~(#$(file-append guile-3.0
                                                            "/bin/guile")
-                                            "--no-auto-compile"
-                                            #$(local-file
-                                               "../../files/scripts/kb-backup")
-                                            #$(file-append git "/bin/git")))))
-   ;; Emacs daemon：--fg-daemon 常驻，插件与辅助 CLI 收进 home-emacs profile；图形 frame 由客户端环境提供，daemon 只需 D-Bus。
-   (service home-emacs-service-type
-            (home-emacs-configuration (emacs emacs-next-pgtk)
-                                      (shepherd-requirement '(dbus))
-                                      (packages (specifications->manifest '("emacs-expreg"
-                                                                            "emacs-dashboard"
-                                                                            "emacs-nerd-icons"
-                                                                            "emacs-minibuffer-line"
-                                                                            "emacs-indent-bars"
-                                                                            "emacs-goto-chg"
-                                                                            "emacs-nov"
-                                                                            "emacs-multiple-cursors"
-                                                                            "emacs-expand-region"
-                                                                            "emacs-vundo"
-                                                                            "emacs-idle-highlight"
-                                                                            "emacs-tempel"
-                                                                            "emacs-geiser"
-                                                                            "emacs-arei"
-                                                                            "emacs-magit"
-                                                                            "emacs-magit-fast"
-                                                                            "emacs-diff-hl"
-                                                                            "emacs-forge"
-                                                                            "emacs-org-appear"
-                                                                            "emacs-org-modern"
-                                                                            "emacs-org-modern-indent"
-                                                                            "emacs-olivetti"
-                                                                            "emacs-org-roam"
-                                                                            "emacs-emacsql"
-                                                                            "emacs-markdown-mode"
-                                                                            "emacs-apheleia"
-                                                                            "emacs-dape"
-                                                                            "emacs-envrc"
-                                                                            "emacs-rainbow-delimiters"
-                                                                            "emacs-fish-mode"
-                                                                            "emacs-gdscript-mode"
-                                                                            "emacs-kdl-mode"
-                                                                            "emacs-nix-mode"
-                                                                            "emacs-pdf-tools"
-                                                                            "emacs-zig-mode"
-                                                                            "emacs-jupyter"
-                                                                            "emacs-agent-shell"
-                                                                            "emacs-dsh"
-                                                                            "emacs-guix"
-                                                                            "emacs-ghostel"
-                                                                            "emacs-agenote"
-                                                                            "emacs-superchat"
+                                              "--no-auto-compile"
+                                              #$(local-file
+                                                 "../../files/scripts/kb-backup")
+                                              #$(file-append git "/bin/git")))))
+   ;; Neomacs daemon：--fg-daemon 常驻，插件与辅助 CLI 收进 home-neomacs profile；图形 frame 由客户端环境提供，daemon 须等到图形会话。
+   (service home-neomacs-service-type
+            (home-neomacs-configuration (neomacs neomacs-bin)
+                                        (shepherd-requirement '(dbus graphical-session))
+                                        (packages (specifications->manifest '("emacs-expreg"
+                                                                              "emacs-dashboard"
+                                                                              "emacs-nerd-icons"
+                                                                              "emacs-minibuffer-line"
+                                                                              "emacs-indent-bars"
+                                                                              "emacs-goto-chg"
+                                                                              "emacs-nov"
+                                                                              "emacs-multiple-cursors"
+                                                                              "emacs-expand-region"
+                                                                              "emacs-vundo"
+                                                                              "emacs-idle-highlight"
+                                                                              "emacs-tempel"
+                                                                              "emacs-geiser"
+                                                                              "emacs-arei"
+                                                                              "emacs-magit"
+                                                                              "emacs-magit-fast"
+                                                                              "emacs-diff-hl"
+                                                                              "emacs-forge"
+                                                                              "emacs-org-appear"
+                                                                              "emacs-org-modern"
+                                                                              "emacs-org-modern-indent"
+                                                                              "emacs-olivetti"
+                                                                              "emacs-org-roam"
+                                                                              "emacs-emacsql"
+                                                                              "emacs-markdown-mode"
+                                                                              "emacs-apheleia"
+                                                                              "emacs-dape"
+                                                                              "emacs-envrc"
+                                                                              "emacs-rainbow-delimiters"
+                                                                              "emacs-fish-mode"
+                                                                              "emacs-gdscript-mode"
+                                                                              "emacs-kdl-mode"
+                                                                              "emacs-nix-mode"
+                                                                              "emacs-pdf-tools"
+                                                                              "emacs-zig-mode"
+                                                                              "emacs-jupyter"
+                                                                              "emacs-agent-shell"
+                                                                              "emacs-dsh"
+                                                                              "emacs-guix"
+                                                                              "emacs-ghostel"
+                                                                              "emacs-agenote"
+                                                                              "emacs-superchat"
 
-                                                                            ;; Tree-sitter
-                                                                            "tree-sitter"
-                                                                            "tree-sitter-c"
-                                                                            "tree-sitter-cpp"
-                                                                            "tree-sitter-go"
-                                                                            "tree-sitter-html"
-                                                                            "tree-sitter-java"
-                                                                            "tree-sitter-json"
-                                                                            "tree-sitter-python"
-                                                                            "tree-sitter-rust"
-                                                                            "tree-sitter-typescript"
-                                                                            "tree-sitter-javascript"
+                                                                              ;; Tree-sitter
+                                                                              "tree-sitter"
+                                                                              "tree-sitter-c"
+                                                                              "tree-sitter-cpp"
+                                                                              "tree-sitter-go"
+                                                                              "tree-sitter-html"
+                                                                              "tree-sitter-java"
+                                                                              "tree-sitter-json"
+                                                                              "tree-sitter-python"
+                                                                              "tree-sitter-rust"
+                                                                              "tree-sitter-typescript"
+                                                                              "tree-sitter-javascript"
 
-                                                                            ;; 命令行工具
-                                                                            "git"
+                                                                              ;; 命令行工具
+                                                                              "git"
 
-                                                                            ;; IDE 补全与导航
-                                                                            "emacs-vertico"
-                                                                            "emacs-orderless"
-                                                                            "emacs-marginalia"
-                                                                            "emacs-consult"
-                                                                            "emacs-embark"
-                                                                            "emacs-corfu"
-                                                                            "emacs-cape"
-                                                                            "emacs-kind-icon"
-                                                                            "emacs-eldoc-box"
-                                                                            "emacs-treemacs"
-                                                                            "emacs-treemacs-nerd-icons"
-                                                                            "emacs-colorful-mode")))))
+                                                                              ;; IDE 补全与导航
+                                                                              "emacs-vertico"
+                                                                              "emacs-orderless"
+                                                                              "emacs-marginalia"
+                                                                              "emacs-consult"
+                                                                              "emacs-embark"
+                                                                              "emacs-corfu"
+                                                                              "emacs-cape"
+                                                                              "emacs-kind-icon"
+                                                                              "emacs-eldoc-box"
+                                                                              "emacs-treemacs"
+                                                                              "emacs-treemacs-nerd-icons"
+                                                                              "emacs-colorful-mode")))))
    ;; DeepSeek Harness Web 服务：作为普通用户服务启动 dsh web（127.0.0.1:3080，信任尾网主机名），异常退出由 Shepherd 重启。
    (simple-service 'dsh-web-service home-shepherd-service-type
                    (list (shepherd-service (provision (list 'dsh-web))
-                                           (requirement '(dbus))
+                                           (requirement '(dbus graphical-session))
                                            (documentation
                                             "DeepSeek Harness Web server on 127.0.0.1:3080.")
                                            (start (session-start #~(make-forkexec-constructor
-                                                       (list #$(file-append deepseek-harness-bin "/bin/dsh")
-                                                             "web" "--no-open" "--port" "3080"
-                                                             "--trusted-host" "brokenshine-laptop.tail3889e8.ts.net")
-                                                       #:environment-variables
-                                                       (append (environ)
-                                                               (list "DSH_TELEMETRY_DISABLED=1"))
-                                                       #:log-file
-                                                       "/home/brokenshine/.local/state/dsh/web.log")))
+                                                                    (list #$(file-append deepseek-harness-bin "/bin/dsh")
+                                                                          "web" "--no-open" "--port" "3080"
+                                                                          "--trusted-host" "brokenshine-laptop.tail3889e8.ts.net")
+                                                                    #:environment-variables
+                                                                    (append (environ)
+                                                                            (list "DSH_TELEMETRY_DISABLED=1"))
+                                                                    #:log-file
+                                                                    "/home/brokenshine/.local/state/dsh/web.log")))
+                                           (stop #~(make-kill-destructor))
+                                           (one-shot? #f)
+                                           (respawn? #t))))
+   ;; dsh-glance
+   (simple-service 'dsh-glance-service home-shepherd-service-type
+                   (list (shepherd-service (provision (list 'dsh-glance))
+                                           (requirement '(dsh-web))
+                                           (documentation
+                                            "autostart dsh-glance")
+                                           (start (session-start #~(make-forkexec-constructor
+                                                                    (list #$(file-append dsh-glance "/bin/dsh-glance"))
+                                                                    #:environment-variables
+                                                                    (append (environ))
+                                                                    #:log-file
+                                                                    "/home/brokenshine/.local/state/dsh/glance.log")))
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #f)
                                            (respawn? #t))))
    ;; layerfs 的 docker 机器经 docker 别名与 podman 兼容套接字访问 Engine。
    (simple-service 'podman-api-socket home-shepherd-service-type
                    (list (shepherd-service (provision (list 'podman-api-socket))
-                                           (requirement '())
+                                           (requirement '(dbus graphical-session))
                                            (documentation
                                             "Podman Docker-compatible API socket at $XDG_RUNTIME_DIR/podman/podman.sock.")
                                            (start #~(make-forkexec-constructor
@@ -212,4 +227,3 @@
                                            (one-shot? #f)
                                            (respawn? #t))))
    (service home-telemetry-service-type)))
-
