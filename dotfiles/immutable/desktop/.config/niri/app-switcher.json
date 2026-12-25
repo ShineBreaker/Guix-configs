@@ -1,7 +1,7 @@
 {
   "apps": {
-    "emacs": {
-      "match_app_ids": ["emacs", "org.gnu.emacs"]
+    "neomacs": {
+      "match_app_ids": ["neomacs"]
     },
     "telegram": {
       "match_app_ids": ["telegram-desktop", "org.telegram.desktop"]
@@ -9,6 +9,5 @@
     "obs": {
       "match_app_ids": ["obs", "com.obsproject.Studio"]
     }
-  },
-  "exclude_titles": ["emacsapp"]
+  }
 }

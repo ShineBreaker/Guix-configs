@@ -28,7 +28,7 @@
                                   ("JAVA_HOME" . "$HOME/.guix-home/profile")
                                   ("ANDROID_HOME" . "$HOME/Programs/Android/SDK")
                                   ("BROWSER" . "zen")
-                                  ("EDITOR" . "emacsclient")
+                                  ("EDITOR" . "neomacsclient")
                                   ("FREERDP_ASKPASS" . "1")
                                   ("GUIX_SANDBOX_HOME" . "$XDG_DATA_HOME/Sandbox")
                                   ("LIBVIRT_DEFAULT_URI" . "qemu:///system")
@@ -99,4 +99,3 @@
                                                        "$XDG_DATA_HOME/flatpak/exports/share:"
                                                        "/var/lib/flatpak/exports/share:"
                                                        "$XDG_DATA_DIRS")))))))
-

@@ -177,7 +177,7 @@
                  (earlyoom-configuration (prefer-regexp
                                           "(zen|firefox|chrom|Web Content|WebExtensions|Isolated|qq|wechat|electron)")
                                          (avoid-regexp
-                                          "(shepherd|niri|quickshell|nosd-helpers|pipewire|wireplumber|emacs|dbus|Xwayland|greetd|kdeconnect|earlyoom|guix-daemon|cc1|make|^ld|zstd)")
+                                          "(shepherd|niri|quickshell|nosd-helpers|pipewire|wireplumber|neomacs|emacs|dbus|Xwayland|greetd|kdeconnect|earlyoom|guix-daemon|cc1|make|^ld|zstd)")
                                          (run-with-higher-priority? #t)))
         (simple-service 'fingerprint-udev udev-service-type
                         (list libfprint-next))

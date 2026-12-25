@@ -66,7 +66,7 @@
                                  "audio/x-m4a"
                                  "audio/x-mpegurl"
                                  "application/vnd.apple.mpegurl")
-                                ("emacsclient.desktop" "text/plain"
+                                ("neomacs.desktop" "text/plain"
                                  "text/org"
                                  "text/markdown"
                                  "text/javascript"
@@ -101,7 +101,7 @@
                                  "x-scheme-handler/org-protocol")
                                 ("org.keepassxc.KeePassXC.desktop"
                                  "application/x-keepass2")
-                                ("xarchiver.desktop" "application/zip"
+                                ("peazip.desktop" "application/zip"
                                  "application/x-tar"
                                  "application/gzip"
                                  "application/x-compressed-tar"
@@ -114,7 +114,7 @@
                                  "application/x-7z-compressed"
                                  "application/vnd.rar"
                                  "application/x-java-archive")
-                                ("emacsclient-mail.desktop"
+                                ("neomacs-mail.desktop"
                                  "x-scheme-handler/mailto")
                                 ("org.telegram.desktop.desktop"
                                  "x-scheme-handler/tg"
@@ -132,8 +132,6 @@
                                  "application/x-osu-beatmap-archive"
                                  "application/x-osu-skin-archive"
                                  "application/x-osu-replay")
-                                ("godot.desktop" "application/x-godot-project"
-                                 "application/x-godot-scene")
                                 ("starecho-handler.desktop"
                                  "x-scheme-handler/starecho.xutryeditor")
                                 ("zcode.desktop" "x-scheme-handler/zcode")))))
@@ -150,4 +148,8 @@
                                                                     "="
                                                                     (cdr pair)
                                                                     "\n"))
-                                                   defaults)))))))))
+                                                   defaults))))
+                                (list
+                                 ".local/share/applications/neomacs-mail.desktop"
+                                 (plain-file "neomacs-mail.desktop"
+                                             "[Desktop Entry]\nType=Application\nName=Neomacs (Mail)\nComment=Compose mail in Neomacs\nExec=neomacsclient --alternate-editor= --eval \"(message-mailto (pop server-eval-args-left))\" %u\nIcon=neomacs\nNoDisplay=true\nTerminal=false\nCategories=Network;Email;\nMimeType=x-scheme-handler/mailto;\n")))))))
