@@ -91,4 +91,5 @@
                                                             "podman:docker"
                                                             "android-platform-tools-bin"
                                                             "minimax-code-bin"
-                                                            "gdb")))
+                                                            "gdb"
+                                                            "alma-bin")))

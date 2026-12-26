@@ -22,5 +22,4 @@
                               "starship"
                               "tree"
                               "zoxide"
-                              "herdr-app-bin"
                               "herdr-core-bin")))
