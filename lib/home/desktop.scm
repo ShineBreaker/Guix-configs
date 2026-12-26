@@ -139,7 +139,7 @@
                                                (documentation
                                                 "nosdshell Settings portal 后端（nosd-helpers portal run）。")
                                                (start (session-start #~(make-forkexec-constructor
-                                                           (list #$(file-append nosd-helpers "/bin/nosd-helpers")
+                                                           (list #$(file-append nosdshell "/bin/nosd-helpers")
                                                                  "portal" "run")
                                                            #:environment-variables
                                                            (environ)

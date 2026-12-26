@@ -23,7 +23,6 @@
                               "kvantum"
                               "kvantum-qt5"
                               "niricapture"
-                              "nosd-helpers"
                               "oo7"
                               "papirus-icon-theme"
                               "peazip-bin"
