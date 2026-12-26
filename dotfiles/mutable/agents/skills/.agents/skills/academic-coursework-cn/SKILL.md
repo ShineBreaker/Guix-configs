@@ -36,15 +36,7 @@ description: |
 - 方案/作业要求里通常有"两个选题任选其一"或"两个主题都写"
 - **必须 clarify**：用户选哪个？两个都做？
 - 字数要求常常是区间（如 1500-5000 字），目标定位区间中段最稳
-- 中文字数核验方法：
-
-```python
-import re
-text = open("/tmp/report.md").read()
-clean = re.sub(r"\s+", "", text)
-zh = sum(1 for c in clean if '\u4e00' <= c <= '\u9fff')
-print(f"中文字数: {zh}")  # 这是学校通常核的"字数"
-```
+- 中文字数核验：`python3 scripts/check_word_count.py <file.md> [章节...]`（细则见 `references/word-count-verification.md`）
 
 注意：**汉字数 ≠ 总字符数**。引号、标点、英文字母都算字符但不算"字"。
 方案里写"5000 字"一般指汉字数。
@@ -68,13 +60,13 @@ print(f"中文字数: {zh}")  # 这是学校通常核的"字数"
 - 一般性的活动设计（如"开展文献综述 + 远程访谈 + 实地走访"）
 - "以线上为主、线下为辅"这种调研方式（避免造假数据的常见做法）
 
-**没有一手数据时的正路：二手分析型定位**（2026-09 实战验证）：
+**没有一手数据时的正路：二手分析型定位**：
 
 用户来不及发问卷时，不要编造本校数据，把报告重定位为**基于权威公开调查数据的
 二手分析型调查报告**：
 
 - 分析对象改为权威机构已发布的大样本调查（政府部门/央媒调研/行业研究院/学术
-  期刊），全部编号引用、注明样本量与口径
+  期刊），全部编号引用，注明样本量与口径
 - 「调查方法」一节如实写成文献调查/二手数据分析，并说明选择理由（权威样本量
   远超课程调查可达水平、时间经费约束下的最优真实性）
 - 小组已设计的问卷放**附录**，定位为"后续一手抽样调查方案"，与全国数据形成互证
@@ -82,7 +74,7 @@ print(f"中文字数: {zh}")  # 这是学校通常核的"字数"
 
 **主动声明边界**：在产出前，向用户明确：
 > "如果这些数字/姓名/单位不是真实发生的，建议你在小组内对一下口径，
-> 或者把它们弱化。我现在的版本是基于源材料做的合理化表达。"
+> 或者把它们弱化。这版是基于源材料做的合理化表达。"
 
 ### 4. pandoc 渲染中文 docx
 
@@ -111,6 +103,7 @@ pandoc input.md -o output.docx \
 - 用户要求「符合国内大学论文排版规范」（黑体标题/宋体正文/首行缩进2字符/标题黑色）
   时：pandoc 生成骨架后**必须 python-docx 后处理**——pandoc 的 Heading 样式默认
   **蓝色**，国内规范要求黑色。完整管线见 `references/cn-thesis-docx-styling.md`
+- 完整配置范例见 `references/pandoc-cjk.md`
 
 ### 5. 占位符策略（避免编造真实信息）
 
@@ -119,7 +112,7 @@ pandoc input.md -o output.docx \
 ```
 [待填：XXX]
 [待填：组长姓名]
-[待填：2026-XX-XX]
+[待填：日期]
 [待填：XX 分]
 ```
 
@@ -163,167 +156,22 @@ print(f"待填项共 {len(ph)} 处")
 
 **用户原话**：*"你写的文档与附件一中的格式完全不一样！修复相关格式，需要让其保持一致"*
 
-中国高校下发的 `.docx` 模板（"附件 1""实践记录册""课程手册"等）几乎都有一个反直觉的特征：
-**模板不使用 Word 的标题样式（Heading 1/2/3），而是用 Normal 样式 + 直接设字号/粗体/对齐来"伪分级"**。
-这是国内 Office 模板的常见做法（继承自 WPS + 早期 Word 的字体回退策略）。
+中国高校下发的 `.docx` 模板（"附件 1""实践记录册""课程手册"等）通常：
+**不使用 Word 的标题样式（Heading 1/2/3），而是用 Normal 样式 + 直接设字号/粗体/对齐来"伪分级"**。
 
-如果你直接 `pandoc input.md -o output.docx`（用 Markdown 的 `#`/`##` 自动生成 Heading 1/2/3），
-会得到一份**目录结构正确但视觉完全不同**的文档——用户一眼看出来"格式不对"。
+直接 `pandoc input.md -o output.docx`（用 Markdown 的 `#`/`##` 生成 Heading 1/2/3）会得到**目录结构正确但视觉完全不同**的文档。
 
-### 复刻范式（实测有效）
+处理方式：
 
-**第一步：用 python-docx 直接读取模板，提取格式特征**
+1. 用 python-docx 直接读模板，提取每段字号/粗体/对齐与表格行列，再逐段复刻；不要用 pandoc 的 Heading 样式。
+2. 表格手动加 `<w:tblBorders>` 全边框；不生成 TOC。
+3. 写完跑逐段对照的 sig() 核验脚本。
 
-```python
-import docx
-doc = docx.Document("/path/to/附件1.docx")
-for p in doc.paragraphs:
-    text = p.text.strip()
-    if not text: continue
-    # 取首个 run 的字号/粗体
-    run0 = p.runs[0] if p.runs else None
-    sz = run0.font.size.pt if run0 and run0.font.size else None
-    bold = run0.font.bold if run0 else False
-    align = {0:'L', 1:'C', 2:'R', None:'-'}.get(p.paragraph_format.alignment, '?')
-    print(f"sz={sz} 粗={bold} 对齐={align}  {text[:60]}")
-# 看表数与行列
-for t in doc.tables:
-    print(f"表: {len(t.rows)}行 × {len(t.columns)}列")
-```
+完整范式（骨架、字号特征表、验证脚本、何时用 pandoc vs python-docx）见 `references/template-format-mimicry.md`。
 
-**第二步：用 python-docx 逐段复刻**，绕开 pandoc：
+## 课堂汇报 PPT：讲稿节拍同步
 
-```python
-from docx import Document
-from docx.shared import Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml.ns import qn
-from docx.oxml import OxmlElement
-
-def set_run_font(run, size_pt, bold, east='宋体', ascii_='Times New Roman'):
-    run.font.name = ascii_
-    run.font.size = Pt(size_pt)
-    run.font.bold = bold
-    rPr = run._element.get_or_add_rPr()
-    rFonts = OxmlElement('w:rFonts')
-    rFonts.set(qn('w:ascii'), ascii_)
-    rFonts.set(qn('w:hAnsi'), ascii_)
-    rFonts.set(qn('w:eastAsia'), east)
-    rFonts.set(qn('w:cs'), ascii_)
-    rPr.append(rFonts)
-
-def add_para(doc, text, size_pt, bold, align=None):
-    p = doc.add_paragraph()
-    if align is not None:
-        p.alignment = align
-    if text:
-        run = p.add_run(text)
-        set_run_font(run, size_pt, bold)
-    return p
-
-def add_table_borders(table):
-    tbl = table._tbl
-    tblPr = tbl.find(qn('w:tblPr'))
-    tblBorders = OxmlElement('w:tblBorders')
-    for edge in ('top','left','bottom','right','insideH','insideV'):
-        b = OxmlElement('w:' + edge)
-        b.set(qn('w:val'), 'single'); b.set(qn('w:sz'), '4')
-        b.set(qn('w:space'), '0'); b.set(qn('w:color'), '000000')
-        tblBorders.append(b)
-    tblPr.append(tblBorders)
-```
-
-### 附件 1 典型格式特征表（实测广西财经学院"形势与政策"模板）
-
-| 元素 | 字号 | 粗体 | 对齐 |
-|:---|:---:|:---:|:---:|
-| 封面主标题（两行） | 26pt | ✓ | 居中 |
-| 封面信息行（授课时间等） | 16pt | ✓ | 左对齐 |
-| 封面制表行（马克思主义学院制表） | 16pt | ✓ | 居中 |
-| 表标题（一、二、三） | 14pt | ✓ | 居中 |
-| "注意"提示 | 11pt | ✗ | 左对齐 |
-| 实践记录表标题（两行） | 12pt | ✓ | 左/居中 |
-| 实践记录表说明 | 12pt | ✗ | 左对齐 |
-| 报告大标题（XXX小组 XXX报告） | 14pt | ✓ | 居中 |
-| 报告章节标题（一、二、三、四） | 14pt | ✓ | 默认（不指定） |
-| 章节说明文字 + 问题/对策/启示标签 | 14pt | ✗ | 默认 |
-
-**关键点**：
-- **所有段落都用 Normal 样式**（不要 Heading）
-- **章节标题不指定对齐**（即用段落默认左对齐），不是居中
-- 表格需要手动加 `<w:tblBorders>` 全边框（附件 1 全部是 single 黑边框）
-- **不生成 TOC 目录**（附件 1 没有目录）
-
-### 复刻验证脚本
-
-写完跑一遍，对照模板逐段对比：
-
-```python
-def check(doc_path, ref_path):
-    new = docx.Document(doc_path)
-    ref = docx.Document(ref_path)
-    # 提取所有非空段落 (字号, 粗体, 对齐, 文本)
-    def sig(d):
-        return [(p.runs[0].font.size.pt if p.runs and p.runs[0].font.size else None,
-                 p.runs[0].font.bold if p.runs else False,
-                 {0:'L',1:'C',2:'R',None:'-'}.get(p.paragraph_format.alignment,'?'),
-                 p.text[:30]) for p in d.paragraphs if p.text.strip()]
-    new_s, ref_s = sig(new), sig(ref)
-    print(f"新文档 {len(new_s)} 段 vs 模板 {len(ref_s)} 段")
-    # 一一比对前 N 段格式
-    for i, (n, r) in enumerate(zip(new_s, ref_s)):
-        ok = n[:3] == r[:3]
-        if not ok:
-            print(f"  ✗ 段{i}: 新{n[:3]} vs 模板{r[:3]} | {r[3]}")
-```
-
-### 何时用 pandoc，何时用 python-docx
-
-| 场景 | 工具 |
-|:---|:---:|
-| 没有提供模板，用户要 Markdown 直接生成 docx | pandoc |
-| 用户给了附件 1/模板，要求"格式保持一致" | **python-docx** |
-| 用户给了文档但只要求"按这个写"，没要求格式 | pandoc |
-| 模板里大量表格 / 自定义边框 / 单元格合并 | python-docx |
-| 只是 Markdown 章节 + 简单表格 | pandoc |
-| 没有模板但要求国内论文规范排版 | pandoc + python-docx 后处理 |
-
-完整骨架见 `references/template-format-mimicry.md`。
-
-## 课堂汇报 PPT：讲稿节拍同步范式
-
-学校"汇报展示方案"常要求"每组 3-4 分钟""不可以超时"——汇报人最容易在中间段落超时。
-在 PPT 每页**右上角加时间戳提示**（⏱ 00:00–00:30），让汇报人抬头就能看到当前进度，
-能显著降低超时机率。
-
-```python
-# PptxBuilder 添加方法
-def add_page_header(slide, page_num, total, title, time_hint=None):
-    # 顶部细色条
-    add_rect(slide, 0, 0, SW, Inches(0.05), COLOR_PRIMARY)
-    # 左标题
-    add_text(slide, Inches(0.5), Inches(0.15), Inches(8), Inches(0.5),
-             title, size=14, bold=True, color=COLOR_PRIMARY)
-    # 右页码 + 时间提示
-    add_text(slide, Inches(10.5), Inches(0.15), Inches(2.5), Inches(0.4),
-             f"P{page_num} / {total}", size=11, color=COLOR_GRAY, align='right')
-    if time_hint:
-        add_text(slide, Inches(10.5), Inches(0.45), Inches(2.5), Inches(0.4),
-                 f"⏱ {time_hint}", size=10, color=COLOR_ACCENT, bold=True, align='right')
-```
-
-**页数与节拍对应表**（3 分 30 秒讲稿为例）：
-
-| 页码 | 内容 | 时间戳 | 讲稿段 |
-|:---:|:---|:---:|:---|
-| P2 | 实践方式（27/3/42 一图流） | ⏱ 00:00–00:30 | 开场 30 秒 |
-| P3 | 三问题（三栏卡片） | ⏱ 00:30–01:00 | 问题 30 秒 |
-| P4 | 三对策（三栏卡片） | ⏱ 01:00–02:00 | 对策 60 秒（重点） |
-| P5 | 三启示（三层阶梯） | ⏱ 02:00–02:45 | 启示 45 秒 |
-| P6 | 结语金句 | ⏱ 02:45–03:00 | 收尾 15 秒 |
-| P7 | 谢谢 + 候补答疑 | — | 备用 |
-
-**配色建议**：用主题文化色（花山岩画用赭红 + 土黄），配合米色背景与深蓝灰文字，学术感 + 民族文化感并存。
+讲稿节拍、每页时间戳提示、页数与时长对应表、配色建议见 `references/ppt-talk-track.md`。
 
 ## 相关支持文件
 
@@ -332,6 +180,7 @@ def add_page_header(slide, page_num, total, title, time_hint=None):
 - `references/word-count-verification.md` — 中文字数核验脚本与边界情况
 - `references/pandoc-cjk.md` — pandoc 渲染中文 docx 的完整配置范例
 - `references/cn-thesis-docx-styling.md` — **国内论文排版规范 docx 管线**（pandoc 骨架 + python-docx 后处理 + 三层核验 + distrobox 渲染检查）
+- `references/ppt-talk-track.md` — 课堂汇报 PPT 节拍同步与配色
 - `scripts/check_word_count.py` — 字数核验 CLI：
 
   ```bash

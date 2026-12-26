@@ -1,6 +1,6 @@
-# Parser Bugs Found During 2026-07-26 Audit
+# Parser Bugs Found During Audit
 
-Three bugs in `_parse_json_lenient` and `check_cross_window_errors` that produced false RED signals during the agent-config-metabolism weekly audit.
+Three bugs in `_parse_json_lenient` and `check_cross_window_errors` that produced false RED signals during the agent-config-metabolism audit.
 
 ## Bug 1: Block comment regex eats `/*` inside JSON strings
 

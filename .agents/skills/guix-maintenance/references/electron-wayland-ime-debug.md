@@ -1,6 +1,6 @@
 # Electron Wayland IME 调试完整流程
 
-> 本文件记录 2026-06-22 会话中 QQ IME 不工作的完整调试过程。适用于任何 Electron 应用在 Wayland + fcitx5 + niri 下输入法失效的场景。
+> 本文件记录 QQ IME 不工作的完整调试过程。适用于任何 Electron 应用在 Wayland + fcitx5 + niri 下输入法失效的场景。
 
 ## 快速诊断命令
 
@@ -89,9 +89,9 @@ Exec=qq --ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindo
 
 ## Electron 版本 vs Chromium 版本快速对照
 
-| Electron | Chromium | 发布日期  | Wayland IME 状态                                   |
-| -------- | -------- | --------- | -------------------------------------------------- |
-| 41       | 134      | 2026 Q1   | 默认成熟，零 flag 可工作                           |
-| 37       | 130      | 2025 Q4   | 需 `--ozone-platform=wayland` + `UseOzonePlatform` |
-| 29–32    | 122–126  | 2024–2025 | 需 `UseOzonePlatform`                              |
-| < 28     | < 120    | 2024 前   | Wayland IME 实验性                                 |
+| Electron | Chromium | Wayland IME 状态                                   |
+| -------- | -------- | -------------------------------------------------- |
+| 41       | 134      | 默认成熟，零 flag 可工作                           |
+| 37       | 130      | 需 `--ozone-platform=wayland` + `UseOzonePlatform` |
+| 29–32    | 122–126  | 需 `UseOzonePlatform`                              |
+| < 28     | < 120    | Wayland IME 实验性                                 |

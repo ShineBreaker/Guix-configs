@@ -11,8 +11,6 @@ metadata:
 
 # dsh-session-forensics — DSH 会话文件取证、可见性修复与迁移
 
-来源: agenote 20261030-160347 / 20261030-104354 / 20261029-204436 / 20261026-120314
-
 ## When to Use
 
 - 侧栏点开会话报 `working-directory: directory does not exist`
@@ -86,7 +84,7 @@ metadata:
 
 ## 两条验证路径（必须都跑）
 
-只跑读取会漏掉 settlement 类问题（2026-10-30 曾漏掉 529 个会话）：
+只跑读取会漏掉 settlement 类问题（漏测可达数百个会话）：
 
 - `requireStoredLog` —— 读取路径
 - `Session.fromRestore` —— GUI 打开历史走它
@@ -114,4 +112,4 @@ metadata:
 
 ## 归档位置
 
-本机历次迁移的备份与脚本：`~/.local/share/dsh/backups/2026-10-30-workspace-migration/`（cwd_fix_plan.json、rehome_sessions.mjs、verify_rehome.py、retired-logs/、projcache.bak/）、`~/.local/share/dsh/backups/2026-10-29-session-import-fix/`。回滚 = 旧日志搬回原目录 + 恢复 projcache.bak + 恢复 workspace.json.pre-rehome。
+本机迁移的备份与脚本：`~/.local/share/dsh/backups/2026-10-30-workspace-migration/`（cwd_fix_plan.json、rehome_sessions.mjs、verify_rehome.py、retired-logs/、projcache.bak/）、`~/.local/share/dsh/backups/2026-10-29-session-import-fix/`。回滚 = 旧日志搬回原目录 + 恢复 projcache.bak + 恢复 workspace.json.pre-rehome。

@@ -21,10 +21,10 @@ description: "Guix System / Guix Home 的配置维护与排障：改了配置不
 ## 硬规则
 
 1. **改源，不改部署位。** Guix Home 的 `~/.config` 是 store 只读副本的软链，改它不持久；要先判断 immutable 还是 Stow 直链。验证用 `readlink` + `md5sum`，不要只重启服务。
-2. **服务环境在 start 时求值。** 依赖图形会话的服务必须写成 `(session-start #~(make-forkexec-constructor ... #:environment-variables (environ)))`；顶层写 `(environ)` 是服务文件加载时的快照，合成器后来交接的 `DISPLAY` / `WAYLAND_DISPLAY` 全部缺失，`herd restart` 也救不回来。
+2. **服务环境在 start 时求值。** 依赖图形会话的服务必须写成 `(session-start #~(make-forkexec-constructor ... #:environment-variables (environ)))`；顶层写 `(environ)` 是服务文件加载时的快照，合成器启动后交接的 `DISPLAY` / `WAYLAND_DISPLAY` 全部缺失，`herd restart` 也救不回来。
 3. **不要用 `pgrep -f` 抓服务 PID。** 终端命令自身会命中模式；按端口 `ss -tlnpH` 或 `pgrep -x`。
 4. **cached PID 不可信。** `make-forkexec-constructor` 不 wait 子进程；服务是否活着看 `/proc/<pid>` 与日志。
-5. **多 home-shepherd 并存时先清理。** `herd restart` 只作用于当前连接的 daemon；旧 daemon 仍持有旧定义。
+5. **多 home-shepherd 并存时先清理。** `herd restart` 只作用于当前连接的 daemon；残留 daemon 仍持有原定义。
 6. **daemon 配置用绝对 store 路径。** `$HOME` 在 shepherd 启动时未必是用户家目录。
 7. **不连续重试卡死的 reconfigure。** 先取证（`time herd status root`、日志、daemon 环境），区分死锁与代理假象；死锁的恢复是重启系统，不是反复重建。
 8. **sudo 边界。** `reconfigure`/`rebuild` 由用户执行；agent 只跑配置预检（`python3 tools/check-scheme-comments.py`、`./apply.scm --print reconfigure`、`guix time-machine -C channel.lock -- system build config.scm -d`）与 `guix-center home` 等无 sudo 步骤。

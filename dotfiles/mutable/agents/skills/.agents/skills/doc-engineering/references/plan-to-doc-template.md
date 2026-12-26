@@ -7,7 +7,7 @@
 
 ### 1.1 缺陷清单 / 任务书（最常见）
 
-源文件示例：`agenote-defects-2026-07-07.md`（独立任务书，D1-D5）。
+源文件示例：`agenote-defects.md`（独立任务书，D1-D5）。
 
 **结构特征**：
 
@@ -83,7 +83,7 @@
 - 配套 README 是"实施过程"叙事而非"功能说明"
 - 实施**已落地**，代码在 `config.org` / 蓝图 / 脚本里跑通
 
-**这本质是 `SKILL.md §4.2 contract` 的特例**，不是 plan-to-doc 的标准 case（源不是"待实施的 plan"而是"已实施完的过程史"）。不在本节重复规则，速查：
+**这本质是 `references/rewrite-recipes.md` contract 部分的特例**，不是 plan-to-doc 的标准 case（源不是「待实施的 plan」而是「已实施完的过程史」）。不在本节重复规则，速查：
 
 1. 单文件 10-20 KB，匹配同仓库其他 docs
 2. §0 决策表 + §接手必读 保留（**不重编号**）
@@ -97,7 +97,7 @@
 - ❌ 保留 "P0-P8 阶段" 叙事 —— 那是过程不是产品
 - ❌ 复述 gril session 假设的"实施细节"（如 "PAM allow-empty-passwords #t"） —— 文档必须匹配现实代码，不是 gril 当时的猜测
 
-**实证**（2026-07-07）：`docs/operations/iso-build.md` 110 KB / 2155 行 → 12.8 KB / 268 行（88% 缩减），单 rewrite pass。读者按 "见 `source/config.org` `* Live ISO` 章节" 查代码细节，单一真相源保留。
+**实证**：`docs/operations/iso-build.md` 110 KB / 2155 行 → 12.8 KB / 268 行（88% 缩减），单 rewrite pass。读者按 "见 `source/config.org` `* Live ISO` 章节" 查代码细节，单一真相源保留。
 
 ## 2. 通用改写规则（所有类型）
 
@@ -133,6 +133,6 @@
 ## 3. 反模式
 
 - ❌ 把 PLAN 原样搬进 docs/，加一行"这是 PLAN 转过来的"——读者读不到
-- ❌ 只摘"好的"部分，"差的" 部分留在 PLAN——下次不知所以然
+- ❌ 只摘「好的」部分，「差的」部分留在 PLAN——后续不知所以然
 - ❌ 在参考文档里写"我们之前讨论过"——读者没上下文
 - ❌ 改完不交叉链接——PLAN 变成孤儿

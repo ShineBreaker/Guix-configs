@@ -46,7 +46,7 @@ description: "让验证结果可信：调试误报 RED/GREEN 的监控/审计脚
 ## References
 
 - `references/monitoring.md` — 监控/审计脚本的三类失败模式（解析器、计数、交叉验证）、JSONC/日志解析修法、阈值与 excludes 纪律、回归探针。
-- `references/parser-bugs-2026-07-26.md`、`references/parser-bugs-2026-08-02.md` — 真实解析器 bug 案例与 fixture 教训。
+- `references/parser-bugs-config-audit.md`、`references/parser-bugs-yaml-window.md` — 真实解析器 bug 案例与 fixture 教训。
 - `references/cross-validation-probes.sh` — 交叉验证探针样例。
 - `references/harness.md` — harness 全流程：场景列表、seed/版本 lockstep、退出码与 sentinel、日志分诊、像素量化、dead-key 四分类、harness 与产品缺陷的归属、复跑与撤回。
-- `scripts/verify-active-recent.sh` — 活跃度/近期数据的回归探针模板。
+- `scripts/verify-active-recent.sh` — 活跃度数据的回归探针模板。

@@ -45,7 +45,7 @@ startService(intent);   // 包 try/catch：Termux 未装或策略不允许时会
 ## 插件内切换会话的顺序坑
 
 1. 先建新 TermuxSession 并 `attachSession` 到 TerminalView，**再** kill 旧 session。
-2. `TerminalSessionClient.onSessionFinished` 必须判断「finished 的是不是当前 session」才停服务——否则切换时旧 session 结束会连带关掉整个悬浮窗服务：
+2. `TerminalSessionClient.onSessionFinished` 必须判断「finished 的是不是当前 session」才停服务——否则切换时另一 session 结束会连带关掉整个悬浮窗服务：
 
 ```java
 public void onSessionFinished(TerminalSession finishedSession) {

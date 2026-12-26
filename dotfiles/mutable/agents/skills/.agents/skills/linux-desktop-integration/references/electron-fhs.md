@@ -97,7 +97,7 @@ desktop 里 agent 的 terminal/文件工具全部落在残缺容器环境。**�
 
 解法（官方 Remote gateway 模式，env 直通，无需 UI 操作）：
 1. 启动脚本注入两个 env（desktop 壳 main.ts `resolveRemoteBackend` 的 env
-   override 路径，设置后**不再 spawn 本地 serve**）：
+   override 路径，设置后**不 spawn 本地 serve**）：
    - `HERMES_DESKTOP_REMOTE_URL=http://127.0.0.1:9119`
    - `HERMES_DESKTOP_REMOTE_TOKEN=<token>`
 2. token **动态抓取**：后端每次重启用 `secrets.token_urlsafe(32)` 重新生成

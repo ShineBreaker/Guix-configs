@@ -42,7 +42,7 @@
 
 ### 2.1 启动时间
 
-**测量方法 1 — 手动**: `M-x emacs-init-time` 会显示上次启动耗时(秒)。
+**测量方法 1 — 手动**: `M-x emacs-init-time` 会显示本次启动耗时(秒)。
 
 **测量方法 2 — 精确分项**: 安装 [`benchmark-init`](https://github.com/dholm/benchmark-init),在 `early-init.el` 末尾加:
 

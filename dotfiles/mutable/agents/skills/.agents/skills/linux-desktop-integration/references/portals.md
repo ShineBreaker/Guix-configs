@@ -74,7 +74,7 @@ cat /gnu/store/*-xdg-desktop-portal-gtk-*/share/xdg-desktop-portal/portals/gtk.p
 guix package -A | grep portal
 ```
 
-注意：截至 2026 年，xdg-desktop-portal-kde (6.5.5)、xdg-desktop-portal-gnome (48.0) 也都不支持 OpenURI。如果都不支持，走方案 B。
+注意：xdg-desktop-portal-kde (6.5.5)、xdg-desktop-portal-gnome (48.0) 也都不支持 OpenURI。如果都不支持，走方案 B。
 
 ### 方案 B：编写最小 OpenURI backend
 
@@ -145,7 +145,7 @@ gcc -o openuri-portal openuri-portal.c \
 
 ## niri 下 ScreenCast/Screenshot 修复（后端路由方案）
 
-### niri 下各 portal 后端的实际接口（2026-07-28 实测）
+### niri 下各 portal 后端的实际接口（实测）
 
 通过 `busctl --user introspect` 在 niri 25.x 环境下实测：
 

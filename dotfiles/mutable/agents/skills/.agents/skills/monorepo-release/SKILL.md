@@ -1,6 +1,6 @@
 ---
 name: monorepo-release
-description: "修本机 monorepo 上游 bug 并发布新版本（补丁、变更日志、打 tag 与验证）。触发：上游项目出 bug 要修并出包 / 走发版流程 / 更新版本号与校验——任一出现即调用。"
+description: "修本机 monorepo 上游 bug 并发布版本（补丁、变更日志、打 tag 与验证）。触发：上游项目出 bug 要修并出包 / 走发版流程 / 升版本号与校验——任一出现即调用。"
 version: 1.0.0
 author: Hermes Agent
 license: MIT
@@ -49,7 +49,7 @@ git -C <monorepo> status --short && git log --oneline -3
 
 - 测试断言要验证**收敛**，不是验证**不变**。修幂等 bug 时断言「第二轮零变更」，别断言「第一轮输出等于输入」——后者常与规范本身冲突（如「标点旁空格该删」会让第一轮必然改动），写出来只会制造假失败。
 - 写第一版断言跑不过时，先怀疑**自己的预期写错**，再怀疑代码：把冲突的两条规范并排读一遍，确认哪个才是正确终态。
-- 行为若有变化（输出形态、空格、顺序），grep 下游消费方（elisp 侧、golden 快照、其他包的副本）确认无人依赖旧形态，再更新受影响的旧测试期望。
+- 行为若有变化（输出形态、空格、顺序），grep 下游消费方（elisp 侧、golden 快照、其他包的副本）确认无人依赖原形态，再更新受影响的现有测试期望。
 
 ### 4. 全量验证
 
@@ -84,7 +84,7 @@ gh release view <tag> --repo <owner>/<repo> --json assets --jq '.assets[].name'
 
 ### 9. 发布后验证（真实产物，不是源码自校验）
 
-部署位（Guix profile / stow / 宿主插件）不随源码发布自动更新，而它的更新往往需要用户手动跑 `guix-center home`。要在不碰部署位的前提下验证新版本：
+部署位（Guix profile / stow / 宿主插件）不随源码发布自动更新，而它的更新往往需要用户手动跑 `guix-center home`。要在不碰部署位的前提下验证发布的版本：
 
 ```bash
 python3 -m pip install --user --no-deps --force-reinstall <monorepo>/dist/<pkg>/<pkg>-X.Y.Z-py3-none-any.whl
@@ -95,11 +95,11 @@ PYTHONPATH=~/.local/lib/python3.12/site-packages <绝对路径>/<cmd> <复现命
 
 ## Pitfalls
 
-- **别把「部署位还是旧版」当成修复无效**。`<cmd> --version` 读到 Guix profile 副本时它当然不变——验证要走新装的产物路径，并提醒用户手动重建部署位。
+- **别把「部署位还没更新」当成修复无效**。`<cmd> --version` 读到 Guix profile 副本时它当然不变——验证要走新装的产物路径，并提醒用户手动重建部署位。
 - **别为了让 workflow 全绿去改 CI/PyPI 配置**。渠道侧失败与代码质量无关，归到「待用户处理」并给出失败 job 的确切报错。
 - **`--fix` / `lint` 类工具的改动范围常远超本次任务**。批量跑之前先 `git status --short` 存基线，否则无法区分「我的改动」和「工具自己的改动」，commit message 也无从写实。
 - **虚报比漏报更难发现**。一个报「有 N 处问题」但文本不变的工具，会让每轮复检都看到新数字。判定标准只有一条：同一输入连跑两次，第二次是否零变更。
-- **monorepo 里一个包改了，其他包可能是镜像副本**。改插件/hook 前先 grep 同名文件（`find . -name '<file>' -not -path './.git/*'`），补上所有副本或确认只有一处实现，否则发布后一半位置还是旧行为。
+- **monorepo 里一个包改了，其他包可能是镜像副本**。改插件/hook 前先 grep 同名文件（`find . -name '<file>' -not -path './.git/*'`），补上所有副本或确认只有一处实现，否则发布后一半位置仍是原行为。
 
 ## references/
 

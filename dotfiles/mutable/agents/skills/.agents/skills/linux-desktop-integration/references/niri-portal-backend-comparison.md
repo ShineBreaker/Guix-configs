@@ -1,4 +1,4 @@
-# niri 下 XDG Desktop Portal 后端对比（2026-07-28 实测）
+# niri 下 XDG Desktop Portal 后端对比（实测）
 
 > 实测环境：niri 25.x + gnome portal 48.0 + gtk portal 1.15.3 + wlr portal 0.8.2 + darkman 2.3.0 + gnome-keyring 48.0
 

@@ -284,7 +284,7 @@ Doom 的分文件让"改 pin 不用重新读 config",Spacemacs 的同文件让"�
 ### 3.6 决策流程
 
 ```
-                         你在 2026 年选什么?
+                         你在选什么?
                                 │
         ┌───────────────────────┼───────────────────────┐
         ▼                       ▼                       ▼
@@ -296,7 +296,7 @@ Doom 的分文件让"改 pin 不用重新读 config",Spacemacs 的同文件让"�
    + use-package            (现代, 简洁)           + doom sync
 ```
 
-**注意**:Quelpa 已停止积极维护(2023 年后无大更新),Spacemacs 自己也在转 elpaca —— 不要选 Quelpa。
+**注意**:Quelpa 已停止积极维护(长期无大更新),Spacemacs 自己也在转 elpaca —— 不要选 Quelpa。
 
 ---
 
@@ -986,7 +986,7 @@ emacs --timings --batch -l init.el
 | ---------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
 | `emacs-init-time` 小(0.3s)但感觉慢                         | early-init 之前慢                             | `M-x emacs-init-time`,看 emacs 启动总时间 = before-init 之前耗时 |
 | `emacs-init-time` 大但 `use-package-report` 显示包都 <10ms | 100+ 包累积                                   | 用 `benchmark-init` 看总 init 阶段                               |
-| 启动后第一次切 buffer 慢                                   | `gcmh-mode` 没启用 / `gc-cons-threshold` 没回 | `(gc-stat)` 看最近 GC 触发                                       |
+| 启动后第一次切 buffer 慢                                   | `gcmh-mode` 没启用 / `gc-cons-threshold` 没回 | `(gc-stat)` 看 GC 触发情况                                       |
 | 启动后 idle 时 CPU 抖动                                    | incremental loader 在跑                       | 取消 `doom-load-packages-incrementally-h` 注册                   |
 | `package-initialize` 单步 >1s                              | 网络拉 ELPA 慢                                | 改用 `package-quickstart`                                        |
 

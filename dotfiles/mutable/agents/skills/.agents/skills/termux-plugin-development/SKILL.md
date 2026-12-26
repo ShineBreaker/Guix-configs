@@ -15,7 +15,7 @@ metadata:
 
 Termux 插件（`com.termux.*`）是共享 Termux UID 的 Android app：manifest 声明 `android:sharedUserId="com.termux"`，安装时靠**同签名**拿到同一 Linux UID，从而能读写 Termux 的 `files/` 前缀、用主程序公开的 IPC（RUN_COMMAND / ACTION_SERVICE_EXECUTE）通信。本 skill 是这类仓库改代码 → 构建 → 签名 → 装机的完整工作方式。
 
-本机相关仓库：`~/Projects/Android/termux-float-modern`（Termux:Float 的 fork，含 MD3 界面、zh-rCN、tmux 会话共享）；`~/Projects/Android/termux-emacs`（重签上游官方 APK 的独立流水线：主程序 + 全部官方插件，本地 `just all` 一条龙，CI 每周跟进上游新版本）。
+本机相关仓库：`~/Projects/Android/termux-float-modern`（Termux:Float 的 fork，含 MD3 界面、zh-rCN、tmux 会话共享）；`~/Projects/Android/termux-emacs`（重签上游官方 APK 的独立流水线：主程序 + 全部官方插件，本地 `just all` 一条龙，CI 每周运行一次跟进上游）。
 
 ## When to Use
 
@@ -26,7 +26,7 @@ Termux 插件（`com.termux.*`）是共享 Termux UID 的 Android app：manifest
 ## 1. 签名：必须与手机上的 Termux 主程序同证书
 
 - sharedUserId 要求所有同 UID 的包同一证书签名。不同签名 → `INSTALL_FAILED_SHARED_USER_INCOMPATIBLE`；绕过装上也不是同一 UID，读不到 Termux 数据、用不了 IPC。F-Droid / Play / GitHub 各渠道 Termux 签名互不兼容，插件同理。这决定了插件签名没有选择余地：主程序是什么签名，插件就是什么。
-- 本机 Termux 是用 **GNU Emacs 公开构建密钥**重签的（为了让 `org.gnu.emacs` 与 Termux 共享 UID）。密钥与重签脚本的当前产地：`ShineBreaker/termux-emacs`（本地 `~/Projects/Android/termux-emacs` 的 `assets/emacs.keystore` 与 `scripts/resign-apk.sh`）。插件必须用同一把：证书 SHA-256 必须等于 `50b47e8f09b8781fccc998df3fc5c02de0dd9670a3d37e6cacba9f4e76319604`。
+- 本机 Termux 是用 **GNU Emacs 公开构建密钥**重签的（为了让 `org.gnu.emacs` 与 Termux 共享 UID）。密钥与重签脚本的产地：`ShineBreaker/termux-emacs`（本地 `~/Projects/Android/termux-emacs` 的 `assets/emacs.keystore` 与 `scripts/resign-apk.sh`）。插件必须用同一把：证书 SHA-256 必须等于 `50b47e8f09b8781fccc998df3fc5c02de0dd9670a3d37e6cacba9f4e76319604`。
 - 密钥是公开的：alias `emacs keystore`（含空格），storepass/keypass 都是 `emacs1`。本机副本 `~/Programs/Android/emacs.keystore`。
 - 接法：app 模块的 build.gradle 从 `local.properties`（已 gitignore）读 `emacs.keystore.path`，有值就注册 signingConfig 并让 debug/release 都用它，无值回退上游 testkey（保持 fork 的通用性）。片段见 `references/build-toolchain.md`；`local.properties` 同时写 `sdk.dir`。
 - **验证是交付的一部分**：`java -jar "$ANDROID_HOME/build-tools/<ver>/lib/apksigner.jar" verify --print-certs <apk>`，debug 与 release 的证书摘要都必须等于上面的指纹。

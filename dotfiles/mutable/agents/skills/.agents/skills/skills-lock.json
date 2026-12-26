@@ -11,7 +11,7 @@
       "source": "foreverse-app/character-card-skills",
       "sourceType": "github",
       "skillPath": "skills/character-card-author/SKILL.md",
-      "computedHash": "ab9c373cf85e0e0568189caa7e718591d57a44fa3a2e22938852a374d764a3f5"
+      "computedHash": "e2148c21111bb0298f09ca8ade696ee9e2c3fe7f0bf20ee3e4a148d09ebdd70c"
     },
     "chat-quality-doctor": {
       "source": "foreverse-app/character-card-skills",
@@ -48,25 +48,25 @@
       "source": "larashero3-dotcom/lieflat-less-ai-tone",
       "sourceType": "github",
       "skillPath": "SKILL.md",
-      "computedHash": "d064ed9d20f0b722c59d27d63352e860c3c48ba4b56d7f866a26cd67e93cf7df"
+      "computedHash": "4e327349274bab759650cdf98cc6538efebe63d24018af58fc10c799d2853edb"
     },
     "modern-web-guidance": {
       "source": "GoogleChrome/modern-web-guidance",
       "sourceType": "github",
       "skillPath": "skills/modern-web-guidance/SKILL.md",
-      "computedHash": "cfe7f24e2e66619ad6e1235c8cb698d7a45ec6f8d0a0732c8cecc72e2b3f86ce"
+      "computedHash": "e923109f2efb9acbb1123d20904f2deab37b4ecddd36a74dc55432bbd63644f0"
     },
     "research": {
       "source": "mattpocock/skills",
       "sourceType": "github",
       "skillPath": "skills/engineering/research/SKILL.md",
-      "computedHash": "c8c1cba327a6f824b554cd978079a3dadd7406d73174f8fb9bfef58824691970"
+      "computedHash": "5d85b64ecceed6b3f6d5996dc8af07180be8d1ff11ef3d26eda2acff078fbd39"
     },
     "skill-doctor": {
       "source": "warpdotdev/common-skills",
       "sourceType": "github",
       "skillPath": ".agents/skills/skill-doctor/SKILL.md",
-      "computedHash": "eae54bb2041744ff27c288e92a4805e9e1beef8ab8e9bd14c4950b8414246f80"
+      "computedHash": "33fd552ecbcbf8abdf79c4ee885bb266f44ba2a563975ff88e0a8525b428b914"
     },
     "soultavern": {
       "source": "imphillip/SoulTavern",
@@ -78,19 +78,26 @@
       "source": "komako-workshop/stringers",
       "sourceType": "github",
       "skillPath": "skills/stringers/SKILL.md",
-      "computedHash": "f3c54618de5ea99a541830af0568e2cc4ecefe3e13fd1e3ad6783b03d17eec8f"
+      "computedHash": "4fea8ca7e30587494d2f9730878c0b77a54299029fc3f107591a9330d914e8b0"
     },
     "style-anchor-fusion": {
       "source": "foreverse-app/character-card-skills",
       "sourceType": "github",
       "skillPath": "skills/style-anchor-fusion/SKILL.md",
-      "computedHash": "9741991f0fac48cfdf48576599051a8bcaf3809c04ca42d2179786af365144fb"
+      "computedHash": "2e9a91e116de022fec08d0005d001ef92c0035b9efdc222fd35d035b2013eae0"
     },
     "writing-for-agents": {
       "source": "mattpocock/skills",
       "sourceType": "github",
       "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
       "computedHash": "95da47fc97af998e85b7d7e6d57b3ac76727c1e290cfe9ea09005aacb826959f"
+    },
+    "unslop-ui": {
+      "source": "heydamir/unslop",
+      "sourceType": "github",
+      "skillPath": "skills/unslop/SKILL.md",
+      "computedHash": "a049f4f167ff2d8108ce50c4cb067b002855755ef0f3e2c76ae5424c0bd0b317",
+      "upstreamName": "unslop"
     }
   }
 }

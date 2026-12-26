@@ -118,7 +118,7 @@ org.freedesktop.impl.portal.RemoteDesktop=wlr
 
 各后端分工：
 
-- **nosdshell**：Settings（`nosd-helpers portal` daemon，2026-10 起替代 darkman 并保留其兼容总线名）
+- **nosdshell**：Settings（`nosd-helpers portal` daemon，替代 darkman 并保留其兼容总线名）
 - **gnome**：Secret（gnome-keyring）
 - **gtk**：FileChooser / Access / Notification / Wallpaper 等基础接口
 - **wlr**：ScreenCast / Screenshot / RemoteDesktop（**niri 唯一支持的录屏后端**）
@@ -182,7 +182,7 @@ tr '\0' '\n' < /proc/$(pgrep -f 'libexec/xdg-desktop-portal$')/environ | grep -E
 - ❌ **依赖 `$XDG_SESSION_TYPE` 变量展开** → niri 环境里是 `tty`，不是 `wayland`
 - ❌ **`putenv("XDG_CURRENT_DESKTOP=gnome")` 替代修复 XDG_SESSION_TYPE** → 治标不治本，gnome portal 仍因 SESSION_TYPE=tty 回退
 
-## 实战记录（2026-07-28）
+## 实战记录
 
 用户要求从 wlr 全切到 gnome，删除了 wlr portal 包和服务。
 

@@ -1579,4 +1579,4 @@ doom 没有内建的"全键位 audit" 工具，但用户可写：
 
 ---
 
-_本文档为研究草稿,基于 2026-06-08 时点的 doomemacs 和 spacemacs HEAD 代码。所有行号引用应视为"近似位置",代码可能因 commit 而漂移。_
+_本文档为研究草稿,基于 doomemacs 和 spacemacs HEAD 代码。所有行号引用应视为"近似位置",代码可能因 commit 而漂移。_

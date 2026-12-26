@@ -1,6 +1,6 @@
 ---
 name: doc-engineering
-description: "校对/改写/落地技术文档：检查文档是否还有效、sync doc with code、把 PLAN/任务书做成用户文档、refs/*.md 与 CLI/MCP/源码漂移（doc-check.py 三轴审查：存在性/一致性/冗余），以及中文技术文档的风格与标点裁决。触发：校对文档 / 文档是否过时 / 把 PLAN 写成文档 / 中文标点与中英混排存疑 / 文档风格不统一——任一出现即调用。不用于一般写作润色。"
+description: "校对/改写/落地技术文档：对照代码与 CLI/MCP 校验文档一致性、sync doc with code、把 PLAN/任务书做成用户文档、refs/*.md 与 CLI/MCP/源码漂移（doc-check.py 三轴审查：存在性/一致性/冗余），以及中文技术文档的风格与标点裁决。触发：校对文档 / 文档与实现不一致 / 把 PLAN 写成文档 / 中文标点与中英混排存疑 / 文档风格不统一——任一出现即调用。不用于一般写作润色。"
 version: 0.2.0
 license: MIT
 metadata:
@@ -18,7 +18,7 @@ accurate without re-running it.
 
 | Goal                                                          | Entry point     | See                             |
 | ------------------------------------------------------------- | --------------- | ------------------------------- |
-| "Is this doc still accurate? What drifted?"                   | **check**       | §3 + `scripts/doc-check.py`     |
+| "Is this doc accurate? What drifted?"                         | **check**       | §3 + `scripts/doc-check.py`     |
 | "Expand / shrink / rewrite / align this doc to match reality" | **rewrite**     | §4                              |
 | "Turn this PLAN/任务书/thread into a stable reference doc"    | **plan-to-doc** | §5 + `templates/plan-to-doc.md` |
 
@@ -34,7 +34,7 @@ If the user said any of: _校对 / 检查文档 / 文档还在不在 / 文档对
 - User hands you a PLAN / 任务书 / chat thread extract and says "make this a
   reference doc" / "把这个写成文档".
 - User asks "扩写 README" / "扩写说明文档" with a target audience or scope.
-- A doc was last verified > 30 days ago and either the user opens a session
+- A doc is suspected of drift and either the user opens a session
   involving the tool it documents, or `scripts/doc-check.py` flags drift.
 
 **Do NOT fire** for:
@@ -49,10 +49,10 @@ If the user said any of: _校对 / 检查文档 / 文档还在不在 / 文档对
 
 The most common entry. Three questions to answer fast:
 
-1. Does the doc still match the tool/code/CLI/MCP it describes?
-2. Does it cover the user's recent changes?
-3. Are there silent rot patterns (duplicated with another doc, stale date
-   stamps, links to missing files)?
+1. Does the doc match the tool/code/CLI/MCP it describes?
+2. Does it cover the user's changes?
+3. Are there silent rot patterns (duplicated with another doc, date-stamped
+   filenames, links to missing files)?
 
 **Run `scripts/doc-check.py` first.** It is the only artefact in this skill
 that reads from outside the doc and reports ground truth — never trust a
@@ -98,7 +98,7 @@ Workflow:
    | Mode         | Use when                                                                             |
    | ------------ | ------------------------------------------------------------------------------------ |
    | **expand**   | Doc is too thin to cover new features (e.g. only 6 CLI subcommands listed out of 28) |
-   | **contract** | Doc is bloated; user says "缩一缩" / "重点突出" / "去掉细节" — see §4.2              |
+   | **contract** | Doc is bloated; user says "缩一缩" / "重点突出" / "去掉细节" — see `references/rewrite-recipes.md` |
    | **align**    | Doc disagrees with reality in specific sections — targeted `patch()` edits only      |
    | **merge**    | Two docs cover overlapping ground, user wants one canonical doc                      |
 
@@ -117,74 +117,9 @@ Workflow:
 When in doubt between `expand` and `align`: align first (fix the wrong sections),
 then expand only if the user signals more coverage is wanted.
 
-### 4.1 Expansion-specific advice (the user's most common ask)
+### 4.1 / 4.2 Recipes
 
-For `扩写 X 文档` tasks, the bias is usually "make it cover what the tool actually
-does today". Recipe:
-
-1. Run the tool's `--help` (or equivalent) and paste the verbatim output as
-   the structural backbone — but **transcribe** into the doc's voice, don't
-   dump raw text.
-2. Cover four lenses:
-   - **What** (the new feature/topic itself)
-   - **When** (trigger signals — when does the user reach for this?)
-   - **Why** (motivation the original doc lacked)
-   - **How** (worked example using the user's own project, not an abstract one)
-3. Rewrite the outdated statements in place instead of appending a "已落地修复" /
-   "变更记录" section — history belongs to git; the doc states current behavior
-   only. Keep a "已知缺陷" section only for defects that are still open.
-
-### 4.2 Contract-specific advice (turning implementation history into a function spec)
-
-When the source doc is a **gril-stage implementation plan** (long, full of
-"P0-P8 阶段" / "实施前更正记录" / "gril session" / "fact_id=") and the
-underlying work is **already done** (code lives in `config.org` / 蓝图 /
-scripts/ 文件), `contract` is the right mode — but the user is really
-asking for a **功能说明 (function spec)**, not "缩 30% 保持同等结构".
-
-**User intent signal** (verbatim from real session, 2026-07-07):
-
-> "我只需要一个用来说明相关功能的文档，参考其他文档的风格即可，不需要写非常多非常细，细的放到代码里面 (config.org) 解释会更好"
-
-**Workflow** (recipe for this specific shape):
-
-1. **Sample sibling docs first** — `wc -l docs/*.md` + read 1-2 to learn
-   the local thinness target. Aim for that band, not arbitrary "30-50%".
-2. **§0 决策表 + §接手必读** — **保留**(these are loaded in skill calls and
-   referenced as 固定说法 like "§9.4.5 陷阱四条")
-3. **§N 实施步骤 P0-P8 → §1 用法 + §3 已知陷阱** — implementation history
-   is not usage. Demote step-by-step narrative; keep only the 3-4 most
-   fatal pitfalls (use "see source/config.org `* <Topic>` 章节" for the rest)
-4. **§验收清单 → 删** (the work is already done; the verification log
-   belongs in git history, not the function spec)
-5. **§X 编号保留** — agents and humans alike cite "§9.4.5" as a fixed
-   phrase; renumbering breaks every cross-reference
-6. **行号锚点 (`foo.scm:1280`) → 章节引用 (`foo.scm §8.5`)** —
-   line numbers drift, section anchors don't
-7. **代码块 ≤ 30 行** — full code lives in the source file; the doc only
-   shows syntax, command, or a tiny pattern, with a pointer
-8. **No backups / no "## 修订记录 (older versions)"** — those belong in
-   git; the spec doc is single-version
-
-**Anti-pattern (踩过的坑)**:
-
-- ❌ **Cut into 11 sub-files** (`docs/<topic>/README.md` + 10 numbered
-  files) — the user wanted "一个" (one) function-spec doc. Splitting is
-  a _response_ you might consider, not a _goal_ the user asked for.
-- ❌ **Keep "P0-P8 阶段" narrative** — that's process, not product.
-  Future readers don't need to know you did it in 8 phases.
-- ❌ **Invent implementation details** that aren't in the actual code
-  (e.g. "live user uses PAM allow-empty-passwords #t") — the doc must
-  match reality, not what the gril session thought reality was.
-- ❌ **Reach for "clarify" too early** — when the user's one-line ask
-  clearly maps to "function spec matching sibling docs", just go do it.
-  Save `clarify` for genuinely ambiguous trade-offs (e.g. "where to put
-  the backup").
-
-**Empirical result** (2026-07-07): `docs/operations/iso-build.md` from 110 KB / 2155
-lines → 12.8 KB / 268 lines (88% reduction) in one rewrite. The resulting
-doc points readers to `source/config.org` `* Live ISO` 章节 for code
-detail — single source of truth preserved.
+Expansion (扩写) and contract (gril-plan → function spec) 的具体配方与反模式见 `references/rewrite-recipes.md`。
 
 ## 5. Entry point: **plan-to-doc** (PLAN / 任务书 / thread → 稳定参考文档)
 
@@ -285,6 +220,9 @@ See `skill-authoring` §8 for the verification-evidence contract.
   `doc-check.py` (machine-readable drift + manual prose rot = full coverage).
 - `references/rewrite-patterns.md` — modes (expand/contract/align/merge) with
   worked workflows and anti-patterns.
+- `references/rewrite-recipes.md` — expansion recipes and gril-plan → function-spec
+  contract workflow.
+- `references/audit-mode.md` — 三轴检查（存在性/一致性/冗余性）详细清单与报告格式。
 - `references/plan-to-doc-template.md` — extended classification of source PLAN
   types (defect list / decision log / workflow steps / conceptual) and rewrite
   rules per type.
@@ -292,59 +230,12 @@ See `skill-authoring` §8 for the verification-evidence contract.
 - `templates/plan-to-doc.md` — PLAN → reference-doc skeleton with provenance
   footer and cross-link back to source.
 - `scripts/doc-check.py` — the checker; primary entry point for §3. Verified
-  7/7 PASS on 2026-07-07 against `docs/agenote_mcp.md` (ad-hoc verification,
+  7/7 PASS against `docs/agenote_mcp.md` (ad-hoc verification,
   not a test suite — see §7 and `skill-authoring` §8 for the contract).
 
-## 9. Audit Mode (audit mode) — 三轴检查
+## 9. Audit Mode — 三轴检查
 
-> 合并自 `doc-audit`。当用户说 `遍历文档检查是否反映最新状态 / 简化 AGENTS.md / 文档校对 / 检查文档一致性 / 清理冗余文档` 或需对多文档做系统性体检时，启用本模式。三个轴、一次出报告，每项修复追溯到 ground truth。
-
-### 9.1 Existence（存在性）
-
-对文档中声称的每个文件路径 / 包名 / adapter 名 / CLI 命令，验证其真实存在：
-
-```bash
-search_files pattern=<claimed-path> target=files
-guix search <package-name>
-find <config-dir> -name "<name>.*"
-```
-
-常见失效：文档列出 `nftables.conf` / `zed.json` 但 `source/files/` 没有；声称 `pi.json` adapter 但实际只有 `omp.json`；引用 `dotfiles/mutable/agents/pi` 目录但不存在。
-
-### 9.2 Consistency（一致性）
-
-对在多处文档中描述的同一实体，交叉核对是否一致（如 ISO 使用的 DE、display manager `sddm` vs `lightdm`、service 的增删描述、adapter 命名）。**规则：文档不一致时以实际代码/配置为 ground truth，只改文档不改代码。**
-
-### 9.3 Redundancy（冗余性）
-
-对 `AGENTS.md` 每段自问："AI 能否从别处获得此信息？" 若满足则指针化：
-
-| 若... | 则... |
-| ----- | ----- |
-| scheme 代码块重复了有独立文档的配置 | 替换为指向该文档的指针 |
-| 段落复述了另一个 AGENTS.md | 替换为指向该 AGENTS.md 的指针 |
-| 描述是对 `source/config.org` 代码块的口头复述 | 替换为指向该代码块的指针 |
-
-保留：任务路由表、`<critical>` 硬约束、`<!-- structor:begin -->...<!-- /structor -->` 标记对、指向他处文档的指针。删除：重复 `source/config.org` 的完整 scheme 块、有独立 AGENTS.md 的系统的详细描述、指向已不存在文件/包的死引用、与兄弟文档重叠的重复段落。替换示例：完整 `(service home-dotfiles-service-type ...)` 块 → 一句 `详细配置见 dotfiles/AGENTS.md`。
-
-**死引用有第二种形态：路径仍存在，但描述的行为已不成立。** grep 路径搜不到它们（因为链接是有效的），只有把描述的行为与代码对账才能发现。清理某组件时必扫的四类**行为声明**：
-
-| 位置 | 典型死写法 |
-| --- | --- |
-| 功能表 / 命令清单表 | 「`guix-center update` \| 刷新频道锁；有门禁校验，失败会自己回滚」——门禁脚本已删，描述还在 |
-| 架构图 / 调用链 | 三层调用链里有一层已删，仍按三层画 |
-| 故障排查表 / 恢复步骤 | 教用户重建一个已不存在的 wrapper |
-| 机制说明段落 | 解释某个已删拦截层的分发规则（“首参为 X 时转给 Y”） |
-
-所以删除扫描不能只 grep 路径/名字，必须再 grep 机制词：`wrapper` / `包装脚本` / `拦截即覆写` / `分发进入` / 该组件独有的动作名。
-
-### 9.4 80-column hard wrap 清理
-
-Markdown 源码不强制 80 列硬换行（GUI 无视觉收益，且增加 `patch` 模糊匹配难度）。检测：`search_files pattern="^.{80,}$" target=content file_glob="*.md"`，修复时将硬换行合并为自然段落，保留表格/代码块/列表。
-
-### 9.5 报告格式与校验
-
-报告分三节：**Fact fixes**（File | Line | Error | Fix | Evidence）、**Redundancy cleanup**（File | Removed | Replaced with）、**Consistency fixes**（Documents | Disagreement | Ground truth | Unified to）。改完后：重跑 existence/consistency 检查、确认 structor 标记未破坏、确认路由表完整。
+当用户说 `遍历文档检查是否与实现一致 / 简化 AGENTS.md / 文档校对 / 检查文档一致性 / 清理冗余文档` 或需对多文档做系统性体检时，启用本模式：存在性、一致性、冗余性三轴一次出报告，每项修复追溯到 ground truth。操作清单与报告格式见 `references/audit-mode.md`。
 
 
 ## 10. 中文技术文档风格与标点（style）

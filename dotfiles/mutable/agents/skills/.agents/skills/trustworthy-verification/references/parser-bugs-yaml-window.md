@@ -1,6 +1,6 @@
-# Parser bugs found 2026-08-02 — agent-config-metabolism audit
+# Parser bugs found — agent-config-metabolism audit
 
-Session: autonomous weekly audit of `metabolism_check.py` (14 checks).
+Session: audit of `metabolism_check.py` (14 checks).
 Symptom: `6 green / 7 red / 1 skip` with seven `[ERROR]` lines, all the same
 `TypeError: '<=' not supported between instances of 'float' and 'str'`, plus a
 final crash `slice indices must be integers` on `old_logs[keep_logs:]`.
@@ -55,7 +55,7 @@ pattern matching at arbitrary depth needs the leading `**/`.
 `max_per_day: 5` but the implementation scanned the ENTIRE logs (2 weeks of
 retention) → 54 unique signatures of which ~50 were mirrors of 2 long-lived
 EXTERNAL failures (weixin iLink connect, QQ bot token fetch — upstream, not
-config). The check could never turn green even if both were fixed today, until
+config). The check could never turn green even if both were fixed, until
 the logs rotated. Fix:
 - `window_days: 7` (yaml) — parse per-line timestamps `YYYY-MM-DD HH:MM:SS`;
   untimestamped lines (Traceback blocks) inherit the previous line's
@@ -75,13 +75,13 @@ carry no timestamp and inherit the previous line's). The script was correct;
 the fixture lied. Rule: build synthetic logs from a REAL sample, and when a
 probe fails, check the fixture's format assumptions before the code.
 
-## Reusable regression probe (v2, all-pass)
+## Reusable regression probe (all-pass)
 
 Saved pattern — tempfile-isolated HERMES_HOME + synthetic logs, exit 0 = pass.
 The probe covers: fallback parser (inline comments, flow/block lists, nested
 dicts), check-9 window + normalization + traceback state machine, threshold
-type loading, fnmatch nested excludes. Full source was verified 15/15 on
-2026-08-02; re-derive from this recipe or keep a copy under
+type loading, fnmatch nested excludes. Full source was verified 15/15;
+re-derive from this recipe or keep a copy under
 `scripts/verify_core.py` next to the audited script.
 
 Key skeleton:

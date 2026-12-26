@@ -588,8 +588,8 @@ return result."
 ;; REVIEW: Is this the best approach?
 
 ;; Good - with initials and date
-;; TODO(user 2025-01-15): Implement async version
-;; FIXME(user 2025-01-15): Handle edge case with empty input
+;; TODO(user YYYY-MM-DD): Implement async version
+;; FIXME(user YYYY-MM-DD): Handle edge case with empty input
 ```
 
 ### 7. Loading and Autoloading

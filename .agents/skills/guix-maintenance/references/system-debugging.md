@@ -14,7 +14,7 @@
 - 日志里能看到 `Spawning systemd-style service ... guix-daemon` 与 `Running value of service guix-daemon changed` 相邻出现。
 - 之后每次重建都在查询当前服务阶段就卡住，与网络无关。
 
-恢复：中断重建，重启系统（重置 shepherd），再跑一次重建。此时 daemon 已是新版，不会再触发同一轮重启。
+恢复：中断重建，重启系统（重置 shepherd），再跑一次重建。此时 daemon 已是新版本，不会触发同一轮重启。
 
 ### substitute 代理假象
 
@@ -55,7 +55,7 @@ ls /gnu/store/*-profile/bin/git          # 找存活的 profile
 export PATH="/gnu/store/<alive>-profile/bin:$PATH"
 ```
 
-或用绝对路径调用该 profile 里的程序，等下次登录重新生成环境。
+或用绝对路径调用该 profile 里的程序，等待重新登录生成环境。
 
 ## 取证边界
 

@@ -1,4 +1,4 @@
-# cua-driver channels — session record (2026-09-04, niri + cua-driver 0.23.2)
+# cua-driver channels — session record (niri + cua-driver 0.23.2)
 
 ## Symptom
 

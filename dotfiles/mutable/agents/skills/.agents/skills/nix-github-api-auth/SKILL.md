@@ -23,7 +23,7 @@ warning: error: unable to download 'https://api.github.com/repos/<owner>/<repo>/
 ```
 
 - 触发场景：`nix flake update` / `nix build` 解析 `github:` 或 registry（`nixpkgs/nixos-unstable`）输入时，nix 要查 `api.github.com/.../commits/HEAD`
-- 根因：**未认证**请求按 IP 限流 60 次/小时（403）；nix 随后回退 lock/缓存版本（"using cached version"），表现是 flake 更新不到最新
+- 根因：**未认证**请求按 IP 限流 60 次/小时（403）；nix 随后回退 lock/缓存版本（「using cached version」），表现是 flake 更新不到远端版本
 - 区分 403 vs 401：403 = 未认证/限流；401 Bad credentials = 带了 token 但无效（往往是配置被当字面量或 token 有尾随换行）
 
 ## 正确解法：access-tokens
@@ -53,7 +53,7 @@ chmod 600 ~/.config/nix/gh-token.conf
 export NIX_USER_CONF_FILES="$HOME/.config/nix/gh-token.conf:$HOME/.config/nix/nix.conf"
 ```
 
-⚠ **关键坑**：设置 `NIX_USER_CONF_FILES` 后 nix **不再自动读** XDG 位置的 `~/.config/nix/nix.conf`——必须把原来的 nix.conf 也列入，否则 substituters 等全丢。顺序无键冲突时随意；有冲突时靠前文件最后加载（覆盖）。
+⚠ **关键坑**：设置 `NIX_USER_CONF_FILES` 会替代默认的 XDG 读取——nix 不会自动读 `~/.config/nix/nix.conf`，必须把原来的 nix.conf 也列入，否则 substituters 等全丢。顺序无键冲突时随意；有冲突时靠前文件最后加载（覆盖）。
 
 > **本机（Guix-configs）不常驻该文件**：静态副本会与 gh 凭据脱钩并静默过期，而 nix 在本机使用频率低，撞 403 时用 `NIX_CONFIG="access-tokens = github.com=<token>"` 单次注入即可，不维护第二份事实源。本机 `NIX_USER_CONF_FILES` 只指向 `~/.config/nix/nix.conf`，GitHub 认证的单一事实源是 `~/.config/gh/hosts.yml`。
 

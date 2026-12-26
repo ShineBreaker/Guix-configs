@@ -18,7 +18,7 @@
    ```bash
    ls ~/.local/share/flatpak/repo/state/
    ```
-   报错 hash 对应的 `.commitpartial` 是上次中断留下的半截标记。用 `trash-put` 清掉（rm 会被 hook 拦截，且 trash 可恢复），再重试 update。state 目录下有几十个同类文件是常态，说明这台机器历史上频繁中断更新。
+   报错 hash 对应的 `.commitpartial` 是中断留下的半截标记。用 `trash-put` 清掉（rm 会被 hook 拦截，且 trash 可恢复），再重试 update。state 目录下有几十个同类文件是常态，说明这台机器上更新频繁中断。
 
 3. **证伪镜像再动手**（只读对照）
    ```bash

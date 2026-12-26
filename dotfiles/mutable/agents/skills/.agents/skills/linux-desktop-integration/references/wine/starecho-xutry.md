@@ -104,7 +104,7 @@ WINEPREFIX=/home/brokenshine/.local/share/wine wine reg query \
 
 输出中的 `--starecho-callback=\"%1\"` 表明应用期望接收此参数来接收回调 URL。
 
-## 后续诊断：handler 触发但回调数据未转发（2026-08-07）
+## 后续诊断：handler 触发但回调数据未转发
 
 上述修复已完成，handler 确实被触发（`xdg-mime query default x-scheme-handler/starecho.xutryeditor` 返回 `starecho-handler.desktop`），但回调数据没有传给第一个实例。
 
@@ -128,9 +128,9 @@ handler 用错了 Wine 二进制 → 两个不同来源的 Wine 进程无法通�
 2. **用 patchelf 修改 Bottles Wine 的 interpreter** 让它在容器外也能运行
 3. **统一 Wine 来源**：不通过 manager GUI，用命令行 + manager Wine 启动应用和 handler
 
-→ 本次会话在方案验证阶段结束，下次继续需从这三个方向之一推进。
+可选的下一步是上面的三个方向之一。
 
-## 实际修复：用户将应用移到容器外（2026-08-07 续）
+## 实际修复：用户将应用移到容器外
 
 用户最终选择将应用从 Bottles 容器移出，直接用 Guix 宿主 Wine 运行整个应用。这样 handler 也用同一个 Wine，IPC 兼容性不再有问题。
 
@@ -148,15 +148,15 @@ handler 用错了 Wine 二进制 → 两个不同来源的 Wine 进程无法通�
 
 ### 后续验证
 
-截至会话结束，handler 已能正确触发（`xdg-open` 测试通过），但完整 OAuth 流程尚未验证（用户需重新登录桌面环境后才能测试）。下次会话应跟进完整登录流程是否成功。
+handler 已能正确触发（`xdg-open` 测试通过）；完整 OAuth 流程仍需验证（需重新登录桌面环境后测试）。
 
-## 正向链路修复：DBus 地址不匹配（2026-08-12）
+## 正向链路修复：DBus 地址不匹配
 
 ### 故障现象
 
-用户反馈："之前测试过几次可以使用，但是现在又不行了"。更具体地：应用点登录后浏览器报 "Zen is already running, but is not responding. To use Zen, you must first close the existing Zen process"。
+应用点登录后浏览器报：「Zen is already running, but is not responding. To use Zen, you must first close the existing Zen process」。
 
-这是正向链路问题（app → browser），和之前的反向链路问题（browser → app）完全不同。
+这是正向链路问题（app → browser），和反向链路问题（browser → app）完全不同。
 
 ### 根因
 

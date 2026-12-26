@@ -1,15 +1,15 @@
 ---
 name: virtual-desktop
-description: 临时虚拟桌面（Xvfb + cua-driver）的起、用、关全流程。任何需要图形界面操作、GUI 截图、桌面应用或网页渲染验证、浏览器自动化可视化、看界面效果的任务，必须先用本 skill 在隔离的临时 X11 桌面完成；用户电脑未经明确许可严禁直接操控，仅用户明说「在桌面上打开」才在真实桌面展示；禁止以「桌面不可操控」为由放弃或终止任务，必须改用虚拟桌面继续。
+description: "隔离虚拟桌面（Xvfb + cua-driver）的起、用、关全流程。用于需要图形界面操作、GUI 截图、桌面应用或网页渲染验证、浏览器自动化可视化、看界面效果的任务；默认在隔离的 X11 桌面完成，仅在用户明确要求「在桌面上打开」时使用真实桌面。触发：需要操作 GUI / GUI 截图 / 界面渲染验证 / 浏览器自动化可视化。"
 ---
 
-# 临时虚拟桌面
+# 隔离虚拟桌面
 
-本机真实桌面是 niri Wayland（`WAYLAND_DISPLAY=wayland-1`、`DISPLAY=:0`）。图形化任务一律在临时 Xvfb 桌面上做，完成后立即关闭。
+本机真实桌面是 niri Wayland（`WAYLAND_DISPLAY=wayland-1`、`DISPLAY=:0`）。图形化任务一律在隔离的 Xvfb 桌面上做，完成后立即关闭。
 
 ## 铁则
 
-- **图形化任务一律在临时虚拟桌面做**：起 Xvfb、起独立 cua-driver daemon、截图/操作都走这个 daemon，绝不直接用真实桌面；不得以「桌面不可操控」为由放弃或终止任务，必须改用虚拟桌面继续。
+- **图形化任务一律在隔离虚拟桌面做**：起 Xvfb、起独立 cua-driver daemon、截图/操作都走这个 daemon，绝不直接用真实桌面；不得以「桌面不可操控」为由放弃或终止任务，必须改用虚拟桌面继续。
 - **任务结束必须关闭**：kill daemon 与 Xvfb、删本 skill 建的 socket/临时文件与隔离 runtime，不留僵尸进程、不留锁文件。
 - **私有 D-Bus 会话必须配独立 `XDG_RUNTIME_DIR`**：虚拟桌面里凡会启动 `dbus-run-session`、嵌套合成器或自带私有总线/portal 的测试（Electron/Chromium、Flatpak、桌面壳等），一律给一套独立 runtime（见「隔离私有 D-Bus / portal」）；禁止用宿主 `/run/user/1000` 起私有总线——否则第二个 `xdg-document-portal` 会接管并卸掉宿主 `/run/user/1000/doc` 的 FUSE 挂载（[flatpak/xdg-desktop-portal#2140](https://github.com/flatpak/xdg-desktop-portal/issues/2140)），宿主的 `flatpak run` 随后报 `bwrap: Can't find source path .../doc/by-app/<app-id>`。
 - **Xvfb 只能证伪启动崩溃，不能证明界面可用**（沿用 linux-desktop-integration 口径）。进程活着、日志干净都不算验证通过；必须看 `get_desktop_state` 的真实像素和窗口列表，确认目标窗口确实出现、渲染正确。
@@ -50,7 +50,7 @@ env -u WAYLAND_DISPLAY -u CUA_DRIVER_RS_ENABLE_WAYLAND DISPLAY=:$n XAUTHORITY= \
 
 ### 2. 用
 
-所有 GUI 程序和 cua-driver 调用都只带临时 `DISPLAY`，不带 Wayland 变量：
+所有 GUI 程序和 cua-driver 调用都只带隔离的 `DISPLAY`，不带 Wayland 变量：
 
 ```bash
 # 探测工具清单 / 参数
@@ -123,9 +123,9 @@ ps -p "$XVFB_PID","$CUA_PID" -o pid=,args=       # 都应为空
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 空 Xvfb 却截到 1755px 宽画面、出现真实桌面窗口 | daemon 继承了 `WAYLAND_DISPLAY` / `CUA_DRIVER_RS_ENABLE_WAYLAND`，走了 Wayland 后端 | 按上面的 `env -u ...` 重启 daemon；`start.sh` 已处理 |
-| `daemon is not running` / socket 文件在但连不上 | 上次残留的 stale socket，或 daemon 已退出 | 看 `/tmp/virtual-desktop-<n>-cua.log`；用 `stop.sh` 清理后重新 `start.sh` |
+| `daemon is not running` / socket 文件在但连不上 | 残留的 stale socket，或 daemon 已退出 | 看 `/tmp/virtual-desktop-<n>-cua.log`；用 `stop.sh` 清理后重新 `start.sh` |
 | `Server is already active for display N` / 显示号冲突 | `:N` 被占用（真实 `:0`、`:1`、`:98` 另有用途） | 重新 `start.sh` 自动从 `:97` 向下挑空闲号；不要占用已有显示的锁文件 |
-| 截图全黑/全灰、窗口列表为空 | 程序没起来或没连到临时 DISPLAY | 确认启动命令带了 `DISPLAY=:$n XAUTHORITY=`；看两个日志；再看 `get_desktop_state` 的真实像素 |
+| 截图全黑/全灰、窗口列表为空 | 程序没起来或没连到隔离 DISPLAY | 确认启动命令带了 `DISPLAY=:$n XAUTHORITY=`；看两个日志；再看 `get_desktop_state` 的真实像素 |
 | Xvfb 进程在但界面不可用 | 只证明了「启动不崩」 | 按铁则继续看像素和窗口列表，不能只看进程存活 |
 | 虚拟桌面测试后宿主 `flatpak run` 报 `bwrap: Can't find source path /run/user/1000/doc/by-app/<app-id>`，`findmnt /run/user/1000/doc` 为空 | 虚拟桌面里的私有 D-Bus 会话继承了宿主 `XDG_RUNTIME_DIR`，第二个 `xdg-document-portal` 接管并卸掉了宿主 doc FUSE 挂载 | 按「隔离私有 D-Bus / portal」模板重跑；恢复宿主需终止本 runtime 的 `xdg-document-portal` 后经 D-Bus 激活 `org.freedesktop.portal.Documents` |
 

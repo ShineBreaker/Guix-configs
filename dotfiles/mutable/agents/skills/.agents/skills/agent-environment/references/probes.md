@@ -18,7 +18,7 @@ export -f scan
 ## 判活：mtime + 仓库引用（两条都要）
 
 ```bash
-# 目录内最新文件时间
+# 目录内文件 mtime 最大值
 timeout 30 find "$dir" -type f -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1
 
 # 是否被 dotfiles 仓库引用（在用 = 别动）

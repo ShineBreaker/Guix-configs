@@ -88,5 +88,5 @@ def fmt(p, size, bold, east, align=None, indent_chars=0, line=1.5):
 
 ## 4. 实战记录
 
-2026-09-03 AI焦虑调研报告（7598 汉字 / 11 页）全程用此管线；vision 抽查发现
+完整报告（7598 汉字 / 11 页）全程用此管线；vision 抽查发现
 pandoc 蓝色标题与表格无边框两处问题并修复。

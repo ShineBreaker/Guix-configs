@@ -1,6 +1,6 @@
 # Hermes Desktop Remote gateway 模式 — 详细机制
 
-2026-08-01 实战（Guix-configs 仓库，hermes v0.19.0 / release 2026.7.20）。
+实战（Guix-configs 仓库，hermes v0.19.0）。
 症状：desktop 里 agent 的工具环境残缺（没有 guix/git/blue 等）。根因与完整解法
 见 SKILL.md 对应 section；本文件沉淀源码级细节，供再排查时免去重新翻源码。
 
@@ -39,7 +39,7 @@ desktop 不再启动本地 serve。auth 模式由 `/api/status` 的 `auth_requir
   （desktop 侧解析逻辑见 `apps/desktop/electron/dashboard-token.ts`）。
 - REST 认证：`X-Hermes-Session-Token` 头（或 legacy `Authorization: Bearer`）。
 - WS 认证：`?token=` query param。
-- 历史坑：issue #38412（2026-06）——packaged Electron 连远程 gateway 的 WS 被
+- 已知坑：issue #38412 ——packaged Electron 连远程 gateway 的 WS 被
   4403 拒，根因是 `_ws_request_is_allowed` 的 loopback-peer 检查与 file:///null
   Origin 检查互斥。修复 PR #40408 "bypass Host/Origin guard for authenticated
   WS connections" 已合入 v0.19.0，本方案（loopback bind + token）不受影响。

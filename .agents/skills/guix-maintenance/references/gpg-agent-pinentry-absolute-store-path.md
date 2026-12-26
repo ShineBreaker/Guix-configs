@@ -1,8 +1,8 @@
 # gpg-agent / pinentry 范式：daemon 配置里的路径可靠性
 
-> **现行实现（2026-11 核对）**：conf 写在 dotfile 里，`pinentry-program ~/.local/bin/pinentry-wayland`。`pinentry-wayland` 是包装脚本，按会话类型分流：SSH 与终端会话走 curses，非交互会话补 Wayland 环境变量后走 Qt。下文的绝对 store 路径方案是当初的修复路径，思路仍然有效，但不是当前唯一做法；诊断方法与 `gpgconf` 的用法对所有方案通用。
+> **现行实现**：conf 写在 dotfile 里，`pinentry-program ~/.local/bin/pinentry-wayland`。`pinentry-wayland` 是包装脚本，按会话类型分流：SSH 与终端会话走 curses，非交互会话补 Wayland 环境变量后走 Qt。绝对 store 路径是另一种可行配置；诊断方法与 `gpgconf` 的用法对所有方案通用。
 >
-> 沉淀自 2026-07-18 实操。用户报："为什么我的 gpg 填写密码不走 pinentry-qt 了，奇怪"。诊断链 + 根因 + 当时的修复。
+> 来自实际排障。用户报："为什么我的 gpg 填写密码不走 pinentry-qt 了，奇怪"。包含诊断链、根因与修复。
 
 ---
 
@@ -179,7 +179,7 @@ echo "test" | gpg --clearsign
 
 ---
 
-## 变体 2：pinentry 弹窗**弹不出来**——gpg-agent 进程环境缺显示变量（verified 2026-10-08）
+## 变体 2：pinentry 弹窗**弹不出来**——gpg-agent 进程环境缺显示变量（已验证）
 
 > 与变体 1 的区别：变体 1 是 conf 路径没传到（弹的变成 TTY 提示）；本变体 conf 完全正确（pinentry-program 是绝对 store 路径），但 **gpg-agent 进程自身没有图形环境变量**，pinentry-qt 无法连接显示服务器，窗口根本不出现。
 
@@ -195,7 +195,7 @@ tr '\0' '\n' < /proc/$(pgrep -x gpg-agent)/environ \
 
 对照真图形会话进程（noctalia 等）的同类变量，应有 `WAYLAND_DISPLAY=wayland-1`、`XDG_RUNTIME_DIR=/run/user/1000`。
 
-**根因**：gpg-agent 由「最近一次触发它的客户端」按需拉起（fork 后 daemonize，PPID 归 init/shepherd），之后所有客户端复用该实例；**进程环境启动后不可变**。若最后触发者来自 tty 环境（kmscon、agent 的 tty 会话等），agent 永久背着无显示变量的环境，pinentry-qt 无从弹窗。与 key 身份、conf 内容无关。
+**根因**：gpg-agent 由最后一次触发它的客户端按需拉起（fork 后 daemonize，PPID 归 init/shepherd），之后所有客户端复用该实例；**进程环境启动后不可变**。若最后触发者来自 tty 环境（kmscon、agent 的 tty 会话等），agent 永久背着无显示变量的环境，pinentry-qt 无从弹窗。与 key 身份、conf 内容无关。
 
 **修复**（运行时重启，无需改配置、无需重新部署 Home）：
 

@@ -1,6 +1,6 @@
 # RDP via dockur/windows podman 容器 — 完整案例留痕
 
-> 2026-06-28 一次 xfreerdp 失败的诊断全程。本文件是 `tcp-hops.md` 方法论的具体案例，演示它在真实场景里怎么落地。
+> 一次 xfreerdp 失败的诊断全程。本文件是 `tcp-hops.md` 方法论的具体案例，演示它在真实场景里怎么落地。
 
 ## 环境
 
@@ -122,7 +122,7 @@ Connection to 172.30.0.2 3389 port [tcp/ms-wbt-server] succeeded!
 
 ## 三次踩坑：相信 Windows 设置 UI 截图
 
-用户后来打开了 noVNC，在 Windows guest 内部看到 "启用远程桌面 = 开" 的设置截图。我又过早归因："guest RDP 没起来，开关没生效"。
+用户打开 noVNC 后，在 Windows guest 内部看到「启用远程桌面 = 开」的设置截图。这里曾过早归因：「guest RDP 没起来，开关没生效」。
 
 实际上：
 - 设置 UI 改了不等于 TermService 实际启动

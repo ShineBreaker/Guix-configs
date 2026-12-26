@@ -226,6 +226,6 @@ If script vs cross-check differs by more than ±10%, the script has a bug — **
 
 ## References
 
-- `references/parser-bugs-2026-07-26.md` — real bugs found during agent-config-metabolism audit
-- `references/parser-bugs-2026-08-02.md` — fallback-YAML dialect bugs, fnmatch anchoring, rolling-window fix, fixture-format lesson (agent-config-metabolism audit)
+- `references/parser-bugs-config-audit.md` — real bugs found during agent-config-metabolism audit
+- `references/parser-bugs-yaml-window.md` — fallback-YAML dialect bugs, fnmatch anchoring, rolling-window fix, fixture-format lesson (agent-config-metabolism audit)
 - `scripts/verify-active-recent.sh` — regression probe for the bash activity guard (`find -mtime` vs `find | grep -q` under pipefail); run before trusting any cleanup/migration script's exclusion logic

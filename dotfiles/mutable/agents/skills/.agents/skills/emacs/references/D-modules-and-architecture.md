@@ -4,7 +4,7 @@
 > spacemacs layers 四种主流架构,提炼每种范式的优缺点,给出"包数量从 10
 > 增长到 200 时,何时该升级架构"的可操作决策。
 
-- **数据源**: 本地仓库 `doomemacs/` (commit 2026-05 前),`spacemacs/`
+- **数据源**: 本地仓库 `doomemacs/`、`spacemacs/`
   (spacemacs develop branch)
 - **必读源文件已完整阅读**:
   - `doomemacs/lisp/lib/modules.el` (193 行)
@@ -1470,7 +1470,7 @@ spacemacs 没有 profile,只能 chemacs2:
 ```org
 #+title:    :tools notes
 #+subtitle: Note-taking with denote
-#+created:  2026-06-08
+#+created:  YYYY-MM-DD
 #+since:    26.06.0
 
 * Description
@@ -1800,7 +1800,7 @@ $DOOMDIR/modules/tools/notes/
 ;; 你的配置里有 200 行你从没读过的代码
 
 ;; ✓ 正: 每次加 use-package 都写一行注释
-;; 2026-06-08 启用, 用于 Git workflow
+;; 启用 magit, 用于 Git workflow
 (use-package magit :defer t)
 ```
 
@@ -1887,7 +1887,7 @@ $DOOMDIR/modules/tools/notes/
 
 ## 研究备注
 
-- 本研究基于 doomemacs 2026 年中前的代码状态和 spacemacs develop 分支
+- 本研究基于 doomemacs 与 spacemacs develop 分支的代码状态
 - doom 的 flag 体系是其相对 vanilla/spacemacs 的最大优势,适合"按场景切换"
   的工作流
 - spacemacs 的 editing style 切换(vim/emacs/hybrid)是另一独特价值
@@ -1898,5 +1898,4 @@ $DOOMDIR/modules/tools/notes/
 
 ---
 
-**草稿完成时间**: 2026-06-08
 **建议下一步**: 用此草稿作 PRD 输入,产出一份"我的 .emacs.d 升级路线图"。

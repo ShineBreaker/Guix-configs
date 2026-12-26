@@ -17,7 +17,7 @@
 | Termux:X11 | `termux/termux-x11` | release tag 固定为 `nightly`、无法按版本跳过 → 不自动化；手动重签 `termux-x11-universal-sharedUid-debug.apk` |
 | Termux:AM | `termux/TermuxAm` | 已废弃（Android 10+ 失效） |
 
-资产命名：插件 `<repo>-app_<tag>+github.debug.apk`；主程序 `termux-app_<tag>+<flavor>-<buildtype>_<abi>.apk`（buildtype 目前只有 `github-debug`，注意主程序用连字符、插件用点号）。这些都是 debug 变体。
+资产命名：插件 `<repo>-app_<tag>+github.debug.apk`；主程序 `termux-app_<tag>+<flavor>-<buildtype>_<abi>.apk`（buildtype 仅有 `github-debug`，注意主程序用连字符、插件用点号）。这些都是 debug 变体。
 
 ## checksums 校验
 

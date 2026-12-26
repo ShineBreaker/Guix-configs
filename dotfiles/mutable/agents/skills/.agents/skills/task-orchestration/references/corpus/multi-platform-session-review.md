@@ -1,8 +1,8 @@
-# 实例：14 天跨平台会话回顾（2026-09-01 ~ 09-14）
+# 实例：14 天跨平台会话回顾
 
-来源：用户要求「总结最近十四天所有平台的对话，沉淀到 agenote 和 hermes 中」。语料 = 6 个 AI 编码 agent（zcode / omp / crush / opencode / codex / claude）的会话 + Hermes 自己的会话。
+来源：用户要求「总结十四天所有平台的对话，沉淀到 agenote 和 hermes 中」。语料 = 6 个 AI 编码 agent（zcode / omp / crush / opencode / codex / claude）的会话 + Hermes 自己的会话。
 
-## 实际数字（可用作下次的体量估算）
+## 实际数字（可用作同类任务的体量估算）
 
 | 阶段 | 数字 |
 | --- | --- |
@@ -67,4 +67,4 @@ C10: 09-13（167KB）
 - lint 与 fingerprint 构建器口径不一致（构建器在 `tech == category` 时按设计省略该段，lint 却按固定 5 段判定）→ 误报 926 处降到 433
 - `search` 的位置参数改 `nargs="+"`，裸多关键词不再报 `unrecognized arguments`
 
-教训：**回顾流程里反复出现的摩擦，应当回写进工具本身**，否则下次还要绕。
+教训：**回顾流程里反复出现的摩擦，应当回写进工具本身**，否则后续还要绕。
