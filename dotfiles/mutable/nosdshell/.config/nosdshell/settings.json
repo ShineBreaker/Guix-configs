@@ -683,11 +683,11 @@
                 "id": "foot"
             },
             {
-                "enabled": true,
+                "enabled": false,
                 "id": "gtk"
             },
             {
-                "enabled": true,
+                "enabled": false,
                 "id": "qt"
             },
             {
@@ -703,15 +703,15 @@
                 "id": "zenBrowser"
             },
             {
-                "enabled": true,
+                "enabled": false,
                 "id": "kvantum-config"
             },
             {
-                "enabled": true,
+                "enabled": false,
                 "id": "kcolorscheme"
             },
             {
-                "enabled": true,
+                "enabled": false,
                 "id": "kvantum"
             }
         ],

@@ -8,13 +8,13 @@
 ;; 桌面包清单
 ;; 桌面环境、主题、字体与剪贴板等图形会话软件包规格。
 (define %home-desktop-packages
-  (specifications->packages '(                              "adw-gtk3-theme"
+  (specifications->packages '("adw-gtk3-theme"
                               "bibata-cursor-theme"
                               "cliphist"
                               "clipnotify"
                               "disktree-bin"
                               "flea-bin"
-"font-awesome"
+                              "font-awesome"
                               "font-google-noto-emoji"
                               "font-lxgw-neozhisong"
                               "font-maple-font-nf-cn"

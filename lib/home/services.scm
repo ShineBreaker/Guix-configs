@@ -197,14 +197,14 @@
                                            (stop #~(make-kill-destructor))
                                            (one-shot? #f)
                                            (respawn? #t))))
-   ;; dsh-glance
-   (simple-service 'dsh-glance-service home-shepherd-service-type
-                   (list (shepherd-service (provision (list 'dsh-glance))
+   ;; bot-glance
+   (simple-service 'bot-glance-service home-shepherd-service-type
+                   (list (shepherd-service (provision (list 'bot-glance))
                                            (requirement '(dsh-web))
                                            (documentation
-                                            "autostart dsh-glance")
+                                            "autostart bot-glance")
                                            (start (session-start #~(make-forkexec-constructor
-                                                                    (list #$(file-append dsh-glance "/bin/dsh-glance"))
+                                                                    (list #$(file-append bot-glance "/bin/bot-glance"))
                                                                     #:environment-variables
                                                                     (append (environ))
                                                                     #:log-file
