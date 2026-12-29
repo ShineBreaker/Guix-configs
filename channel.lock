@@ -2,7 +2,7 @@
        (name 'guix)
        (url "https://git.guix.gnu.org/guix.git")
        (branch "master")
-       (commit "f511dbeb4e66aedffe9e95363bf420bae0ece109")
+       (commit "018ad9eb12ac5ed0579da242999ab8882ba0aec2")
        (introduction
         (make-channel-introduction
          "9edb3f66fd807b096b48283debdcddccfea34bad"
@@ -22,7 +22,7 @@
        (name 'jeans)
        (url "https://github.com/ShineBreaker/jeans.git")
        (branch "main")
-       (commit "90a456cad8d536a5fa728ff9a2b7831f1ed7bf9f")
+       (commit "82f7a280abc723bff2f6e5d3447a852e6ea40d39")
        (introduction
         (make-channel-introduction
          "35d1811c26daf2c132880fe304149b1363064a79"
@@ -42,7 +42,7 @@
        (name 'rosenthal)
        (url "https://codeberg.org/hako/rosenthal.git")
        (branch "trunk")
-       (commit "0c7b110f445ef15b2f0b10186236cc305ec448d7")
+       (commit "0ebb98e6702845c3d5a97f10e0faacb718398242")
        (introduction
         (make-channel-introduction
          "7677db76330121a901604dfbad19077893865f35"
