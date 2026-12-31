@@ -91,4 +91,5 @@
                                                             "android-platform-tools-bin"
                                                             "minimax-code-bin"
                                                             "gdb"
-                                                            "alma-bin")))
+                                                            "claude-code"
+                                                            "dsh-glance")))

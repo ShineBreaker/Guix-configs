@@ -2,7 +2,7 @@
        (name 'guix)
        (url "https://git.guix.gnu.org/guix.git")
        (branch "master")
-       (commit "018ad9eb12ac5ed0579da242999ab8882ba0aec2")
+       (commit "134ae756d87a68b2b3f2519024854cfdfdb2527a")
        (introduction
         (make-channel-introduction
          "9edb3f66fd807b096b48283debdcddccfea34bad"
@@ -12,7 +12,7 @@
        (name 'bluebox)
        (url "https://codeberg.org/lapislazuli/bluebox")
        (branch "main")
-       (commit "49b4aab503c50257430264138bcab97e2deadf8d")
+       (commit "9fcbeddbf191a1b3ce0c48b2765a94bfecabfc22")
        (introduction
         (make-channel-introduction
          "63350484aaacc362aea28fb14236019fced4050f"
@@ -22,7 +22,7 @@
        (name 'jeans)
        (url "https://github.com/ShineBreaker/jeans.git")
        (branch "main")
-       (commit "82f7a280abc723bff2f6e5d3447a852e6ea40d39")
+       (commit "c7104f398b28e4e45254bb64ed6d7a27b6f12c44")
        (introduction
         (make-channel-introduction
          "35d1811c26daf2c132880fe304149b1363064a79"
@@ -32,7 +32,7 @@
        (name 'nonguix)
        (url "https://gitlab.com/nonguix/nonguix")
        (branch "master")
-       (commit "2bd10bd1021455050cd0889e265ed715b9c872d6")
+       (commit "e4b244df8a576ded0add7850a84c8a796f2c3e5d")
        (introduction
         (make-channel-introduction
          "897c1a470da759236cc11798f4e0a5f7d4d59fbc"

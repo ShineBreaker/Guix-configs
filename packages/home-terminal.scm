@@ -22,4 +22,4 @@
                               "starship"
                               "tree"
                               "zoxide"
-                              "herdr-core-bin")))
+                              "nex-bin")))
